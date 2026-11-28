@@ -20,23 +20,34 @@
   - Empfohlene Freigabe: erst `shadow` (≥ 2 Spieltage beobachten), dann `dry_run` in einer Probelauf-Liga, dann `live` in einer Liga.
   - Upgrade-Finanzierung braucht die automatische Aufstellung.
   - Offen in E04: E04.02 (P2), E04.11 (UI).
-- **Welle 5 umgesetzt (lokal, nicht gepusht):**
+- **Welle 5 gepusht, CI grün** (`bd247a1`, Lauf 46153692845):
   - E04.08 ✅ Deadline-Prognose mit Push-Warnung.
   - E04.09 ✅ Teil 1: frühe Tilgung, Flag `early_repayment`.
   - E04.07 ✅ Teil 1: Kreditauslastung als Option.
   - E02.06/E02.07 ✅ Vergleich und Rollback.
   - E01.06 ✅ Was-wäre-wenn.
 
-## Was noch offen ist (Stand Welle 5)
+- **Welle 6 (ChatGPT/Codex):** E03.03/E03.04 in Arbeit auf Branch `codex/autotrader-3-w6`, nicht zusammengeführt (Auftraggeber: später).
+  - Befund vom 28.11.: Ruff-Fehler und ein Test, der so nicht in der CI läuft.
+  - Die Gebotsvarianten liegen nur ±10.000 € neben dem Standard.
+  - Noch nichts eingebunden.
+- **Welle 7 umgesetzt (lokal, nicht gepusht):**
+  - E05.03 ✅ Schutzregeln je Spieler.
+  - E07.01 ✅ Auktionsstatistiken.
+  - E07.02 ✅ Zuschlagsmodell v2, Flag `auction_model_v2`.
+  - E06.02 ✅ Opportunitätskosten.
+  - Bekanntes Problem KI-29 (seltener Start-Wettlauf im Smoke-Test) dokumentiert.
+
+## Was noch offen ist (Stand Welle 5, aktualisiert nach Welle 7)
 
 | Bereich | Offene Pakete | Kern |
 |---|---|---|
 | Oberfläche | E02.09 Strategy Studio, E04.11 Finanzübersicht, E03.09 Shadow-Dashboard, E09.07, E10.08 | Konfiguration, Vorschau, Rollback, Flags, Was-wäre-wenn und Finanzen sind per API fertig, aber noch ohne Bedienoberfläche |
 | Finanzierung, Rest | E04.02 mehrtägige Liquidation (P2), E04.07 Teil 2 und E04.09 Teil 2 (beide über das Regelwerk E08.01) | Laut Daten derzeit ohne Nutzen (E04.02) bzw. abhängig vom Regelwerk |
 | Lernen aus verpassten Chancen | E03.03–E03.08 | Snapshots abrechnen: alternative Gebote, Verkaufsstrategien, entgangene Gewinne, vermiedene Verluste, Gewichtung, Aufbewahrung |
-| Kader | E05.01 Rollen, E05.03 Schutzregeln je Spieler, E05.04–E05.07 | Spielerrollen, „nie verkaufen“, adaptive Ersatzbank, erweiterte Bewertung |
-| Trading | E06.01–E06.07 | Variable Haltedauer, Opportunitätskosten, Kapitalrotation, Ausstiegsstrategien |
-| Auktionen | E07.01–E07.05 | Ligaspezifische Statistiken, bessere Zuschlagschance, Gegnerprofile |
+| Kader | E05.01 Rollen, E05.04–E05.07 | Spielerrollen, „nie verkaufen“, adaptive Ersatzbank, erweiterte Bewertung |
+| Trading | E06.01, E06.03–E06.07 | Variable Haltedauer, Opportunitätskosten, Kapitalrotation, Ausstiegsstrategien |
+| Auktionen | E07.03–E07.05 | Ligaspezifische Statistiken, bessere Zuschlagschance, Gegnerprofile |
 | Strategie | E08.01–E08.05, E02.10 | Deklaratives Regelwerk, Saisonphase, feste Regeln konfigurierbar |
 | Schattenportfolios | E09.01–E09.07 | Champion-Challenger mit virtuellen Konten |
 | Adaptives Lernen | E10.01–E10.08 | Lernkonfidenz, zeitliche Validierung, Vorschläge, assistiertes/autonomes Lernen, Rollback |
