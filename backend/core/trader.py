@@ -174,6 +174,30 @@ OPTION_LIMITS: dict[str, tuple[float, float]] = {
 }
 
 
+### Rules per player (E05.03), set by the user: never sold, or only by a rescue before the matchday
+NEVER_SELL, RESCUE_ONLY = "never_sell", "rescue_only"
+PLAYER_RULES = {NEVER_SELL: "nie verkaufen", RESCUE_ONLY: "nur verkaufen, um ein Minus zum Anpfiff zu vermeiden"}
+
+
+def player_rules(raw: object) -> dict[str, str]:
+    """The stored rules: tolerant, unknown values are dropped."""
+    data = raw if isinstance(raw, dict) else {}
+    return {str(pid): rule for pid, rule in data.items() if rule in PLAYER_RULES}
+
+
+def check_player_rules(raw: object) -> tuple[dict[str, str | None] | None, list[dict]]:
+    """Strict, for the API: player id -> rule, or None to remove one. Every error with its id."""
+    if not isinstance(raw, dict):
+        return None, [{"path": "rules", "message": "muss ein JSON-Objekt sein"}]
+    errors = []
+    for pid, rule in raw.items():
+        if not str(pid).isdigit():
+            errors.append({"path": f"rules.{pid}", "message": "keine Spieler-ID"})
+        elif rule is not None and rule not in PLAYER_RULES:
+            errors.append({"path": f"rules.{pid}", "message": f"erlaubt sind {', '.join(PLAYER_RULES)} oder null"})
+    return (None, errors) if errors else (dict(raw), [])
+
+
 def sell_ratio(opts: Options, learned: float | None) -> float:
     """The instant sale ratio the trader counts on: the league's setting, a learned one only ever lowers it."""
     setting = opts.sell_ratio / 100

@@ -309,6 +309,8 @@ class UserAutomation(SQLModel, table=True):
     trader_options: dict = Field(default_factory=dict, sa_column=Column(JSON, nullable=False, server_default="{}"))
     ### Feature flags of new trading functions, see core.flags. Missing ones are off
     trader_flags: dict = Field(default_factory=dict, sa_column=Column(JSON, nullable=False, server_default="{}"))
+    ### Rules per player (E05.03): player id -> never_sell or rescue_only
+    trader_player_rules: dict = Field(default_factory=dict, sa_column=Column(JSON, nullable=False, server_default="{}"))
     updated_at: datetime = Field(default_factory=utcnow, sa_type=UTCDateTime)
 
 

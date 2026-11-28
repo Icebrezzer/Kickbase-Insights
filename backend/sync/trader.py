@@ -679,7 +679,11 @@ class TraderService:
             held = bought.get(c.player_id)
             fresh = held is not None and c.fit and now - (held.resolved_at or held.at) < t.MIN_HOLD
             locked_own.append(replace(c, locked=fresh or (keep_starters and c.player_id in starters)))
-        own = locked_own
+        ### E05.03: the user's rules lock their players for every normal sale (liquidation, exits, room
+        ### sales, collateral); only a rescue may sell a rescue_only player, never a never_sell one
+        rules = t.player_rules(row.trader_player_rules)
+        rule_locked = {c.player_id for c in locked_own if c.player_id in rules and not c.locked}
+        own = [replace(c, locked=True) if c.player_id in rules else c for c in locked_own]
         names = {p.id: p.last_name for p in squad.players} | {p.id: p.last_name for p in market.players}
         cost_of = {p.id: p.purchase_price for p in squad.players} # Kept before a sale removes the entry
         actions: list[Action] = []
@@ -748,7 +752,7 @@ class TraderService:
                 ratio=ratio, min_margin=state.min_margin, min_roi=opts.min_roi / 100, rescue_override=opts.rescue_override,
                 unconfirmed=bool(unsettled), bench=bench,
                 collateral={a.player_id: list(a.collateral) for a in planned_actions if a.kind == "bid" and a.collateral},
-                used_collateral=claimed_before, repay_from=repay_from,
+                used_collateral=claimed_before, repay_from=repay_from, player_rules=rules, rule_locked=rule_locked,
             )
             codes = risk.validate(planned_actions, ctx)
             approved = [replace(a, config_version=config_version) for a, code in zip(planned_actions, codes, strict=True) if code is None]
@@ -798,7 +802,10 @@ class TraderService:
                 plan = coach.rescue_sales(
                     budget,
                     [coach.SellCandidate(c.player_id, c.position, c.expected, int(c.value * ratio)) for c in own],
-                    protected=[] if opts.rescue_override else [c.player_id for c in own if c.locked and c.fit],
+                    protected=sorted(
+                        {pid for pid, rule in rules.items() if rule == t.NEVER_SELL}
+                        | (set() if opts.rescue_override else {c.player_id for c in own if c.locked and c.fit and c.player_id not in rule_locked})
+                    ),
                 )
                 by_id = {c.player_id: c for c in own}
                 actions += [
@@ -1443,6 +1450,7 @@ class TraderService:
                 "switches": {"trader": row.trader, "live": row.trader_live, "profit": row.trader_profit} if row else None,
                 "options": t.Options.load(row.trader_options if row else None).__dict__,
                 "flags": flags.load(row.trader_flags if row else None),
+                "player_rules": t.player_rules(row.trader_player_rules if row else None),
                 "config": (lambda c: {"version": c.version, "created_at": c.created_at.isoformat(), "created_by": c.created_by,
                                       "data": c.data})(self.configs.active(user_id, league_id)),
                 "option_limits": t.OPTION_LIMITS,
@@ -1487,6 +1495,25 @@ class TraderService:
             session.commit()
         if options is not None:
             self.configs.follow_options(user_id, league_id, imported, "import")
+
+    def player_rules(self, user_id: str, league_id: str) -> dict[str, str]:
+        with Session(self.engine) as session:
+            row = session.get(UserAutomation, (user_id, league_id))
+        return t.player_rules(row.trader_player_rules if row else None)
+
+    def set_player_rules(self, user_id: str, league_id: str, changes: dict[str, str | None]) -> dict[str, str]:
+        """Sets or (with None) removes rules, checked by core.trader.check_player_rules first; logged."""
+        with Session(self.engine) as session:
+            row = session.get(UserAutomation, (user_id, league_id)) or UserAutomation(user_id=user_id, league_id=league_id)
+            before = t.player_rules(row.trader_player_rules)
+            after = {pid: rule for pid, rule in {**before, **changes}.items() if rule is not None}
+            row.trader_player_rules = after
+            session.add(row)
+            session.commit()
+        if before != after:
+            self.automation.record(user_id, league_id, "trader-player-rules", f"Spielerregeln geändert ({len(after)} aktiv)",
+                                   details={"before": before, "after": after})
+        return after
 
     def flags(self, user_id: str, league_id: str) -> dict:
         """The feature flags of this league: the stage set, the stage that applies, what each one does."""

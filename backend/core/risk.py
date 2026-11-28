@@ -42,6 +42,7 @@ ACTION_INVALID = "ACTION_INVALID"
 UNCONFIRMED_ACTION = "UNCONFIRMED_ACTION"
 FINANCE_COLLATERAL_TAKEN = "FINANCE_COLLATERAL_TAKEN" # The sale is already counted for another bid (E04.06)
 FINANCE_PLAN_INVALID = "FINANCE_PLAN_INVALID" # The claimed sale does not hold when checked again (E04.10)
+USER_PROTECTED = "USER_PROTECTED" # The user's rule for this player forbids the sale (E05.03)
 
 
 class Planned(Protocol):
@@ -81,6 +82,9 @@ class Context:
     collateral: dict[str, list[finance.Collateral]] = field(default_factory=dict)
     used_collateral: set[str] = field(default_factory=set)
     repay_from: datetime | None = None
+    ### E05.03: the user's rules per player, and the players locked only by such a rule
+    player_rules: dict[str, str] = field(default_factory=dict)
+    rule_locked: set[str] = field(default_factory=set)
 
 
 def credit_for(purpose: str, expires_at: datetime | None, ctx_phase: str, deadline: datetime | None, credit: int, mode: int) -> int:
@@ -195,7 +199,11 @@ def _sell(action: Planned, ctx: Context, squad: list[t.Candidate], sales_left: i
     if action.player_id in ctx.blocked:
         return BLOCKED
     rescue = action.purpose == "rescue"
-    if player.locked and player.fit and not (rescue and ctx.rescue_override):
+    rule = ctx.player_rules.get(action.player_id)
+    if rule == t.NEVER_SELL or (rule == t.RESCUE_ONLY and not rescue):
+        return USER_PROTECTED
+    rule_only = rescue and rule == t.RESCUE_ONLY and action.player_id in ctx.rule_locked
+    if player.locked and player.fit and not (rescue and ctx.rescue_override) and not rule_only:
         return LOCKED
     if rescue:
         return None # Only the switch and ownership: a negative balance costs the whole matchday

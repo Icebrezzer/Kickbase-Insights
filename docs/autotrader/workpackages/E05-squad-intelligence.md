@@ -34,7 +34,18 @@ Flag: `flexible_bench` (E05.02/E05.06), `player_roles` (E05.01/E05.05). Bei `off
 - **Rollback:** Flag `flexible_bench` auf `off`.
 
 ### E05.03 – Spielerbezogene Schutzregeln
-- **Priorität:** P2 · **Abhängig von:** E05.01 · **Aufwand:** S
+- **Priorität:** P2 · **Status:** done (Welle 7) · **Abhängig von:** – (E05.01 nicht nötig) · **Aufwand:** S
+- **Ergebnis:**
+  - Je Liga eine Regel je Spieler in der neuen, additiven Spalte `userautomation.trader_player_rules`.
+    - `never_sell`: nie verkaufen, auch nicht zur Rettung und auch nicht mit Notfallregel.
+    - `rescue_only`: nur verkaufen, wenn sonst ein Minus zum Anpfiff bliebe.
+  - In der Planung sind beide für jeden normalen Verkauf gesperrt: Liquidation/Kredit, Ausstieg, Platz-Verkauf, Sicherheit für Gebote. Die Rettung darf `rescue_only` verkaufen, `never_sell` nie. Eine Sperre aus 2.0 (Startelf, frischer Kauf) hebt `rescue_only` nicht auf.
+  - Die Risk Engine prüft unabhängig mit dem neuen Code `USER_PROTECTED` (Kontext `player_rules`, `rule_locked`).
+  - API `GET`/`PUT /api/automation/trader/player-rules` (`null` entfernt eine Regel): streng (422), unter der Rundensperre und als Ereignis `trader-player-rules` protokolliert. Der Export enthält die Regeln.
+  - Kein Flag nötig: Eine Regel macht den Trader nur vorsichtiger, ohne Regeln bleibt alles wie bisher.
+  - Eine Oberfläche dafür kommt mit E02.09 bzw. am Spieler.
+  - Tests: 12 Checks in `check_trader_safety.py` und Smoke am echten Rettungsfall der Demo (`never_sell` behält ihn, `rescue_only` lässt ihn gehen).
+  - Ein älteres Image startet weiter (geprüft).
 - **Ziel:** Nutzer markiert Spieler als „nie verkaufen“ / „darf verkauft werden“ / „nur Rettung“; Risk Engine respektiert `never_sell` (neuer Code `USER_PROTECTED`).
 
 ### E05.04 – Geplante Startelf-Upgrades

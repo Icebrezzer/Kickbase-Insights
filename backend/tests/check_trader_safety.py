@@ -322,6 +322,23 @@ def main() -> None:
     ok(risk.validate([A("sell", "room", "m0", 0)], ctx(squad=bench_team, listings={}, club_of={}, bench=t.BENCH_NONE))[0] == risk.STARTER,
        "no bench: starters stay protected")
 
+    ### E05.03: the user's rules per player come before everything else
+    spare = spare_mid.player_id
+    never = ctx(squad=bench_team, listings={}, club_of={}, bench=t.BENCH_NONE, player_rules={spare: t.NEVER_SELL})
+    ok(risk.validate([A("sell", "room", spare, 0)], never)[0] == risk.USER_PROTECTED, "never_sell: no room sale")
+    ok(risk.validate([A("sell", "rescue", spare, 0)], never)[0] == risk.USER_PROTECTED, "never_sell: no rescue sale")
+    never.rescue_override = True
+    ok(risk.validate([A("sell", "rescue", spare, 0)], never)[0] == risk.USER_PROTECTED, "never_sell: not even with the emergency rule")
+    rule_team = [replace(x, locked=True) if x.player_id == spare else x for x in bench_team]
+    only = ctx(squad=rule_team, listings={}, club_of={}, bench=t.BENCH_NONE, player_rules={spare: t.RESCUE_ONLY}, rule_locked={spare})
+    ok(risk.validate([A("sell", "room", spare, 0)], only)[0] == risk.USER_PROTECTED, "rescue_only: no room sale")
+    ok(risk.validate([A("sell", "rescue", spare, 0)], only)[0] is None, "rescue_only: a rescue may sell him")
+    also_locked = ctx(squad=rule_team, listings={}, club_of={}, bench=t.BENCH_NONE, player_rules={spare: t.RESCUE_ONLY}, rule_locked=set())
+    ok(risk.validate([A("sell", "rescue", spare, 0)], also_locked)[0] == risk.LOCKED, "rescue_only does not lift a lock of 2.0")
+    ok(t.player_rules({"1": "never_sell", "2": "maybe", 3: "rescue_only"}) == {"1": "never_sell", "3": "rescue_only"}, "stored rules load tolerant")
+    ok(t.check_player_rules({"12": "never_sell", "13": None})[1] == [], "a rule set, a rule removed")
+    ok({e["path"] for e in t.check_player_rules({"x": "never_sell", "14": "sometimes"})[1]} == {"rules.x", "rules.14"}, "strict: ids and rules checked")
+
     ### E04.07: only part of the released credit; the cut is named and the limits still add up
     full_loan = t.credit(0, 100_000_000, 20_000_000)
     half_loan = full_loan * 50 // 100 // 10_000 * 10_000

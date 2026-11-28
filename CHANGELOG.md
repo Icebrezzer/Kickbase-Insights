@@ -5,6 +5,7 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Au
 ## [Unveröffentlicht] – Auto-Trader 3.0
 
 ### Hinzugefügt
+- E05.03: Schutzregeln je Spieler (`never_sell`, `rescue_only`) per API `/api/automation/trader/player-rules`. Die Risk Engine erzwingt sie mit dem neuen Code `USER_PROTECTED`.
 - E01.06: Was-wäre-wenn-Analyse (`POST /api/automation/trader/whatif`): Die letzte Runde wird mit einer anderen Konfiguration neu geplant und mit der aktiven verglichen (Aktionen, Gründe, Budget). Ohne Kickbase-Aufruf und ohne zu speichern.
 - E02.06/E02.07: Zwei Konfigurationsversionen vergleichen (`GET …/config/diff`) und zu einer älteren Version zurückkehren (`POST …/config/rollback`, als neue Version, streng geprüft).
 - E04.07 (Teil 1): Liga-Option „Höchstens so viel des freigegebenen Kredits nutzen (%)“ (Standard 100). Die Kürzung erscheint im Budgetvergleich als `UTILIZATION`.

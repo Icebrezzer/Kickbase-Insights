@@ -45,7 +45,7 @@ from api.schemas import (
 )
 from core import flags as feature_flags
 from core import strategy_config
-from core.trader import PROFILES, Learned, Options
+from core.trader import PLAYER_RULES, PROFILES, Learned, Options, check_player_rules
 from core.trader import profile as profile_options
 from db.models import utcnow
 from kickbase import KickbaseClient
@@ -269,6 +269,26 @@ async def trader_schema(viewer: ViewerDep) -> dict:
     """The strategy configuration schema (E02.01): every setting with path, type, unit, bounds, default
     and explanation; fixed rules are marked read-only. The same for every league."""
     return strategy_config.schema()
+
+
+@router.get("/automation/trader/player-rules")
+async def trader_player_rules(state: StateDep, league_id: LeagueIdDep, viewer: ViewerDep) -> dict:
+    """E05.03: the user's rules per player in this league (never_sell, rescue_only)."""
+    rules = await asyncio.to_thread(_automation(state).trader.player_rules, viewer.user_id, league_id)
+    return {"rules": rules, "choices": PLAYER_RULES}
+
+
+@router.put("/automation/trader/player-rules")
+async def put_trader_player_rules(state: StateDep, league_id: LeagueIdDep, viewer: ViewerDep, body: dict) -> dict:
+    """Sets rules ({player id: rule}) or removes them ({player id: null}); strict, logged, under the
+    round's lock. A rule only makes the trader more careful, it never allows more."""
+    changes, errors = check_player_rules(body.get("rules"))
+    if errors:
+        raise HTTPException(422, {"errors": errors})
+    automation = _automation(state)
+    async with automation._lock(viewer.user_id, league_id): # Never in the middle of a trading round
+        rules = await asyncio.to_thread(automation.trader.set_player_rules, viewer.user_id, league_id, changes)
+    return {"rules": rules, "choices": PLAYER_RULES}
 
 
 @router.get("/automation/trader/flags")
