@@ -24,7 +24,12 @@
 - **Ziel:** `hold_updates` je Kandidat aus Prognoseverlauf (1–5 Updates) wählen, begrenzt durch Deadline und Kapitalbedarf; Grundlage sind die Schattenergebnisse aus E03.05.
 
 ### E06.02 – Opportunitätskosten
-- **Priorität:** P2 · **Abhängig von:** E06.01 · **Aufwand:** S
+- **Priorität:** P2 · **Status:** done (Welle 7, Diagnose) · **Abhängig von:** – (E06.01 nicht nötig) · **Aufwand:** S
+- **Ergebnis:**
+  - `t.hold_rank` bewertet Halten auf derselben Skala wie `t.profit_rank` für Kandidaten: Netto je gebundenem Euro und Marktwert-Update. Gebunden ist, was ein Verkauf jetzt bringt; Halten bringt die Prognose, beides mit der Verkaufsquote.
+  - `t.opportunity` schreibt je Runde ins Debug-Protokoll (`opportunity`): die Rate jeder Gewinnposition, den besten Kandidaten, die schwächste Position und die Lücke dazwischen.
+  - Nur Diagnose, die Entscheidungen bleiben gleich. Die Rotation selbst (E06.03) muss zusätzlich Zuschlagschance, Kaderplatz und Finanzierung abwägen und kommt hinter ein Flag.
+  - Tests: 4 Checks in `check_trader_safety.py`, Smoke.
 - **Ziel:** Kennzahl „Netto je gebundenem Euro und Update“ für gehaltene Positionen und Kandidaten auf derselben Skala (`profit_rank` erweitert), inkl. Kaderplatz als knappe Ressource.
 
 ### E06.03 – Intelligente Kapitalrotation

@@ -5,6 +5,7 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Au
 ## [Unveröffentlicht] – Auto-Trader 3.0
 
 ### Hinzugefügt
+- E06.02: Opportunitätskosten im Debug-Protokoll: Rendite je gebundenem Euro und Update für gehaltene Gewinnpositionen und für den besten Kandidaten, mit der Lücke dazwischen (Grundlage für die Kapitalrotation).
 - E07.01/E07.02: Auktionsstatistiken der Liga (`GET /api/automation/trader/auction-stats`) und ein zeitgewichtetes Zuschlagsmodell hinter dem Flag `auction_model_v2`. Es wird nur genutzt, wenn es die späteren Auktionen der Liga nachweislich besser vorhersagt als 2.0.
 - E05.03: Schutzregeln je Spieler (`never_sell`, `rescue_only`) per API `/api/automation/trader/player-rules`. Die Risk Engine erzwingt sie mit dem neuen Code `USER_PROTECTED`.
 - E01.06: Was-wäre-wenn-Analyse (`POST /api/automation/trader/whatif`): Die letzte Runde wird mit einer anderen Konfiguration neu geplant und mit der aktiven verglichen (Aktionen, Gründe, Budget). Ohne Kickbase-Aufruf und ohne zu speichern.

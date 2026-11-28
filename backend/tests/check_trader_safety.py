@@ -339,6 +339,17 @@ def main() -> None:
     ok(t.check_player_rules({"12": "never_sell", "13": None})[1] == [], "a rule set, a rule removed")
     ok({e["path"] for e in t.check_player_rules({"x": "never_sell", "14": "sometimes"})[1]} == {"rules.x", "rules.14"}, "strict: ids and rules checked")
 
+    ### E06.02: holding a position and buying a candidate on one scale, net per euro and update
+    held = p("h", 3, 40, value=10_000_000, gain=400_000)
+    ok(t.hold_rank(held, 1.0) == 400_000 / 10_000_000 / t.PROFIT_HOLD, "holding: forecast gain on what a sale brings now")
+    ok(t.hold_rank(held, 0.9) == int(400_000 * 0.9) / int(10_000_000 * 0.9) / t.PROFIT_HOLD, "the sale ratio on both sides")
+    cand = p("c", 3, 40, value=5_000_000, price=5_000_000, gain=500_000, forecast=250_000)
+    rate = t.profit_rank(cand, 5_000_000, 1.0)
+    opp = t.opportunity({"h": held}, [("c", rate), ("d", rate / 2)], 1.0)
+    ok(opp["best_candidate"]["id"] == "c" and opp["weakest_position"]["id"] == "h" and opp["gap"] == round(rate - t.hold_rank(held, 1.0), 5),
+       f"the gap between the best candidate and the weakest position ({opp})")
+    ok(t.opportunity({}, [], 1.0) == {"positions": {}, "best_candidate": None, "weakest_position": None, "gap": None}, "nothing held, nothing to buy")
+
     ### E04.07: only part of the released credit; the cut is named and the limits still add up
     full_loan = t.credit(0, 100_000_000, 20_000_000)
     half_loan = full_loan * 50 // 100 // 10_000 * 10_000

@@ -560,6 +560,28 @@ def is_profit_buy(target: Candidate, bid: int, min_margin: int, ratio: float, mi
     return profit >= min_margin and profit >= bid * min_roi
 
 
+def hold_rank(position: Candidate, ratio: float) -> float:
+    """E06.02: what keeping a position is expected to earn per euro tied up and market value update, on the
+    scale of profit_rank. The euro tied up is what a sale brings now; holding earns the forecast gain."""
+    tied = max(int(position.value * ratio), 1)
+    return int(position.gain * ratio) / tied / PROFIT_HOLD
+
+
+def opportunity(positions: dict[str, Candidate], candidates: list[tuple[str, float]], ratio: float) -> dict:
+    """E06.02: the return per euro and update of every held profit position next to the best profit
+    candidate of the market; the gap says how much better the money would work elsewhere (diagnosis for
+    the capital rotation of E06.03, which also has to weigh the chance to win and the sale ratio)."""
+    held = {pid: round(hold_rank(c, ratio), 5) for pid, c in positions.items()}
+    best = max(candidates, key=lambda c: c[1], default=None)
+    weakest = min(held.items(), key=lambda h: h[1], default=None)
+    return {
+        "positions": held,
+        "best_candidate": {"id": best[0], "rate": round(best[1], 5)} if best else None,
+        "weakest_position": {"id": weakest[0], "rate": weakest[1]} if weakest else None,
+        "gap": round(best[1] - weakest[1], 5) if best and weakest else None,
+    }
+
+
 def profit_rank(target: Candidate, bid: int, ratio: float) -> float:
     """Net return per euro and market value update: a cheap player with a good return beats an
     expensive one that only makes more in absolute terms."""

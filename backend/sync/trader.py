@@ -1166,6 +1166,12 @@ class TraderService:
             ### for comparison the one of the whole daily limit before it
             "liquidation": liquidation, "liquidation_full_day": t.liquidation_value(own0, ratio, opts.daily_sales, bench),
             "deadline_forecast": deadline_forecast,
+            "opportunity": t.opportunity(
+                {pid: c for pid, (c, _) in positions.items()},
+                [(c.player_id, t.profit_rank(c, opportunity_low, ratio)) for c in market_candidates
+                 if c.fit and c.forecast > 0 and (opportunity_low := t.bid_for(c, 0.0, None))],
+                ratio,
+            ),
             "auction_model": {"used": "v2" if use_v2 else "v1", "flag": stored_flags["auction_model_v2"], "check": auction_check},
             "finance": {
                 "scenarios": scenario_liquidation, "credit_from": "pessimistic" if applies("scenario_credit") else "current",

@@ -882,6 +882,8 @@ def main() -> None:
         check(auction_stats["all"]["n"] > 0 and "model_check" in auction_stats and "price_class" in auction_stats,
               f"auction statistics ({auction_stats['all']['n']} auctions, check {auction_stats['model_check']})")
         check(debug_fin_off["auction_model"]["used"] == "v1", "flag off: the chance model of 2.0")
+        opp = debug_fin_off["opportunity"]
+        check(set(opp) == {"positions", "best_candidate", "weakest_position", "gap"}, f"E06.02: opportunity costs in every round ({opp})")
         client.put("/api/automation/trader/flags", json={"flags": {"auction_model_v2": "shadow"}})
         plan_auction_shadow, debug_auction_shadow = bench_round()
         check(debug_auction_shadow["auction_model"]["used"] == "v1"
