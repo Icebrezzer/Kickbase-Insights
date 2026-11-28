@@ -22,7 +22,7 @@ from __future__ import annotations
 import contextlib
 import math
 from collections import defaultdict
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, fields, replace
 from datetime import datetime, timedelta
 
@@ -672,20 +672,21 @@ def win_probability(bid: int, value: int, markups: Sequence[float]) -> float | N
     return sum(1 for m in markups if m < share - 1e-9) / len(markups) # Float noise must not turn a tie into a win
 
 
-def best_bid(target: Candidate, worth: int, cap: int, markups: Sequence[float]) -> tuple[int, float, int] | None:
+def best_bid(target: Candidate, worth: int, cap: int, markups: Sequence[float],
+             p_win: Callable[[int], float | None] | None = None) -> tuple[int, float, int] | None:
     """The bid with the highest expected value `P(win) x (worth - bid)` between the minimum bid and
     `cap`, as (bid, P(win), expected value). `worth` is what winning is worth: the net sale proceeds
     of a profit buy, the points gained times the price per point for the eleven. None when no bid has
     a positive expected value or the league has too few auctions."""
     low = max(target.price, target.value)
     high = min(cap, worth)
-    if low <= 0 or high < low or len(markups) < MIN_AUCTIONS:
+    if low <= 0 or high < low or (p_win is None and len(markups) < MIN_AUCTIONS):
         return None
     step = max(coach.BID_STEP, (high - low) // BID_GRID // coach.BID_STEP * coach.BID_STEP)
     best: tuple[int, float, int] | None = None
     bid = math.ceil(low / coach.BID_STEP) * coach.BID_STEP
     while bid <= high:
-        p = win_probability(bid, target.value, markups) or 0.0
+        p = (p_win(bid) if p_win is not None else win_probability(bid, target.value, markups)) or 0.0
         ev = int(p * (worth - bid))
         if ev > 0 and (best is None or ev > best[2]):
             best = (bid, p, ev)

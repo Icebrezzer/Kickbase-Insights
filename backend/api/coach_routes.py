@@ -271,6 +271,13 @@ async def trader_schema(viewer: ViewerDep) -> dict:
     return strategy_config.schema()
 
 
+@router.get("/automation/trader/auction-stats")
+async def trader_auction_stats(state: StateDep, league: LeagueDep, viewer: ViewerDep) -> dict:
+    """E07.01: the markups other managers paid to win auctions in this league, by price class, position,
+    weekday and part of the day, and the time-split check of the chance models (E07.02)."""
+    return await asyncio.to_thread(_automation(state).trader.auction_stats, league, viewer.user_id)
+
+
 @router.get("/automation/trader/player-rules")
 async def trader_player_rules(state: StateDep, league_id: LeagueIdDep, viewer: ViewerDep) -> dict:
     """E05.03: the user's rules per player in this league (never_sell, rescue_only)."""

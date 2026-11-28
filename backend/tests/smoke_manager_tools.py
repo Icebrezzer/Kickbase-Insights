@@ -877,6 +877,22 @@ def main() -> None:
         check(debug_fin_live["finance"]["credit_from"] == "pessimistic" and debug_fin_live["credit"] <= debug_fin_off["credit"],
               f"pessimistic credit never above 2.0 ({debug_fin_live['credit']:,} <= {debug_fin_off['credit']:,})")
         client.put("/api/automation/trader/flags", json={"flags": {"conditional_repayment": "off", "upgrade_financing": "off", "scenario_credit": "off"}})
+        ### E07.01/E07.02: auction statistics; v2 only with the flag and only when the check says it is better
+        auction_stats = client.get("/api/automation/trader/auction-stats").json()
+        check(auction_stats["all"]["n"] > 0 and "model_check" in auction_stats and "price_class" in auction_stats,
+              f"auction statistics ({auction_stats['all']['n']} auctions, check {auction_stats['model_check']})")
+        check(debug_fin_off["auction_model"]["used"] == "v1", "flag off: the chance model of 2.0")
+        client.put("/api/automation/trader/flags", json={"flags": {"auction_model_v2": "shadow"}})
+        plan_auction_shadow, debug_auction_shadow = bench_round()
+        check(debug_auction_shadow["auction_model"]["used"] == "v1"
+              and [(a.kind, a.player_id, a.price) for a in plan_auction_shadow] == [(a.kind, a.player_id, a.price) for a in plan_fin_off],
+              "shadow: still v1, same decisions")
+        client.put("/api/automation/trader/flags", json={"flags": {"auction_model_v2": "live"}, "confirm_live": True})
+        _, debug_auction_live = bench_round()
+        better = debug_auction_live["auction_model"]["check"]["v2_better"]
+        check(debug_auction_live["auction_model"]["used"] == ("v2" if better else "v1"), f"live flag: v2 only when better on this league ({better})")
+        client.put("/api/automation/trader/flags", json={"flags": {"auction_model_v2": "off"}})
+
         ### E04.07: half of the released credit, set through the configuration
         client.post("/api/automation/trader/config/activate",
                     json={"config": {"schema_version": 1, "finance": {"max_utilization_pct": 50}}, "expected_version": configs.active("1001", "4242").version})

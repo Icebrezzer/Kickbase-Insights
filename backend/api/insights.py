@@ -54,7 +54,7 @@ from api.schemas import (
     ValueSplitOut,
     WatchedPlayerOut,
 )
-from core import achievements, analytics, coach, learning
+from core import achievements, analytics, auctions, coach, learning
 from db.models import (
     AchievementSnapshot,
     Battle,
@@ -672,6 +672,14 @@ class Insights:
         cut = datetime.now(UTC) - timedelta(days=RECENT_DAYS)
         fresh = [p for p in rival if p.transfer.date >= cut]
         return [(p.market_value, p.overpay_share) for p in (fresh if len(fresh) >= MIN_RECENT_LEAGUE else rival)]
+
+    def winning_auctions(self) -> list[auctions.Auction]:
+        """Every purchase from Kickbase another manager won in this league, all of them (core.auctions
+        weighs them by age itself), with the player's position."""
+        rival = [p for p in self._purchases() if p.transfer.buyer != self.viewer_id and p.market_value > 0]
+        ids = list({p.transfer.player_id for p in rival})
+        positions = dict(self.session.exec(select(Player.id, Player.position).where(Player.id.in_(ids))).all()) if ids else {}
+        return [auctions.Auction(p.transfer.date, p.market_value, p.overpay_share, positions.get(p.transfer.player_id)) for p in rival]
 
     def market(self, balances: bool = False) -> list[MarketPlayerOut]:
         """`balances` uses the estimated budgets of the others: who cannot pay is no rival, and the

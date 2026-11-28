@@ -29,7 +29,7 @@ import json
 import logging
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
@@ -38,7 +38,7 @@ from typing import TYPE_CHECKING
 from sqlmodel import Session, delete, select
 
 from api.context import load_context
-from core import analytics, coach, finance, flags, learning, risk
+from core import analytics, auctions, coach, finance, flags, learning, risk
 from core import reasons as rc
 from core import trader as t
 from db import exclusive
@@ -135,6 +135,8 @@ class TraderService:
         self._observed: dict[tuple[str, int], set[str]] = {}
         self._observations_settled: dict[str, int] = {}
         self._snapshots_pruned: dict[str, int] = {}
+        ### E07.02: the check of the auction models per league and market value day
+        self._auction_checks: dict[tuple[str, int], dict] = {}
         ### E01.06: the inputs of the latest round per league and user, and the debug of simulated plans
         self._last_inputs: dict[tuple[str, str], tuple] = {}
         self._simulated: dict[int, dict] = {}
@@ -612,6 +614,7 @@ class TraderService:
             }
             state = t.blend(*self._load_states(session, league.id))
             shares = insight.winning_shares()
+            won_auctions = insight.winning_auctions()
             ### The league's setting; a learned ratio only ever lowers it
             ratio = t.sell_ratio(opts, learned_sell_ratio(session))
             history = self._trades(session, user_id, league.id)
@@ -695,6 +698,12 @@ class TraderService:
         ### flexible_bench, and only where nothing it changes reaches Kickbase or the flag is live;
         ### otherwise the full bench of 2.0, and the alternative is only logged (shadow)
         stored_flags = flags.load(row.trader_flags)
+        ### E07.02: the auction model of this league, checked once a day on its own later auctions
+        evaluation_key = (league.id, analytics.market_value_day(now))
+        if evaluation_key not in self._auction_checks:
+            self._auction_checks = {k: v for k, v in self._auction_checks.items() if k[0] != league.id}
+            self._auction_checks[evaluation_key] = auctions.evaluate(won_auctions)
+        auction_check = self._auction_checks[evaluation_key]
 
         def applies(name: str) -> bool:
             stage_now = flags.effective(stored_flags, name, row.trader_live)
@@ -704,6 +713,12 @@ class TraderService:
             return stored_flags[name] != flags.OFF
 
         bench_flag = flags.effective(stored_flags, "flexible_bench", row.trader_live)
+        use_v2 = applies("auction_model_v2") and auction_check["v2_better"]
+
+        def chance(c: t.Candidate) -> Callable[[int], float | None] | None:
+            if not use_v2 or c.value <= 0:
+                return None
+            return lambda bid: auctions.p_win_v2(won_auctions, c.value, (bid - c.value) / c.value, now)
         bench_wanted = t.bench_mode(opts.bench_strategy, stage)
         bench = bench_wanted if applies("flexible_bench") else t.BENCH_FULL
         team_value = sum(p.market_value or 0 for p in squad.players)
@@ -1044,7 +1059,7 @@ class TraderService:
                 keep += len(t.missing_cover(planned, bench)) * opts.cover_max_price
             backing = collateral_for(c, purpose, upgrade)
             money_seen[c.player_id] = money_for(c, free, purpose) - keep + (backing.value if backing else 0)
-            bid = _price(c, purpose, upgrade, extra, money_seen[c.player_id], opts, state, ratio, profit_room, shares) if slots > 0 else None
+            bid = _price(c, purpose, upgrade, extra, money_seen[c.player_id], opts, state, ratio, profit_room, shares, chance=chance(c)) if slots > 0 else None
             sale = None
             if bid is None:
                 ### Each limit on its own: what does not pay first, then what money or room is missing
@@ -1151,6 +1166,7 @@ class TraderService:
             ### for comparison the one of the whole daily limit before it
             "liquidation": liquidation, "liquidation_full_day": t.liquidation_value(own0, ratio, opts.daily_sales, bench),
             "deadline_forecast": deadline_forecast,
+            "auction_model": {"used": "v2" if use_v2 else "v1", "flag": stored_flags["auction_model_v2"], "check": auction_check},
             "finance": {
                 "scenarios": scenario_liquidation, "credit_from": "pessimistic" if applies("scenario_credit") else "current",
                 "conditional": conditional_log, "claimed_before": sorted(claimed_before),
@@ -1574,6 +1590,17 @@ class TraderService:
             "money_before": debug_before.get("money_check"), "money_after": debug_after.get("money_check"),
         }
 
+    def auction_stats(self, league: League, user_id: str) -> dict:
+        """E07.01: what winners paid in this league, and the check of the chance models (E07.02)."""
+        from api.insights import Insights
+        from api.routes import analysis_limits
+
+        with Session(self.engine) as session:
+            membership = session.get(UserLeague, (user_id, league.id))
+            max_squad, max_club = analysis_limits(self.settings, membership)
+            rows = Insights(session, league, user_id, self.automation.model, max_squad, max_club).winning_auctions()
+        return {**auctions.stats(rows, utcnow()), "model_check": auctions.evaluate(rows)}
+
     def rejection_stats(self, user_id: str, league_id: str) -> dict:
         """E01.03: why market players were not bought over 1, 7 and 21 days, once per player, day and
         code. The stored rounds are only read again when a new one was logged."""
@@ -1898,6 +1925,7 @@ class TraderService:
 def _price(
     c: t.Candidate, purpose: str, upgrade: t.Upgrade | None, extra: float, money: int, opts: t.Options, state: t.Learned,
     ratio: float, profit_room: int, shares: list[tuple[int, float]] | None = None, use_ev: bool = True,
+    chance: Callable[[int], float | None] | None = None,
 ) -> int | None:
     """The bid for `c`, never above the smallest limit (money, cover price, the net profit cap, the
     price per point), None when even the minimum bid breaks one.
@@ -1916,7 +1944,7 @@ def _price(
         worth = int(upgrade.replaced_value * ratio + opts.max_cost_per_point * max(upgrade.gain, 0.1))
         caps.append(worth)
     ### A bid a player was sold for wants a high chance, not the best value: there the height decides
-    chosen = t.best_bid(c, worth, min(caps), t.winning_markups(shares or [], c.value)) if use_ev else None
+    chosen = t.best_bid(c, worth, min(caps), t.winning_markups(shares or [], c.value), chance) if use_ev else None
     bid = chosen[0] if chosen else t.bid_for(c, extra, min(caps))
     if bid is None:
         return None

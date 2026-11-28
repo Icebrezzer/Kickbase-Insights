@@ -46,11 +46,23 @@
 ## E07 – Auction Intelligence
 
 ### E07.01 – Ligaspezifische Auktionsstatistiken
-- **Priorität:** P2 · **Abhängig von:** E00 · **Aufwand:** S
+- **Priorität:** P2 · **Status:** done (Welle 7) · **Abhängig von:** E00 · **Aufwand:** S
+- **Ergebnis:**
+  - `core/auctions.py::stats` liefert die Aufschläge, die Gewinner in der Liga gezahlt haben: Median, p25/p75/p90 und den Anteil „zum Marktwert“. Aufgeteilt wird nach Preisklasse, Position, Wochentag und Tageszeit (Berlin), jüngste 45 Tage gegenüber davor, jede Zelle mit n, dünne Zellen unter 8 markiert.
+  - Daten: alle Kickbase-Käufe anderer Manager (`Insights.winning_auctions`). Verlorene Gebote und Auktionen ohne Gebot sind nicht in den Daten, nichts davon wird angenommen.
+  - `GET /api/automation/trader/auction-stats`.
+  - Demo: 55 Auktionen.
 - **Ziel:** Je Liga: Aufschläge je Preisklasse/Position/Wochentag/Tageszeit, n je Zelle, Anteil Auktionen ohne bekannten Gewinner; Anzeige im Dashboard.
 
 ### E07.02 – Erweiterte Zuschlagswahrscheinlichkeit
-- **Priorität:** P2 · **Abhängig von:** E07.01, E03.04 · **Aufwand:** M
+- **Priorität:** P2 · **Status:** done (Welle 7) · **Abhängig von:** E07.01 (E03.04 nicht nötig) · **Aufwand:** M · **Flag:** `auction_model_v2`
+- **Ergebnis:**
+  - Modell v2: zeitgewichtet (Halbwertszeit 30 Tage), die Preisklasse mit der Liga gemischt nach ihrem Gewicht (w / (w + 10)) statt „ab 8 Auktionen nur die Klasse“. v1 ist exakt 2.0 (Test).
+  - `auctions.evaluate`: Beide Modelle lernen aus den älteren 70 % und sagen die neueren 30 % vorher. Bewertet wird mit dem Brier-Score über Aufschläge von 0–30 %; unter 8 Trainings- bzw. 5 Testauktionen gibt es kein Urteil.
+  - Nur mit dem Flag **und** nur wenn v2 auf dieser Liga besser ist, nutzt `best_bid` v2 (neuer optionaler Parameter, ohne ihn exakt wie 2.0). Die Prüfung läuft einmal je Liga und Tag.
+  - Debug `auction_model` zeigt das genutzte Modell und die Prüfung.
+  - Demo: Brier v1 0,185, v2 0,169, also wird v2 mit Flag genutzt.
+  - Tests: `check_trader_auctions.py` (33 Checks, in CI) und Smoke (Flag aus: v1; `shadow`: v1 und gleiche Entscheidungen; `live`: v2 nur wenn besser). Pläne ohne Flag identisch (Vergleichslauf zum selben Zeitpunkt).
 - **Ziel:** `win_probability` mit Glättung über benachbarte Preisklassen und Zeitgewichtung; Kalibrierungsprüfung (vorhergesagte vs. beobachtete Quote, zeitlich getrennt).
 - **Abnahmekriterien:** Kalibrierungsfehler auf Holdout nicht schlechter als das 2.0-Modell, sonst bleibt 2.0.
 
