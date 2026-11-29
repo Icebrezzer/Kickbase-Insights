@@ -32,6 +32,8 @@ if TYPE_CHECKING:
     from sync.trader import TraderService
 
 log = logging.getLogger(__name__)
+### W14.20: the positions of a portfolio stopped this long ago are archived (its final figures are kept)
+ARCHIVE_AFTER = timedelta(days=90)
 FLAG = "shadow_portfolios"
 EXPIRE_AFTER = timedelta(days=2)
 
@@ -85,6 +87,27 @@ def _champion(session: Session, user_id: str, league_id: str, now: datetime) -> 
     return row
 
 
+def archive(session: Session, user_id: str, league_id: str, now: datetime, ratio: float = 1.0) -> int:
+    """W14.20: stopped portfolios older than ARCHIVE_AFTER keep their history and final figures, their
+    positions go. Active portfolios and learning references that still run are never touched."""
+    done = 0
+    for portfolio in session.exec(select(ShadowPortfolio).where(
+            ShadowPortfolio.user_id == user_id, ShadowPortfolio.league_id == league_id, ShadowPortfolio.kind == "shadow",
+            ShadowPortfolio.active.is_(False))).all():
+        if (portfolio.flags or {}).get("_final_metrics") is not None:
+            continue
+        last = portfolio.last_run_at or portfolio.started_at
+        if now - last < ARCHIVE_AFTER:
+            continue
+        positions = session.exec(select(ShadowPosition).where(ShadowPosition.portfolio_id == portfolio.id)).all()
+        portfolio.flags = {**(portfolio.flags or {}), "_final_metrics": pf.metrics(portfolio.history or [], [p.model_dump() for p in positions], ratio)}
+        session.add(portfolio)
+        for p in positions:
+            session.delete(p)
+        done += 1
+    return done
+
+
 def run(trader: TraderService, league: League, row: UserAutomation, squad: kb.ManagerSquad, budget: int,
         market: kb.Market, now: datetime) -> int:
     """After a real round: record the real account and plan every due portfolio. Returns how many ran."""
@@ -101,6 +124,7 @@ def run(trader: TraderService, league: League, row: UserAutomation, squad: kb.Ma
             now, budget, team_value, int(debug.get("worst_case", budget)), points_of(debug)))
         real.budget, real.last_run_at = budget, now
         session.add(real)
+        archive(session, row.user_id, league.id, now)
         session.commit()
         portfolios = session.exec(select(ShadowPortfolio).where(
             ShadowPortfolio.user_id == row.user_id, ShadowPortfolio.league_id == league.id,
@@ -249,6 +273,7 @@ def _run_one(trader: TraderService, session: Session, league: League, row: UserA
     still_open = sum(p.bid for p in positions if p.status == "open") + sum(a.price for a in planned if a.kind == "bid" and a.player_id not in open_bids)
     entry = _day_entry(now, portfolio.budget, team_value, portfolio.budget - still_open, points_of(debug))
     entry["missing_players"] = len(missing)
+    entry["runtime_ms"] = debug.get("runtime_ms") # W14.19: what a portfolio round costs
     entry["reserved_bids"] = len(reserved)
     portfolio.history = pf.record_day(list(portfolio.history or []), entry)
     portfolio.last_run_at = now
@@ -276,7 +301,8 @@ def overview(session: Session, user_id: str, league_id: str, ratio: float) -> di
     out = []
     for r in rows:
         positions = session.exec(select(ShadowPosition).where(ShadowPosition.portfolio_id == r.id)).all() if r.kind == "shadow" else []
-        figures = pf.metrics(r.history or [], [p.model_dump() for p in positions], ratio)
+        final = (r.flags or {}).get("_final_metrics")
+        figures = final if final is not None and not positions else pf.metrics(r.history or [], [p.model_dump() for p in positions], ratio)
         out.append({
             "id": r.id, "kind": r.kind, "name": r.name, "active": r.active, "started_at": r.started_at.isoformat(),
             "last_run_at": r.last_run_at.isoformat() if r.last_run_at else None, "budget": r.budget,

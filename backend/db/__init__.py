@@ -51,6 +51,14 @@ def create_db_engine(url: str) -> Engine:
     return create_engine(url, pool_pre_ping=True, pool_size=5, max_overflow=5)
 
 
+def _add_missing_indexes(engine: Engine) -> None:
+    """W14.20: an index added to a model later exists only in new databases (create_all skips existing
+    tables). Every index of the models is created when it is missing, in SQLite and PostgreSQL alike."""
+    for table in SQLModel.metadata.sorted_tables:
+        for index in table.indexes:
+            index.create(engine, checkfirst=True)
+
+
 def init_db(engine: Engine) -> None:
     """Create tables and apply additive changes; never discard existing user data."""
     tables = set(inspect(engine).get_table_names())
@@ -78,6 +86,7 @@ def init_db(engine: Engine) -> None:
     SQLModel.metadata.create_all(engine)
     _add_transfer_ids(engine)
     _add_missing_columns(engine)
+    _add_missing_indexes(engine)
     ### Migrations run on the current tables, after the additive steps above
     for version in pending:
         log.warning("Migrating the database from schema %s to %s", version, version + 1)

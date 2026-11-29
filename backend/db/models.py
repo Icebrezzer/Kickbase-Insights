@@ -403,6 +403,8 @@ class MatchdayLineup(SQLModel, table=True):
 
 class TradeLog(SQLModel, table=True):
     """A bid or sale of the autotrader, its outcome and profit. Feeds the learning and the week stats."""
+    ### W14.20: every round reads one user's trades in one league of the last 60 days
+    __table_args__ = (Index("ix_tradelog_user_league_at", "user_id", "league_id", "at"),)
     id: int | None = Field(default=None, primary_key=True)
     user_id: str = Field(index=True)
     league_id: str = Field(index=True)

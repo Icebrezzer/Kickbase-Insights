@@ -1,4 +1,7 @@
-"""SQLite maintenance latency for one production batch against 100,000 expired decisions."""
+"""SQLite maintenance latency for one production batch against 100,000 expired decisions.
+
+    python tests/benchmark_shadow_retention.py [rows]   # W14.20: e.g. 1000000 locally; CI uses 100000
+"""
 import sys
 import tempfile
 from datetime import timedelta
@@ -15,6 +18,7 @@ from sync.shadow_retention import BATCH, archive_batch
 
 
 def main():
+    rows = int(sys.argv[1]) if len(sys.argv) > 1 else 100_000
     with tempfile.TemporaryDirectory() as folder:
         path = Path(folder) / "benchmark.db"
         engine = create_db_engine(f"sqlite:///{path}")
@@ -26,7 +30,7 @@ def main():
             inputs={"bids": {"standard": 1010000}, "cap": 1020000},
             result={"outcomes": {"standard": "won"}, "exits": {"hold_2": 1030000}}).model_dump()
         with engine.begin() as conn:
-            for start in range(0, 100000, 1000):
+            for start in range(0, rows, 1000):
                 conn.execute(insert(DecisionSnapshot), [dict(sample, player_id=str(i)) for i in range(start, start+1000)])
                 conn.execute(insert(ShadowAnalysis), [dict(replay, player_id=str(i)) for i in range(start, start+1000)])
         with Session(engine) as session:
@@ -35,8 +39,8 @@ def main():
             session.commit()
             elapsed = perf_counter() - start
             assert session.exec(select(func.sum(ShadowDaily.count))).one() == BATCH
-            assert session.exec(select(func.count()).select_from(DecisionSnapshot)).one() == 100000 - BATCH
-            print(f"100000 snapshots, batch={BATCH}, commit={elapsed:.4f}s, DB={path.stat().st_size} bytes")
+            assert session.exec(select(func.count()).select_from(DecisionSnapshot)).one() == rows - BATCH
+            print(f"{rows} snapshots, batch={BATCH}, commit={elapsed:.4f}s, DB={path.stat().st_size} bytes")
             assert elapsed < 1
         engine.dispose() # Windows cannot delete an open database file
 

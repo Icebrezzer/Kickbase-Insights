@@ -14,7 +14,7 @@ import os
 import sqlite3
 import sys
 import tempfile
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -104,6 +104,29 @@ def concurrent_logins(engine, label: str) -> None:
         ok(len(s.exec(select(League).where(League.id.like("race-%"))).all()) == 3, f"{label}: each league once")
 
 
+def indexes_and_archive(engine, label: str) -> None:
+    """W14.20: indexes added to the models later exist after a start; stopped portfolios are archived."""
+    from sqlalchemy import inspect, text
+
+    with engine.begin() as connection:
+        connection.execute(text("DROP INDEX IF EXISTS ix_tradelog_user_league_at"))
+    init_db(engine)
+    ok("ix_tradelog_user_league_at" in {i["name"] for i in inspect(engine).get_indexes("tradelog")}, f"{label}: a missing index is created at the start")
+    with Session(engine) as s:
+        portfolio = s.exec(select(ShadowPortfolio).where(ShadowPortfolio.kind == "shadow")).first()
+        portfolio.active = False
+        portfolio.last_run_at = NOW - timedelta(days=100)
+        s.add(portfolio)
+        s.commit()
+        ok(shadow_portfolios.archive(s, "u1", "l1", NOW) == 1, f"{label}: a portfolio stopped 100 days ago is archived")
+        s.commit()
+        ok(s.exec(select(ShadowPosition).where(ShadowPosition.portfolio_id == portfolio.id)).all() == [], f"{label}: its positions are gone")
+        ok("_final_metrics" in s.get(ShadowPortfolio, portfolio.id).flags, f"{label}: its final figures are kept")
+        ok(shadow_portfolios.archive(s, "u1", "l1", NOW) == 0, f"{label}: archived once")
+        overview = shadow_portfolios.overview(s, "u1", "l1", 1.0)
+        ok(overview["portfolios"] and all(p["metrics"] for p in overview["portfolios"]), f"{label}: the overview still shows its figures")
+
+
 def read(engine, label: str) -> None:
     init_db(engine) # A second start on the same data changes nothing
     with Session(engine) as s:
@@ -133,6 +156,7 @@ def main() -> None:
         restored = create_db_engine(f"sqlite:///{copy}")
         read(restored, "SQLite restored")
         concurrent_logins(restored, "SQLite")
+        indexes_and_archive(restored, "SQLite")
         restored.dispose()
 
     url = os.environ.get("KBI_TEST_POSTGRES_URL")
@@ -144,6 +168,7 @@ def main() -> None:
         write(engine)
         read(engine, "PostgreSQL")
         concurrent_logins(engine, "PostgreSQL")
+        indexes_and_archive(engine, "PostgreSQL")
         engine.dispose()
     print(f"All {passed} database path checks passed.")
 
