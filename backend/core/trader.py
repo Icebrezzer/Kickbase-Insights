@@ -851,6 +851,8 @@ class Learned:
     direction_hits: int = 0
     ### 1 while the forecast is systematically wrong: no profit buys, paper trades keep learning
     forecast_pause: int = 0
+    ### W14.09: settled profit sales (real and on paper) the minimum margin learned from
+    sales: int = 0
 
     @property
     def gain_scale(self) -> float:
@@ -887,14 +889,32 @@ class Learned:
         return self.direction_hits / self.gain_samples if self.gain_samples >= MIN_SAMPLES else None
 
 
-def blend(base: Learned, league: Learned) -> Learned:
+def blend(base: Learned, league: Learned, local: bool = False) -> Learned:
     """The model one league trades with: the global base for the forecast, the margin and the swap
     edge; the bid heights mixed with the league's own, more of them the more auctions it had. A new
-    league starts with the global experience."""
+    league starts with the global experience.
+
+    W14.09 (`local`, flag league_learning): the margin, the forecast trust and the swap edge are mixed
+    the same way, each by the league's own sample of it, and the forecast pause follows the league once
+    it has enough forecasts. Leagues with other markets then learn apart."""
     n = league.won + league.lost + SHADOW_WEIGHT * (league.shadow_won + league.shadow_lost)
     w = n / (n + LEAGUE_PRIOR)
     extra = tuple(round(w * mine + (1 - w) * theirs, 3) for mine, theirs in zip(league.extra, base.extra, strict=True))
-    return replace(base, extra=extra, won=league.won, lost=league.lost, shadow_won=league.shadow_won, shadow_lost=league.shadow_lost)
+    mixed = replace(base, extra=extra, won=league.won, lost=league.lost, shadow_won=league.shadow_won, shadow_lost=league.shadow_lost)
+    if not local:
+        return mixed
+
+    def share(samples: int) -> float:
+        return samples / (samples + LEAGUE_PRIOR)
+
+    margin_w, gain_w, swap_w = share(league.sales), share(league.gain_samples), share(league.regret_samples)
+    return replace(
+        mixed,
+        min_margin=int(margin_w * league.min_margin + (1 - margin_w) * base.min_margin),
+        gain_ratio=round(gain_w * league.gain_ratio + (1 - gain_w) * base.gain_ratio, 4),
+        swap_edge=int(swap_w * league.swap_edge + (1 - swap_w) * base.swap_edge),
+        forecast_pause=league.forecast_pause if league.gain_samples >= MIN_SAMPLES else base.forecast_pause,
+    )
 
 
 ### The ranges the learning keeps itself in, the same for an import. Counters only need to be >= 0
@@ -939,7 +959,7 @@ def after_sale(state: Learned, profit: int, weight: float = 1.0) -> Learned:
     a little less so (1 to 3 %): a small gain does not make up for a big loss."""
     size = min(abs(profit) / max(state.min_margin, 1), 3.0)
     factor = 1 + 0.05 * weight * (1 + size) if profit < 0 else 1 - 0.01 * weight * (1 + min(size, 2.0))
-    return replace(state, min_margin=int(min(1_500_000, max(50_000, state.min_margin * factor))))
+    return replace(state, min_margin=int(min(1_500_000, max(50_000, state.min_margin * factor))), sales=state.sales + 1)
 
 
 ### Forecasts that bring less than this share of what they promised pause the profit trading; it

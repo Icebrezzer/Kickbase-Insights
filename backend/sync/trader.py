@@ -576,6 +576,7 @@ class TraderService:
                         s.result = int((s.value_after - s.market_value) * ratio)
                         if s.purpose != "rescue": # Forced sales say nothing about the swap edge
                             base = t.after_regret(base, s.result)
+                            local = t.after_regret(local, s.result)
                         s.status = "done"
                     elif s.status == "watching":
                         if s.player_id in listed:
@@ -606,8 +607,10 @@ class TraderService:
                         s.value_after = analytics.value_on_day(points, due) or points[-1][1]
                         s.result = int(s.value_after * ratio) - (s.paid or s.bid)
                         base = t.after_forecast(base, s.forecast_gain, s.value_after - s.market_value, t.SHADOW_WEIGHT)
+                        local = t.after_forecast(local, s.forecast_gain, s.value_after - s.market_value, t.SHADOW_WEIGHT)
                         if s.purpose == "profit":
                             base = t.after_sale(base, s.result, t.SHADOW_WEIGHT)
+                            local = t.after_sale(local, s.result, t.SHADOW_WEIGHT)
                         s.status = "done"
                     s.resolved_at = now if s.status in ("done", "lost", "expired") else None
                     session.add(s)
@@ -664,7 +667,11 @@ class TraderService:
                 for o in insight.market()
                 if o.id in listed
             }
-            state = t.blend(*self._load_states(session, league.id))
+            ### W14.09 (flag league_learning): the league's own margin, forecast trust and swap edge count too
+            league_stage = flags.effective(flags.load(row.trader_flags), "league_learning", row.trader_live)
+            league_local = league_stage == flags.LIVE or (league_stage == flags.DRY_RUN and not row.trader_live)
+            states = self._load_states(session, league.id)
+            state = t.blend(*states, local=league_local)
             shares = insight.winning_shares()
             won_auctions = insight.winning_auctions()
             ### The league's setting; a learned ratio only ever lowers it
@@ -1400,6 +1407,9 @@ class TraderService:
                 "conditional": conditional_log, "claimed_before": sorted(claimed_before),
             },
             "rotation": {"flag": stored_flags["capital_rotation"], "planned": rotation_log, "due": rotate_due},
+            "league_model": {"flag": league_stage, "applied": league_local, "league": {
+                "sales": states[1].sales, "forecasts": states[1].gain_samples, "regrets": states[1].regret_samples,
+                "min_margin": states[1].min_margin, "gain_ratio": states[1].gain_ratio}},
             "learning": {"flag": confidence_stage, "gated": confidence_applies, "days": learning_days,
                          "model_version": t.MODEL_VERSION, "confidence": adaptive.confidence(learned_raw, learning_days)},
             "hold": {"flag": hold_stage, "applied": hold_applies, "room": hold_room,
@@ -1710,6 +1720,8 @@ class TraderService:
             if bought is not None and bought.purpose == "profit" and profit is not None:
                 with self._learning():
                     self._save_state(session, t.after_sale(t.Learned.load(load_state(session, STATE_KEY)), profit))
+                    league_key = f"{STATE_KEY}:{league.id}" # W14.09: the league's own model learns it too
+                    self._save_state(session, t.after_sale(t.Learned.load(load_state(session, league_key)), profit), league_key)
             session.commit()
         ### The sell ratio is learned from these events (sync.learning), only with booked proceeds
         if received is not None:

@@ -1139,6 +1139,12 @@ def main() -> None:
         check(chosen_now and all(hold_of[pid] == h for pid, h in chosen_now.items() if pid in hold_of),
               f"W14.10: every market candidate carries its chosen holding time ({len(chosen_now)})")
         check(all(m.get("hold") == 2 for m in debug_learn_off.get("market", [])), "flag off: the fixed holding time everywhere")
+        check(debug_learn_off["league_model"]["applied"] is False and "sales" in debug_learn_off["league_model"]["league"],
+              "W14.09: the league's model is shown, used only with its flag")
+        client.put("/api/automation/trader/flags", json={"flags": {"league_learning": "live"}, "confirm_live": True})
+        _, debug_league = bench_round()
+        check(debug_league["league_model"]["applied"] is True, "W14.09: with the flag the league's model counts")
+        client.put("/api/automation/trader/flags", json={"flags": {"league_learning": "off"}})
         check(learning_assist.run(trader, league, state.automation.get_settings("1001", "4242"), far) is None, "bounded learning off: nothing happens")
         client.put("/api/automation/trader/flags", json={"flags": {"bounded_learning": "shadow"}})
         versions_before = configs.active("1001", "4242").version

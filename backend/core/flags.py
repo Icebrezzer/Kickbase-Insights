@@ -30,6 +30,7 @@ FLAGS: dict[str, str] = {
     "variable_hold": "Haltedauer je Kandidat aus der Prognose wählen, 1–5 Updates (E06.01)",
     "bounded_learning": "Begrenzt autonomes Lernen: kleine Schritte mit Referenzportfolio und Rollback (E10.05/E10.07)",
     "marginal_bid": "Gebot ohne unnötigen Aufschlag: das niedrigste mit fast gleichem Erwartungswert (E07.04)",
+    "league_learning": "Ligaeigenes Lernmodell: Marge, Prognosevertrauen und Tauschschwelle je Liga (W14.09)",
     "early_repayment": "Ein bestätigtes Minus schon ab 24 Std. vor dem Spieltag zurückverkaufen (E04.09)",
     "conditional_repayment": "Gewinnspieler sichern ihre eigene Finanzierung ab (E04.04)",
     "upgrade_financing": "Startelf-Upgrade über den Verkauf des Verdrängten finanzieren (E04.05)",

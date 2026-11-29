@@ -102,6 +102,21 @@ def main() -> None:
     ok(adaptive.choose_hold((100, 300, 900, 1000, 1100), 2) == (2, 300), "never past the repay phase")
     ok(adaptive.choose_hold((-100, -50), 5) is None and adaptive.choose_hold((100, 200), 0) is None, "no rising forecast or no time: none")
 
+    ### W14.09: the league's own model, by its own samples, only with the flag
+    glob = replace(fresh, min_margin=200_000, gain_ratio=0.9, gain_samples=50, swap_edge=150_000, sales=40, regret_samples=20)
+    league = replace(fresh, min_margin=600_000, gain_ratio=0.5, gain_samples=30, swap_edge=300_000, sales=30, regret_samples=0,
+                     forecast_pause=1)
+    plain = t.blend(glob, league)
+    ok(plain.min_margin == 200_000 and plain.gain_ratio == 0.9 and plain.forecast_pause == 0, "without the flag: the global values as before")
+    mixed = t.blend(glob, league, local=True)
+    ok(mixed.min_margin == int(30 / 40 * 600_000 + 10 / 40 * 200_000), f"the margin by the league's sales ({mixed.min_margin})")
+    ok(mixed.gain_ratio == round(30 / 40 * 0.5 + 10 / 40 * 0.9, 4), "the forecast trust by the league's forecasts")
+    ok(mixed.swap_edge == 150_000, "no league regrets yet: the global swap edge")
+    ok(mixed.forecast_pause == 1, "enough league forecasts: its pause counts")
+    new_league = t.blend(glob, fresh, local=True)
+    ok(new_league.min_margin == 200_000 and new_league.gain_ratio == 0.9, "a new league starts with the global experience")
+    ok(t.after_sale(fresh, 100_000).sales == 1, "a settled sale is counted")
+
     ### W14.10: rates per update use the candidate's own holding time
     c2 = t.Candidate('h', 3, 5, 5, 5, 1.0, True, 0, 100_000, 400_000, 5_000_000)
     c1 = replace(c2, hold=1, gain=300_000)
