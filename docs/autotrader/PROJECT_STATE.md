@@ -14,6 +14,11 @@
   2. Nach ≥ 2 Spieltagen einen neuen Export ziehen und auswerten.
   3. Dann `dry_run`, dann `live` in **einer** Liga.
 
+## Welle 14 (Audit-Stabilisierung, Branch `codex/autotrader-3-audit-w14`)
+
+- 14A (Finanzsicherheit) und W14.04 (Lern-Rollback) umgesetzt, lokal getestet und noch nicht gepusht. Befunde und Nachweise: `AUDIT_W14.md`; Pakete: `workpackages/W14-stabilization.md`.
+- Bis zu einem Image mit 14A/14B sollten `conditional_repayment`, `upgrade_financing`, `capital_rotation` und `bounded_learning` nicht über `shadow` hinaus geschaltet werden.
+
 ## Umgesetzte Pakete
 
 | Welle | Pakete | Flags / Optionen | CI |

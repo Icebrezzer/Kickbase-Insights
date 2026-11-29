@@ -1,0 +1,24 @@
+# W14 – Senior Code Audit, Stabilisierung und Performance
+
+Befunde, Ursachen, Lösungen und Nachweise: `../AUDIT_W14.md`. Branch `codex/autotrader-3-audit-w14`.
+
+| Paket | Teilrelease | Priorität | Status | Commit |
+|---|---|---|---|---|
+| W14.00 Baseline und Reproduktion | 14A | P0 | done (Speicher/DB-Größe mit 14E) | – |
+| W14.01 Maximalgebot | 14A | P0 | done | `7600357` |
+| W14.02 Sicherheitenregister | 14A | P0 | done | `7600357` |
+| W14.03 Finanzierung je Auktionsausgang | 14A | P0 | done | `7600357` |
+| W14.05 Revalidierung | 14A | P1 | done | `94786ff` |
+| W14.04 Lern-Rollback | 14B | P0 | done | `7ea1411` |
+| W14.11 Champion-Challenger | 14B | P1 | teilweise (Flags eingefroren) | `7ea1411` |
+| W14.12 Lernkonfidenz | 14B | P2 | offen | – |
+| W14.06 Auction Resolver | 14C | P1 | offen | – |
+| W14.07 Verpflichtungsregister Portfolios | 14C | P1 | offen | – |
+| W14.08 Lern-Pipeline mit ShadowAnalysis | 14C | P1 | offen | – |
+| W14.09 Liga-Lernmodell | 14C | P1 | offen | – |
+| W14.10 Haltedauer durchgängig | 14C | P1 | offen | – |
+| W14.13–W14.16 | 14D | P2 | offen | – |
+| W14.17–W14.22 | 14E | P2 | offen | – |
+| W14.23–W14.24 | 14F | P0/P2 | offen (W14.24 läuft je Paket mit) | – |
+
+Der begrenzte Lernmodus (`bounded_learning`) bleibt bis zum Abschluss von 14C nur für Tests freigegeben.

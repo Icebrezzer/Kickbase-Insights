@@ -4,6 +4,9 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Au
 
 ## [Unveröffentlicht] – Auto-Trader 3.0
 
+### Behoben
+- Welle 14A/14B (Audit, Branch `codex/autotrader-3-audit-w14`): Die Risk Engine hält das Kickbase-Maximalgebot unabhängig ein. Bedingte Sicherheiten unterliegen Kreditmodus, Phase und Kreditauslastung, finanzieren nur ihr eigenes Gebot und werden nie zugleich für den Kredit verkauft; jede braucht einen Verkauf vor der Tilgungsphase. Ausgeführt wird die zuletzt validierte Aktion. Ein Lern-Rollback setzt nur den gelernten Parameter zurück, nie über eine manuelle Änderung, und ist neustartfest. Details: `docs/autotrader/AUDIT_W14.md`.
+
 ### Hinzugefügt
 - Oberfläche Teil 2 (E02.09, E04.11, E09.07, E10.08): Im Strategy Studio lässt sich die Konfiguration jetzt als Formular, als Regelliste mit Vorlagen oder als JSON bearbeiten; dazu kommt ein Versionsvergleich. Neue Bereiche: Finanzen, Schattenportfolios, Lernen sowie Gegner und Auktionszeitpunkte.
 - Welle 13 (E07.03–E07.05, E11): Gegnerprofile und Auswertung der Auktionszeitpunkte in den Auktionsstatistiken, Gebot ohne unnötigen Aufschlag (Flag `marginal_bid`). Qualitätssicherung: Stresstests der Finanzszenarien, Fuzzing aller Importe, SQLite-Backup/Restore, Upgrade-Test und PostgreSQL in CI; `AUTOTRADER.md` auf 3.0.
