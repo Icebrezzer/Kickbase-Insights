@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import replace
+from datetime import datetime
 from statistics import median
 
 from core import trader as t
@@ -22,6 +23,8 @@ MIN_DIRECTION = 30 # Forecast direction checks
 STEP_SHARE = 0.10 # E10.05: at most this share of the old value per automatic step
 COOLDOWN_DAYS = 7 # E10.05: between two automatic steps
 WATCH_DAYS = 14 # E10.07: observation window after an automatic step
+AGE_HALF_LIFE_DAYS = 30
+AGE_MIN_SAMPLES = t.MIN_SAMPLES
 
 ### E10.05: the only settings the bounded mode may change, and the smallest step of each
 AUTO_PARAMETERS: dict[str, float] = {
@@ -33,6 +36,40 @@ AUTO_PARAMETERS: dict[str, float] = {
 
 def _conf(n: float) -> float:
     return round(n / (n + t.MIN_SAMPLES), 3) if n > 0 else 0.0
+
+
+def age_weighted_n(versions: list[tuple[datetime, dict]], now: datetime, half_life_days: int = AGE_HALF_LIFE_DAYS) -> float:
+    """Shadow-only effective sample count from cumulative model snapshots; never gates live behavior."""
+    if half_life_days <= 0:
+        raise ValueError("half_life_days must be positive")
+    previous: float | None = None
+    effective = 0.0
+    for at, data in sorted(versions, key=lambda item: item[0]):
+        count = max(0.0, float(data.get("sample_count", 0)))
+        ### Without a prior snapshot the old cumulative baseline is unknown; count only observed deltas.
+        delta = 0.0 if previous is None else max(0.0, count - previous)
+        previous = count
+        age_days = max(0.0, (now - at).total_seconds() / 86400)
+        effective += delta * (0.5 ** (age_days / half_life_days))
+    return round(effective, 3)
+
+
+def age_weighted_shadow(versions: list[tuple[datetime, dict]], now: datetime) -> dict[str, object]:
+    """Report age-weighted sample counts for shadow comparison; current confidence stays authoritative."""
+    def samples(*metrics: str) -> float:
+        return age_weighted_n([(at, {"sample_count": sum(float(data.get(metric, 0) or 0) for metric in metrics)})
+                               for at, data in versions], now)
+
+    real_auctions = samples("won", "lost")
+    paper_auctions = samples("shadow_won", "shadow_lost")
+    values = {
+        "auctions": round(real_auctions + t.SHADOW_WEIGHT * paper_auctions, 3),
+        "forecast": samples("gain_samples"),
+        "regret": samples("regret_samples"),
+    }
+    return {"half_life_days": AGE_HALF_LIFE_DAYS, "minimum_samples": AGE_MIN_SAMPLES,
+            "effective_n": values, "trusted": {key: value >= AGE_MIN_SAMPLES for key, value in values.items()},
+            "mode": "shadow_only"}
 
 
 def confidence(state: t.Learned, days: int | None) -> dict[str, dict]:
