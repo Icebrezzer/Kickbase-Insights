@@ -13,6 +13,9 @@ from collections.abc import Sequence
 ### Resources (simulation_intensity): portfolios per user and league, and how often each one plans
 MAX_PORTFOLIOS = 3
 RUN_EVERY_MINUTES = 60
+MAX_RUNS_PER_TICK = 2
+MAX_PARALLEL_RUNS = 2
+TICK_BUDGET_SECONDS = 0.025
 ### No ranking before this many days with figures; the confidence interval needs them (E09.06)
 MIN_DAYS = 14
 BOOTSTRAP_SAMPLES = 1000

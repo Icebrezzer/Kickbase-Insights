@@ -104,7 +104,8 @@ def main() -> None:
     ok(len(long) == pf.HISTORY_DAYS and long[0]["day"] == 10, "old days drop")
 
     ### S12: the runner gets no Kickbase client
-    for fn in (shadow_portfolios.run, shadow_portfolios._run_one, shadow_portfolios._settle, shadow_portfolios.create):
+    for fn in (shadow_portfolios.run, shadow_portfolios.schedule, shadow_portfolios._run_one,
+               shadow_portfolios._settle, shadow_portfolios.create):
         params = inspect.signature(fn).parameters
         ok(not any("client" in p.lower() for p in params), f"{fn.__name__} takes no client")
     ok(shadow_portfolios.virtual_user(3) == "shadow-portfolio:3", "a virtual user id of its own")

@@ -236,7 +236,7 @@ class TraderService:
             await asyncio.to_thread(self._start_shadows, league.id, sales, row.user_id)
         ### E09: shadow portfolios plan on paper with the inputs of this round; no client, never fatal
         try:
-            await asyncio.to_thread(shadow_portfolios.run, self, league, row, squad, budget.budget, market, now)
+            await asyncio.to_thread(shadow_portfolios.schedule, self, league, row, squad, budget.budget, market, now)
         except Exception:
             log.exception("Shadow portfolios failed for league %s", league.id)
         ### E10.05/E10.07: a bounded learning step or the check of an earlier one, once a day, never fatal

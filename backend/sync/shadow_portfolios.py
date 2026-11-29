@@ -16,6 +16,9 @@ real round.
 from __future__ import annotations
 
 import logging
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
@@ -33,6 +36,10 @@ if TYPE_CHECKING:
     from sync.trader import TraderService
 
 log = logging.getLogger(__name__)
+_WORKERS = ThreadPoolExecutor(max_workers=pf.MAX_PARALLEL_RUNS, thread_name_prefix="shadow-portfolio")
+_RUN_SLOTS = threading.BoundedSemaphore(pf.MAX_PARALLEL_RUNS)
+_RUNNING: set[int] = set()
+_RUNNING_LOCK = threading.Lock()
 ### W14.20: the positions of a portfolio stopped this long ago are archived (its final figures are kept)
 ARCHIVE_AFTER = timedelta(days=90)
 FLAG = "shadow_portfolios"
@@ -122,10 +129,55 @@ def archive(session: Session, user_id: str, league_id: str, now: datetime, ratio
 
 def run(trader: TraderService, league: League, row: UserAutomation, squad: kb.ManagerSquad, budget: int,
         market: kb.Market, now: datetime) -> int:
-    """After a real round: record the real account and plan every due portfolio. Returns how many ran."""
+    """Run due portfolios synchronously, primarily for deterministic offline tests."""
     if flags.load(row.trader_flags)[FLAG] == flags.OFF:
         return 0
+    portfolios = _prepare_tick(trader, league, row, squad, budget, now)
     ran = 0
+    with Session(trader.engine) as session:
+        for portfolio_id in portfolios:
+            portfolio = session.get(ShadowPortfolio, portfolio_id)
+            if portfolio is None or not _due(portfolio, now):
+                continue
+            try:
+                _run_one(trader, session, league, row, portfolio, squad, market, now)
+                session.commit()
+                ran += 1
+            except Exception:
+                session.rollback()
+                log.exception("Shadow portfolio %s failed", portfolio.id)
+    return ran
+
+
+def schedule(trader: TraderService, league: League, row: UserAutomation, squad: kb.ManagerSquad, budget: int,
+             market: kb.Market, now: datetime) -> int:
+    """Dispatch a bounded number of due simulations and return without waiting for them."""
+    if flags.load(row.trader_flags)[FLAG] == flags.OFF:
+        return 0
+    started = time.monotonic()
+    portfolios = _prepare_tick(trader, league, row, squad, budget, now)
+    submitted = 0
+    for portfolio_id in portfolios:
+        if submitted >= pf.MAX_RUNS_PER_TICK or time.monotonic() - started >= pf.TICK_BUDGET_SECONDS:
+            break
+        with _RUNNING_LOCK:
+            if portfolio_id in _RUNNING or not _RUN_SLOTS.acquire(blocking=False):
+                continue
+            _RUNNING.add(portfolio_id)
+        try:
+            _WORKERS.submit(_run_scheduled, trader, league, row, squad, market, now, portfolio_id)
+            submitted += 1
+        except Exception:
+            with _RUNNING_LOCK:
+                _RUNNING.discard(portfolio_id)
+            _RUN_SLOTS.release()
+            log.exception("Could not schedule shadow portfolio %s", portfolio_id)
+    return submitted
+
+
+def _prepare_tick(trader: TraderService, league: League, row: UserAutomation, squad: kb.ManagerSquad,
+                  budget: int, now: datetime) -> list[int]:
+    """Record the real account before returning stable, oldest-first work IDs."""
     with Session(trader.engine) as session:
         ### The champion: the real balance, team value and eleven of this round
         real = _champion(session, row.user_id, league.id, now)
@@ -138,20 +190,33 @@ def run(trader: TraderService, league: League, row: UserAutomation, squad: kb.Ma
         session.add(real)
         archive(session, row.user_id, league.id, now)
         session.commit()
-        portfolios = session.exec(select(ShadowPortfolio).where(
+        statement = select(ShadowPortfolio.id).where(
             ShadowPortfolio.user_id == row.user_id, ShadowPortfolio.league_id == league.id,
-            ShadowPortfolio.kind == "shadow", ShadowPortfolio.active.is_(True))).all()
-        for portfolio in portfolios:
-            if portfolio.last_run_at is not None and now - portfolio.last_run_at < timedelta(minutes=pf.RUN_EVERY_MINUTES):
-                continue
-            try:
-                _run_one(trader, session, league, row, portfolio, squad, market, now)
-                session.commit()
-                ran += 1
-            except Exception:
-                session.rollback()
-                log.exception("Shadow portfolio %s failed", portfolio.id)
-    return ran
+            ShadowPortfolio.kind == "shadow", ShadowPortfolio.active.is_(True)).order_by(
+                ShadowPortfolio.last_run_at.nulls_first(), ShadowPortfolio.started_at, ShadowPortfolio.id)
+        return list(session.exec(statement).all())
+
+
+def _due(portfolio: ShadowPortfolio, now: datetime) -> bool:
+    return portfolio.active and (portfolio.last_run_at is None or
+                                 now - portfolio.last_run_at >= timedelta(minutes=pf.RUN_EVERY_MINUTES))
+
+
+def _run_scheduled(trader: TraderService, league: League, row: UserAutomation, squad: kb.ManagerSquad,
+                   market: kb.Market, now: datetime, portfolio_id: int) -> None:
+    try:
+        with Session(trader.engine) as session:
+            portfolio = session.get(ShadowPortfolio, portfolio_id)
+            if portfolio is None or not _due(portfolio, now):
+                return
+            _run_one(trader, session, league, row, portfolio, squad, market, now)
+            session.commit()
+    except Exception:
+        log.exception("Shadow portfolio %s failed", portfolio_id)
+    finally:
+        with _RUNNING_LOCK:
+            _RUNNING.discard(portfolio_id)
+        _RUN_SLOTS.release()
 
 
 def _settle(trader: TraderService, session: Session, league_id: str, portfolio: ShadowPortfolio,
