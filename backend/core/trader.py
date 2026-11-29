@@ -853,6 +853,8 @@ class Learned:
     forecast_pause: int = 0
     ### W14.09: settled profit sales (real and on paper) the minimum margin learned from
     sales: int = 0
+    ### W14.12: auctions per price class the bid height of that class learned from (paper ones weigh 0.5)
+    class_n: tuple[float, ...] = (0.0,) * len(coach.PRICE_CLASSES)
 
     @property
     def gain_scale(self) -> float:
@@ -869,7 +871,12 @@ class Learned:
             given = tuple(parse_number(x) for x in data.get("extra", ()))
             if len(given) == len(coach.PRICE_CLASSES) and all(x is not None for x in given):
                 extra = tuple(min(1.0, max(0.0, x)) for x in given) # type: ignore[type-var]
-        known = {f.name for f in fields(cls)} - {"extra"}
+        class_n: tuple[float, ...] = cls.class_n
+        with contextlib.suppress(TypeError, ValueError):
+            counted = tuple(parse_number(x) for x in data.get("class_n", ()))
+            if len(counted) == len(coach.PRICE_CLASSES) and all(x is not None and x >= 0 for x in counted):
+                class_n = tuple(float(x) for x in counted) # type: ignore[arg-type]
+        known = {f.name for f in fields(cls)} - {"extra", "class_n"}
         values = {}
         for f in fields(cls):
             if f.name in known and f.name in data:
@@ -878,10 +885,11 @@ class Learned:
                     continue
                 low, high = LEARNED_LIMITS.get(f.name, (0, 10**9))
                 values[f.name] = type(getattr(cls, f.name))(min(max(number, low), high))
-        return cls(extra=extra, **values)
+        return cls(extra=extra, class_n=class_n, **values)
 
     def dump(self) -> dict:
-        return {"version": MODEL_VERSION} | {f.name: list(self.extra) if f.name == "extra" else getattr(self, f.name) for f in fields(self)}
+        return {"version": MODEL_VERSION} | {f.name: list(getattr(self, f.name)) if f.name in ("extra", "class_n") else getattr(self, f.name)
+                                             for f in fields(self)}
 
     @property
     def direction_rate(self) -> float | None:
@@ -944,14 +952,16 @@ def after_auction(state: Learned, value: int, won: bool, own: int, winner: int |
     index = coach.price_class(value)
     extra = list(state.extra)
     shadow = weight < 1
+    class_n = list(state.class_n)
+    class_n[index] = round(class_n[index] + min(max(weight, 0.0), 1.0), 3)
     if won:
         extra[index] = max(0.0, extra[index] - 0.05 * weight)
         counts = {"shadow_won": state.shadow_won + 1} if shadow else {"won": state.won + 1}
-        return replace(state, extra=tuple(round(x, 3) for x in extra), **counts)
+        return replace(state, extra=tuple(round(x, 3) for x in extra), class_n=tuple(class_n), **counts)
     if winner is not None and winner > own:
         extra[index] = min(1.0, extra[index] + 0.15 * weight)
     counts = {"shadow_lost": state.shadow_lost + 1} if shadow else {"lost": state.lost + 1}
-    return replace(state, extra=tuple(round(x, 3) for x in extra), **counts)
+    return replace(state, extra=tuple(round(x, 3) for x in extra), class_n=tuple(class_n), **counts)
 
 
 def after_sale(state: Learned, profit: int, weight: float = 1.0) -> Learned:

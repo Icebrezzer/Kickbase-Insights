@@ -54,6 +54,8 @@ def confidence(state: t.Learned, days: int | None) -> dict[str, dict]:
     for entry in out.values():
         entry["confidence"] = _conf(entry["effective_n"])
         entry["trusted"] = entry["effective_n"] >= t.MIN_SAMPLES and long_enough
+    ### W14.12: the bid height is learned per price class, so it is trusted per class
+    out["extra"]["classes"] = [{"n": n, "confidence": _conf(n), "trusted": n >= t.MIN_SAMPLES and long_enough} for n in state.class_n]
     return out
 
 
@@ -61,9 +63,11 @@ def gated(state: t.Learned, days: int | None) -> t.Learned:
     """E10.01 (flag learning_confidence): a value below its minimum sample or before MIN_DAYS is shown
     but not used; the trader plans with its starting value instead. The forecast trust is gated already."""
     trust = confidence(state, days)
+    classes = trust["extra"]["classes"]
     return replace(
         state,
-        extra=state.extra if trust["extra"]["trusted"] else (t.START_EXTRA,) * len(state.extra),
+        ### W14.12: each price class on its own sample; a class without one keeps the starting markup
+        extra=tuple(x if classes[i]["trusted"] else t.START_EXTRA for i, x in enumerate(state.extra)),
         min_margin=state.min_margin if trust["min_margin"]["trusted"] else t.START_MARGIN,
         swap_edge=state.swap_edge if trust["swap_edge"]["trusted"] else t.START_SWAP_EDGE,
     )
@@ -170,15 +174,22 @@ def proposals(opts: t.Options, state: t.Learned, inputs: dict) -> list[dict]:
             "benefit": f"Die Prognose traf die Richtung nur in {rate:.0%} von {n} Fällen; ein höherer Puffer schützt vor Fehlkäufen.",
             "risk": "Weniger Gewinnkäufe.", "basis": {"n": n},
         })
-    ### Two proposals on the same setting: the more cautious one (higher minimum return) wins
+    ### Two proposals on the same setting: the more cautious one (higher minimum return) wins. W14.12: when
+    ### they point in opposite directions the data contradict each other; shown, never applied automatically
     by_path: dict[str, dict] = {}
+    conflicts: set[str] = set()
     for p in found:
         current = by_path.get(p["path"])
+        if current is not None and (p["after"] - p["before"]) * (current["after"] - current["before"]) < 0:
+            conflicts.add(p["path"])
         if current is None or (p["path"] == "profit.min_roi_pct" and p["after"] > current["after"]):
             by_path[p["path"]] = p
     out = list(by_path.values())
     for p in out:
-        p["auto_allowed"] = p["path"] in AUTO_PARAMETERS and not p.get("hint")
+        p["conflict"] = p["path"] in conflicts
+        if p["conflict"]:
+            p["risk"] += " Andere Daten sprechen für die Gegenrichtung."
+        p["auto_allowed"] = p["path"] in AUTO_PARAMETERS and not p.get("hint") and not p["conflict"]
     return out
 
 

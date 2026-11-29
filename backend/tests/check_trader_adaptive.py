@@ -34,7 +34,8 @@ def ok(condition: bool, label: str) -> None:
 def main() -> None:
     fresh = t.Learned()
     seasoned = replace(fresh, won=8, lost=12, shadow_won=4, shadow_lost=6, gain_samples=40, gain_ratio=0.8,
-                       regret_samples=3, min_margin=400_000, extra=(0.5,) * len(fresh.extra), swap_edge=300_000)
+                       regret_samples=3, min_margin=400_000, extra=(0.5,) * len(fresh.extra), swap_edge=300_000,
+                       class_n=(12.0,) * len(fresh.extra))
 
     ### E10.01: confidence and the gate
     c = adaptive.confidence(seasoned, 20)
@@ -50,6 +51,22 @@ def main() -> None:
     ok(later.min_margin == 400_000 and later.extra == seasoned.extra and later.swap_edge == t.START_SWAP_EDGE,
        "trusted values stay, the thin swap edge is reset")
     ok(adaptive.gated(seasoned, 20).gain_samples == 40 and later.won == seasoned.won, "the counts themselves are kept")
+    ### W14.12: the bid height per price class, each on its own sample
+    one_class = replace(seasoned, class_n=(12.0, 2.0, 0.0))
+    gated_classes = adaptive.gated(one_class, 20)
+    ok(gated_classes.extra == (0.5, t.START_EXTRA, t.START_EXTRA), f"only the class with enough auctions keeps its markup ({gated_classes.extra})")
+    ok([c["trusted"] for c in adaptive.confidence(one_class, 20)["extra"]["classes"]] == [True, False, False], "trust shown per class")
+    counted = t.after_auction(fresh, 3_000_000, True, 3_000_000, None)
+    counted = t.after_auction(counted, 3_000_000, False, 3_000_000, 3_500_000, t.SHADOW_WEIGHT)
+    ok(counted.class_n[0] == 1.5 and sum(counted.class_n) == 1.5, "auctions counted in their class, paper ones half")
+    ok(t.Learned.load(counted.dump()).class_n == counted.class_n, "the counts survive a dump and load")
+    ok(t.Learned.load({"class_n": [-1, "x", 3]}).class_n == fresh.class_n, "junk counts are dropped")
+    ### W14.12: proposals in opposite directions on one setting are a contradiction, never automatic
+    contra = adaptive.proposals(t.Options(min_roi=5.0), fresh, {"evidence": adaptive.evidence(
+        [{"reason": "ROI_BELOW_MIN", "kind": "missed", "net": 300_000, "finance": "feasible", "real": True, "source": "analysis"}] * 12),
+        "forecast": {"hit_rate": 0.5, "direction_n": 40}})
+    roi_now = next(p for p in contra if p["path"] == "profit.min_roi_pct")
+    ok(roi_now["conflict"] and not roi_now["auto_allowed"] and "Gegenrichtung" in roi_now["risk"], "a contradiction is shown, never applied by itself")
     ok(adaptive.margin_bias(seasoned, t.Options(sell_ratio=100)) is not None, "a margin learned at 90 % is flagged at 100 %")
     ok(adaptive.margin_bias(seasoned, t.Options(sell_ratio=90)) is None and adaptive.margin_bias(fresh, t.Options(sell_ratio=100)) is None,
        "no bias at 90 % or with the starting margin")
