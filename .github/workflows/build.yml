@@ -28,9 +28,13 @@ jobs:
           python-version: "3.13"
       - name: Install
         run: pip install -c constraints.txt . ruff
-      - name: Known vulnerabilities in the dependencies (informative, W14.22)
-        continue-on-error: true
-        run: pip install pip-audit && pip-audit --progress-spinner off
+      - name: Dependency vulnerability policy
+        run: |
+          pip install pip-audit
+          pip-audit --progress-spinner off --format json --aliases > "$RUNNER_TEMP/pip-audit.json" || true
+          printf '{"vulnerabilities":{}}' > "$RUNNER_TEMP/npm-audit.json"
+          python ../tools/autotrader/check_dependency_audit.py --pip "$RUNNER_TEMP/pip-audit.json" --npm "$RUNNER_TEMP/npm-audit.json" --allowlist ../tools/autotrader/dependency-audit-allowlist.json
+          python ../tools/autotrader/check_dependency_audit_test.py
       - name: Lint the backend
         run: ruff check --extend-ignore E501 .
       - name: Unit checks of the manager formulas
@@ -156,9 +160,11 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci --no-audit --no-fund
-      - name: Known vulnerabilities in the dependencies (informative, W14.22)
-        continue-on-error: true
-        run: npm audit --omit=dev --audit-level=high
+      - name: Dependency vulnerability policy
+        run: |
+          npm audit --omit=dev --json > "$RUNNER_TEMP/npm-audit.json" || true
+          printf '{"dependencies":[]}' > "$RUNNER_TEMP/pip-audit.json"
+          python ../tools/autotrader/check_dependency_audit.py --pip "$RUNNER_TEMP/pip-audit.json" --npm "$RUNNER_TEMP/npm-audit.json" --allowlist ../tools/autotrader/dependency-audit-allowlist.json
       - name: Type check and build
         run: npm run build
       - name: Frontend API regressions
