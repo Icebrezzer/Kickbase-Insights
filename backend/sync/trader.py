@@ -829,6 +829,9 @@ class TraderService:
         ### Every planned action passes the risk engine against the confirmed state before it may run
         all_open, own0, bids0, sales0 = dict(open_bids), own, bids_left, sales_left
         loan = 0
+        ### W14.02/W14.03: set below; a rescue round (no bids) plans before them
+        liquid_ids: set[str] = set()
+        collateral_sales: int | None = None
         ### Per market player what only the planning knows, for the decision snapshots (E03.01)
         snapshot_extra: dict[str, dict] = {}
 
@@ -844,6 +847,9 @@ class TraderService:
                 unconfirmed=bool(unsettled), bench=bench,
                 collateral={a.player_id: list(a.collateral) for a in planned_actions if a.kind == "bid" and a.collateral},
                 used_collateral=claimed_before, repay_from=repay_from, player_rules=rules, rule_locked=rule_locked,
+                ### Wave 14A: the max bid, the utilization for collaterals, the credit's sales, the sales before the repay phase
+                team_value=team_value, credit_utilization=opts.credit_utilization, liquidation_ids=liquid_ids,
+                collateral_sales=collateral_sales,
             )
             codes = risk.validate(planned_actions, ctx)
             approved = [replace(a, config_version=config_version) for a, code in zip(planned_actions, codes, strict=True) if code is None]
@@ -970,10 +976,13 @@ class TraderService:
         ### Kickbase confirmed them (a bid that needs them waits for the next round)
         free = budget - opts.reserve - sum(open_bids.values())
         slots = max_squad - len(own) - len(open_bids)
-        ### Credit only as far as selling sellable players (simulated one by one) pays it back
-        liquidation = t.liquidation_value(own, ratio, max(sales_left, 0), bench)
+        ### Credit only as far as selling sellable players (simulated one by one) pays it back. W14.02: a
+        ### player who backs an open bid of an earlier round is reserved for it and not sold for the credit
+        own_liquid = [replace(c, locked=True) if c.player_id in claimed_before else c for c in own]
+        liquidation = t.liquidation_value(own_liquid, ratio, max(sales_left, 0), bench)
+        liquid_ids = set(t.liquidation_ids(own_liquid, max(sales_left, 0), bench))
         scenario_liquidation = {
-            name: finance.liquidation(own, ratio, max(sales_left, 0), bench, name, 0, scale) for name in finance.SCENARIOS
+            name: finance.liquidation(own_liquid, ratio, max(sales_left, 0), bench, name, 0, scale) for name in finance.SCENARIOS
         }
         if applies("scenario_credit"):
             liquidation = scenario_liquidation["pessimistic"]
@@ -998,6 +1007,20 @@ class TraderService:
         def money_for(c: t.Candidate, cash: int, purpose: str) -> int:
             return cash + risk.credit_for(purpose, c.expires_at, stage, deadline, loan, opts.credit_mode)
 
+        ### W14.01: the Kickbase max bid left for this round (balance + 33 % team value - every open bid,
+        ### manual ones too), and what a bid's own collateral may add (credit mode, phase, utilization)
+        max_bid_left = analytics.max_bid(budget, team_value) - sum(open_bids.values())
+        ### W14.03: every collateral is a sale before the repay phase; the sales possible until then
+        collateral_sales = (finance.sales_until(now, repay_from, max(sales_left, 0), opts.daily_sales)
+                            if repay_from is not None and now < repay_from else None)
+        collaterals_left = collateral_sales if collateral_sales is not None else 0
+        register: dict[str, str] = {pid: "liquidation" for pid in liquid_ids} | {pid: "reserved" for pid in claimed_before}
+
+        def backed(c: t.Candidate, purpose: str, backing: finance.Collateral | None) -> int:
+            if backing is None:
+                return 0
+            return risk.conditional_credit(purpose, c.expires_at, stage, deadline, opts.credit_mode, opts.credit_utilization, backing.value)
+
         ### Conditional financing (E04.04 profit target, E04.05 the starter pushed out): a sale that only
         ### becomes possible once the bid is won. Each player backs one bid at most; "final" plans none
         claimed = set(claimed_before)
@@ -1015,7 +1038,10 @@ class TraderService:
             model = chance(c)
             p_win = model(bid) if model else t.win_probability(bid, c.value, t.winning_markups(shares, c.value))
             current = {o.player_id for o in own}
-            held = {pid: p for pid, (p, _) in positions.items() if pid in current and pid not in claimed and not p.locked and not p.in_best}
+            held = {pid: p for pid, (p, _) in positions.items()
+                    if pid in current and pid not in claimed and pid not in liquid_ids and not p.locked and not p.in_best}
+            if collaterals_left <= 0:
+                return None
             pick = t.rotation_pick(held, c, bid, ratio, p_win, state.min_margin)
             found = finance.rotation_collateral(own, c, pick.held_id, ratio, bench, now, repay_from) if pick else None
             if pick is None or found is None:
@@ -1034,7 +1060,7 @@ class TraderService:
                 found, flag = finance.self_collateral(c, ratio, now, repay_from), "conditional_repayment"
             elif purpose == "lineup" and upgrade is not None and not upgrade.fills and watched("upgrade_financing"):
                 found, flag = finance.replaced_collateral(own, c, upgrade.replaced, ratio, bench, now, repay_from), "upgrade_financing"
-            if found is not None and found.player_id not in claimed:
+            if found is not None and found.player_id not in claimed and found.player_id not in liquid_ids and collaterals_left > 0:
                 used = applies(flag)
                 conditional_log[c.player_id] = {"kind": found.kind, "player_id": found.player_id, "value": found.value,
                                                 "sell_until": found.sell_until.isoformat(), "applied": used}
@@ -1170,7 +1196,7 @@ class TraderService:
             if purpose == "profit":
                 keep += len(t.missing_cover(planned, bench)) * opts.cover_max_price
             backing = collateral_for(c, purpose, upgrade)
-            money_seen[c.player_id] = money_for(c, free, purpose) - keep + (backing.value if backing else 0)
+            money_seen[c.player_id] = min(money_for(c, free, purpose) - keep + backed(c, purpose, backing), max_bid_left)
             if snapshots_on:
                 # Only confirmed opening funds and unconditional credit; never include a planned sale.
                 cash = min(free, budget - opts.reserve - sum(open_bids.values()))
@@ -1182,11 +1208,12 @@ class TraderService:
             ### E06.03: only when money or profit room stop a profit bid, a weaker position may pay for it;
             ### the rotation also frees that position's room
             if bid is None and profit and slots > 0 and backing is None and (rotation := rotation_for(c, extra)) is not None:
-                rotated = _price(c, purpose, upgrade, extra, money_seen[c.player_id] + rotation.value, opts, state, ratio,
+                with_rotation = min(money_seen[c.player_id] + backed(c, purpose, rotation), max_bid_left)
+                rotated = _price(c, purpose, upgrade, extra, with_rotation, opts, state, ratio,
                                  profit_room + rotation.value, shares, chance=chance(c), marginal=marginal_bids)
                 if rotated is not None:
                     backing, bid = rotation, rotated
-                    money_seen[c.player_id] += rotation.value
+                    money_seen[c.player_id] = with_rotation
                     rotation_log[c.player_id]["bid"] = rotated
             sale = None
             if bid is None:
@@ -1210,7 +1237,7 @@ class TraderService:
                     continue
                 proceeds = int(sale.value * ratio)
                 ### A player is given up for this one: bid high enough to have a good chance
-                bid = _price(c, purpose, upgrade, max(extra, t.ROOM_EXTRA), money_for(c, free + proceeds, purpose) - keep + (backing.value if backing else 0),
+                bid = _price(c, purpose, upgrade, max(extra, t.ROOM_EXTRA), min(money_for(c, free + proceeds, purpose) - keep + backed(c, purpose, backing), max_bid_left),
                              opts, state, ratio, profit_room, shares, use_ev=False)
                 if bid is None:
                     add(c.player_id, ", auch mit Verkauf nicht", rc.ROOM_SALE_NOT_ENOUGH)
@@ -1240,6 +1267,8 @@ class TraderService:
             if backing is not None:
                 reason += f", finanziert über den späteren Verkauf von {names.get(backing.player_id, backing.player_id)} (≥ {backing.value / 1e6:.1f} Mio.)"
                 claimed.add(backing.player_id)
+                collaterals_left -= 1
+                register[backing.player_id] = f"collateral:{c.player_id}"
             actions.append(
                 Action("bid", purpose, c.player_id, names.get(c.player_id, c.player_id), bid, c.value,
                        upgrade.gain if upgrade else 0, reason, raw_gain.get(c.player_id, 0),
@@ -1249,6 +1278,7 @@ class TraderService:
             bid_on.add(c.player_id)
             planned = _with_best([*planned, replace(c, locked=True)])
             free -= bid
+            max_bid_left -= bid
             slots -= 1
             bids_left -= 1
             if purpose == "profit":
@@ -1314,6 +1344,8 @@ class TraderService:
                 ratio,
             ),
             "auction_model": {"used": "v2" if use_v2 else "v1", "flag": stored_flags["auction_model_v2"], "check": auction_check},
+            ### W14.02: what every player's sale is counted for (liquidation, reserved, collateral of a bid)
+            "register": register, "max_bid_left": max_bid_left, "collateral_sales": collateral_sales,
             "finance": {
                 "scenarios": scenario_liquidation, "credit_from": "pessimistic" if applies("scenario_credit") else "current",
                 "conditional": conditional_log, "claimed_before": sorted(claimed_before),

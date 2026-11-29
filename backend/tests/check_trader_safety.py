@@ -48,6 +48,7 @@ def ctx(**kw) -> risk.Context:
         trader_bids=set(), squad=s, listings=listings,
         club_of={**{c.player_id: c.team_id for c in s}, **{pid: c.team_id for pid, c in listings.items()}},
         max_squad=25, max_club=3, bids_left=6, sales_left=3, ratio=0.9, min_margin=150_000, min_roi=0.02,
+        team_value=200_000_000, collateral_sales=10, # W14: max bid and sales before the repay phase are required
     )
     return risk.Context(**{**base, **kw})
 

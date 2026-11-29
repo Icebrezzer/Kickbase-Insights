@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Protocol
 
-from core import coach, finance
+from core import analytics, coach, finance
 from core import trader as t
 
 ### Reason codes, stable for logs, exports and tests
@@ -43,6 +43,10 @@ UNCONFIRMED_ACTION = "UNCONFIRMED_ACTION"
 FINANCE_COLLATERAL_TAKEN = "FINANCE_COLLATERAL_TAKEN" # The sale is already counted for another bid (E04.06)
 FINANCE_PLAN_INVALID = "FINANCE_PLAN_INVALID" # The claimed sale does not hold when checked again (E04.10)
 USER_PROTECTED = "USER_PROTECTED" # The user's rule for this player forbids the sale (E05.03)
+### Wave 14A (audit P0.01-P0.03)
+MAX_BID_EXCEEDED = "MAX_BID_EXCEEDED" # Above the Kickbase max bid: balance + 33 % team value - every open bid
+FINANCE_DOUBLE_COUNTED = "FINANCE_DOUBLE_COUNTED" # The sale already backs the credit (liquidation)
+COLLATERAL_NO_SALES = "COLLATERAL_NO_SALES" # Not enough sales left before the repay phase for every collateral
 
 
 class Planned(Protocol):
@@ -85,6 +89,21 @@ class Context:
     ### E05.03: the user's rules per player, and the players locked only by such a rule
     player_rules: dict[str, str] = field(default_factory=dict)
     rule_locked: set[str] = field(default_factory=set)
+    ### Wave 14A: the team value for the Kickbase max bid (None: unknown, only the balance counts); the share
+    ### of released credit the league uses, for collaterals too; the players whose sale backs the credit;
+    ### how many sales are possible before the repay phase (None: unknown, no conditional financing)
+    team_value: int | None = None
+    credit_utilization: int = 100
+    liquidation_ids: set[str] = field(default_factory=set)
+    collateral_sales: int | None = None
+
+
+def conditional_credit(purpose: str, expires_at: datetime | None, ctx_phase: str, deadline: datetime | None, mode: int,
+                       utilization: int, value: int) -> int:
+    """W14.01: what a bid's own collateral may add: only where the credit mode and the phase allow credit
+    for this purpose at all, and only the league's share of it (credit utilization), on the bid step."""
+    allowed = credit_for(purpose, expires_at, ctx_phase, deadline, value, mode)
+    return allowed * max(min(utilization, 100), 0) // 100 // coach.BID_STEP * coach.BID_STEP
 
 
 def credit_for(purpose: str, expires_at: datetime | None, ctx_phase: str, deadline: datetime | None, credit: int, mode: int) -> int:
@@ -109,9 +128,14 @@ def validate(actions: Sequence[Planned], ctx: Context) -> list[str | None]:
     clubs.update(ctx.club_of.get(pid) for pid in open_bids)
     bids_left, sales_left = ctx.bids_left, ctx.sales_left
     results: list[str | None] = []
-    ### Approved conditional financing so far: money it adds, players it uses (each at most once)
-    extra = 0
+    ### Approved conditional financing so far: players it uses (each at most once), and per approved bid
+    ### what it costs net of its own collateral. A collateral is a sale that only happens once its own
+    ### auction is won, so it pays that bid and nothing else (W14.03)
     used = set(ctx.used_collateral)
+    net: dict[str, int] = {}
+    collateral_count = 0
+    ### W14.01: the Kickbase max bid, independent of every strategy; open bids (manual too) and new bids at full price
+    max_total = analytics.max_bid(ctx.budget, ctx.team_value if ctx.team_value is not None else 0)
 
     for action in actions:
         reason = None if ctx.switches_on else KILL_SWITCH
@@ -119,14 +143,30 @@ def validate(actions: Sequence[Planned], ctx: Context) -> list[str | None]:
             reason = UNCONFIRMED_ACTION
         if reason is None and action.kind == "bid":
             claims = ctx.collateral.get(action.player_id, [])
-            reason = _bid(action, ctx, phase, squad, open_bids, new_bids, clubs, bids_left, extra + sum(c.value for c in claims))
-            if reason is None and claims:
+            if claims:
                 reason = _collateral(claims, ctx, squad, used)
+            if reason is None and claims and any(c.player_id in ctx.liquidation_ids for c in claims):
+                reason = FINANCE_DOUBLE_COUNTED
             if reason is None and claims:
-                extra += sum(c.value for c in claims)
-                used.update(c.player_id for c in claims)
+                ### Sales of the round (not rescues) use up the same daily limit
+                capacity = None if ctx.collateral_sales is None else ctx.collateral_sales - (ctx.sales_left - sales_left)
+                if capacity is None or collateral_count + len(claims) > capacity:
+                    reason = COLLATERAL_NO_SALES
+            backing = 0
+            if reason is None and claims:
+                target = ctx.listings.get(action.player_id)
+                backing = conditional_credit(action.purpose, target.expires_at if target else None, phase, ctx.deadline,
+                                             ctx.credit_mode, ctx.credit_utilization, min(sum(c.value for c in claims), action.price))
             if reason is None:
+                reason = _bid(action, ctx, phase, squad, open_bids, net, clubs, bids_left, backing)
+            if reason is None and action.price > max_total - sum(open_bids.values()) - sum(new_bids.values()):
+                reason = MAX_BID_EXCEEDED
+            if reason is None:
+                if claims:
+                    used.update(c.player_id for c in claims)
+                    collateral_count += len(claims)
                 new_bids[action.player_id] = action.price
+                net[action.player_id] = max(action.price - backing, 0)
                 clubs[ctx.club_of.get(action.player_id)] += 1
                 bids_left -= 1
         elif reason is None and action.kind == "sell":

@@ -1176,6 +1176,28 @@ def main() -> None:
               f"E07.04 live: never a higher bid ({off_prices} -> {[(a.player_id, a.price) for a in plan_bid_live if a.kind == 'bid']})")
         client.put("/api/automation/trader/flags", json={"flags": {"marginal_bid": "off"}})
 
+        ### W14.01/W14.02: with every financing flag live, no sale is counted twice and no bid passes the max bid
+        from core import analytics as core_analytics
+
+        finance_flags = {"conditional_repayment": "live", "upgrade_financing": "live", "capital_rotation": "live", "scenario_credit": "live"}
+        client.put("/api/automation/trader/flags", json={"flags": finance_flags, "confirm_live": True})
+        for budget_now in (200_000_000, 5_000_000, 0, -3_000_000):
+            state.automation.trader._last_debug.clear()
+            planned_w14, _ = state.automation.trader._plan(league, state.automation.get_settings("1001", "4242"), squad_l, budget_now, market_l, far)
+            with Session(state.engine) as s:
+                debug_w14 = s.exec(select(TraderDebug).order_by(TraderDebug.id.desc())).first().data
+            register = debug_w14.get("register") or {}
+            uses = list(register.values())
+            check(len(uses) == len(set(register)), "W14.02: one use per player")
+            backed_players = {pid for pid, use in register.items() if use.startswith("collateral:")}
+            check(not backed_players & {pid for pid, use in register.items() if use == "liquidation"}, f"W14.02: no collateral is sold for the credit ({register})")
+            team_value_now = sum(p.market_value for p in squad_l.players)
+            bids_w14 = sum(a.price for a in planned_w14 if a.kind == "bid")
+            open_now = sum((debug_w14.get("open_bids") or {}).values())
+            check(not bids_w14 or bids_w14 + open_now <= core_analytics.max_bid(budget_now, team_value_now),
+                  f"W14.01: balance {budget_now:,}: bids {bids_w14:,} + open {open_now:,} within the max bid")
+        client.put("/api/automation/trader/flags", json={"flags": dict.fromkeys(finance_flags, "off")})
+
     print("\nAll manager tool checks passed.")
 
 

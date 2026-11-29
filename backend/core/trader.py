@@ -461,6 +461,21 @@ def liquidation_value(squad: Sequence[Candidate], ratio: float, max_sales: int, 
     return total
 
 
+def liquidation_ids(squad: Sequence[Candidate], max_sales: int, bench: int = BENCH_FULL) -> list[str]:
+    """W14.02: the players liquidation_value (and finance.liquidation) sells, in the same order and with
+    the same limits: their proceeds back the credit, so none of them may back a bid as well."""
+    remaining = list(squad)
+    sold: list[str] = []
+    for p in sell_order(squad, 1.0):
+        if len(sold) >= max_sales:
+            break
+        if p.locked or p.in_best or not keeps_cover(remaining, p, bench):
+            continue
+        sold.append(p.player_id)
+        remaining.remove(p)
+    return sold
+
+
 def credit(budget: int, team_value: int, repayable: int) -> int:
     """The money the trader may spend beyond the balance: up to the max bid of the 33 % rule, but
     never more debt than the simulated liquidation (`liquidation_value`) pays back before the deadline."""

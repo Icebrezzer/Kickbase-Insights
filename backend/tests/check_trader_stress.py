@@ -53,7 +53,7 @@ def team(extra: int = 4) -> list[t.Candidate]:
 def ctx(squad, listings, **kw) -> risk.Context:
     base = dict(now=NOW, switches_on=True, deadline=None, budget=0, reserve=0, credit=0, credit_mode=1, open_bids={}, trader_bids=set(),
                 squad=squad, listings=listings, club_of={}, max_squad=30, max_club=9, bids_left=10, sales_left=3, ratio=1.0,
-                min_margin=0, min_roi=0.0)
+                min_margin=0, min_roi=0.0, team_value=200_000_000, collateral_sales=10)  # W14: max bid and sales before the repay phase are required
     return risk.Context(**{**base, **kw})
 
 
@@ -123,7 +123,7 @@ def main() -> None:
     claims = {"t": [back], "t2": [replace(back, bid_for="t2")]}
     both = {"t": target, "t2": replace(target, player_id="t2")}
     twice = risk.validate([A("bid", "profit", "t", 6_000_000), A("bid", "profit", "t2", 6_000_000)],
-                          ctx(squad, both, budget=1_000_000, collateral=claims, repay_from=repay))
+                          ctx(squad, both, budget=1_000_000, credit_mode=2, collateral=claims, repay_from=repay))
     ok(twice[0] is None and twice[1] is not None, f"the same proceeds never back two bids ({twice})")
     ok(risk.validate([A("bid", "profit", "t", 6_000_000)], ctx(squad, both, budget=1_000_000, collateral=claims, repay_from=repay,
                                                                  used_collateral={"t"})) == [risk.FINANCE_COLLATERAL_TAKEN],

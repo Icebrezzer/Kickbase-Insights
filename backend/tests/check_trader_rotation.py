@@ -95,9 +95,10 @@ def main() -> None:
        "a claim above the rebuilt value is refused")
     ok(finance.check_collateral(back, locked, target, 1.0, t.BENCH_FULL, NOW, REPAY) == "FINANCE_PLAN_INVALID", "a position locked since is refused")
     ok(finance.check_collateral(replace(back, kind="swap"), squad, target, 1.0, t.BENCH_FULL, NOW, REPAY) == "FINANCE_PLAN_INVALID", "unknown kinds refused")
-    base = dict(now=NOW, switches_on=True, deadline=None, budget=0, reserve=0, credit=0, credit_mode=1, open_bids={}, trader_bids=set(),
+    ### W14: a profit bid may only use credit (also a collateral's) in credit mode 2
+    base = dict(now=NOW, switches_on=True, deadline=None, budget=0, reserve=0, credit=0, credit_mode=2, open_bids={}, trader_bids=set(),
                 squad=squad, listings={"new": target}, club_of={}, max_squad=30, max_club=9, bids_left=10, sales_left=3, ratio=1.0,
-                min_margin=0, min_roi=0.0, repay_from=REPAY)
+                min_margin=0, min_roi=0.0, repay_from=REPAY, team_value=200_000_000, collateral_sales=10)
     bid = A("bid", "profit", "new", 6_000_000)
     ok(risk.validate([bid], risk.Context(**base)) == [risk.OVER_BUDGET], "without the rotation: over budget")
     ok(risk.validate([bid], risk.Context(**{**base, "collateral": {"new": [back]}})) == [None], "backed by the rotation: allowed")
