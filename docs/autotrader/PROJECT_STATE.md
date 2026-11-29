@@ -61,10 +61,9 @@
 | Kader | E05.04, E05.06, E05.07 | Upgrade-Watchlist, adaptive Ersatzbank, erweiterte Bewertung (Rollen seit Welle 10) |
 | Trading | E06.04–E06.07 | Haltedauer aus Schattendaten, Ausstiegsstrategien, Rendite je Kapital und Zeit (Rotation seit Welle 10) |
 | Qualität | E11.01 (Snapshot-Backtest ganzer Strategien) | braucht gesammelte Snapshots |
-| Strategie | E08.04, E08.05, E02.10; Regel-Editor in der Oberfläche | Regelwerk und Vorlagen stehen (Welle 9); Regeln heute als JSON in der Konfiguration |
-
-| Adaptives Lernen | – | wirkt erst mit ≥ 14 Tagen Daten |
-| Abschluss-QS | E11.01–E11.08 | u. a. KI-29 beheben, PostgreSQL, Migration in CI |
+| Strategie | E08.04, E08.05, E02.10 | Regelwerk, Vorlagen und Regel-Editor stehen (Welle 9, Oberfläche Teil 2) |
+| Trading, Haltedauer | – | variable Haltedauer seit Welle 12; aus Schattendaten erst, wenn Snapshots gesammelt sind |
+| Abschluss-QS | KI-29 | seltener Start-Wettlauf im Smoke-Test; PostgreSQL-Job informativ bis mehrmals grün |
 
 ## Offene Entscheidungen beim Auftraggeber
 
