@@ -493,7 +493,7 @@ class TraderService:
         sales = [resolver.Sale(r.player_id, r.date, r.price, r.buyer_id, r.seller_id) for r in rows]
         return resolver.resolve(auction, sales, now, **kwargs)
 
-    def _save_state(self, session: Session, state: t.Learned, key: str = STATE_KEY) -> None:
+    def _save_state(self, session: Session, state: t.Learned, key: str) -> None:
         row = session.get(ModelState, key) or ModelState(key=key)
         data = state.dump()
         record_version(session, key, row.data, data) # E10.06
