@@ -32,7 +32,7 @@ Befunde, Ursachen, Lösungen und Nachweise: `../AUDIT_W14.md`. Branch `codex/aut
 | W14.24 Abschlussregression | 14F | P0 | done: Suite 36/36 zweimal, Pläne identisch, Benchmark | – |
 | Abschlussbericht | 14F | – | `AUDIT_W14.md` Abschnitt 7 | – |
 | W14.25 Dependency Gate | Audit-Nachtrag | P1 | High/Critical blockierend; CVE-Allowlist mit Ablauf, Owner und Grund | `2d7e98d`, `b1a8ed5`, `69ce061` |
-| W14.27 Lernisolation | Audit-Nachtrag | P1 | Laden/Schreiben und Shadow-Beobachtungen strikt je Nutzer und Liga; DB-Test prüft Loader und ignorierte Legacy-Modelle, lokal blockiert | `2894963`, `d35f3d2` |
+| W14.27 Lernisolation | Audit-Nachtrag | P1 | Laden/Schreiben und Shadow-Beobachtungen strikt je Nutzer und Liga; DB-Test prüft Loader/ignorierte Legacy-Modelle, globales Schreiben ohne Key unmöglich | `2894963`, `d35f3d2`, `7f15dc3` |
 | W14.28 Altersgewichtung | Audit-Nachtrag | P2 | Halbwertszeit 30 Tage, Mindest-n 10, nur Shadow-Bericht; reine Logiktests mangels Python ≥3.12 nicht ausgeführt | `205314c`, `85207f1` |
 
 Der begrenzte Lernmodus (`bounded_learning`) ist nach 14C technisch freigabefähig. Er sollte aber erst nach ≥ 14 Tagen gesammelter Daten auf `live` gehen.
