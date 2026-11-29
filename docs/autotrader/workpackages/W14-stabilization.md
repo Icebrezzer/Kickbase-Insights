@@ -18,7 +18,7 @@ Befunde, Ursachen, Lösungen und Nachweise: `../AUDIT_W14.md`. Branch `codex/aut
 | W14.09 Liga-Lernmodell | 14C | P1 | done (Flag `league_learning`; Zustimmung zur globalen Nutzung offen) | `12285dd` |
 | W14.10 Haltedauer durchgängig | 14C | P1 | done | `ea4510f` |
 | W14.13 Empirische Stressabschläge | 14D | P2 | done | `97c55d0` |
-| W14.14 Auktionsmodell, Quellen | 14D | P2 | done (Ausweis der Quellen; Kalibrierung seit E07.02) | siehe Log |
+| W14.14 Auktionsmodell, Quellen | 14D | P2 | done (Ausweis der Quellen; Kalibrierung seit E07.02) | `0a25086` |
 | W14.15 Tilgungsplan | 14D | P2 | done (Nutzen an echten Daten offen) | `97c55d0` |
 | W14.16 Configuration Engine | 14D | P2 | Inventar erstellt, Umsetzung offen | – |
 | W14.21 KI-29 | 14E | P2 | done (Portfolio-Grenze bei parallelen Anfragen offen) | `434ebb4` |
