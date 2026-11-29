@@ -1208,6 +1208,8 @@ def main() -> None:
         check(isinstance(stats13["opponents"], list) and stats13["opponents"] and "daypart" in stats13["timing"] and stats13["timing"]["note"],
               f"E07.03/E07.05: {len(stats13['opponents'])} opponents, timing {stats13['timing']['recommendations']}")
         check(all("median" in o for o in stats13["opponents"] if o["profile"]), "profiles only with enough purchases")
+        check(stats13["sources"]["won_auctions"] == stats13["all"]["n"] and "no_buyer_confirmed" in stats13["sources"] and stats13["sources"]["note"],
+              f"W14.14: the sources of the auction model are named ({stats13['sources']['won_auctions']} won, {stats13['sources']['no_buyer_confirmed']} without a buyer)")
         plan_bid_off, _ = bench_round()
         client.put("/api/automation/trader/flags", json={"flags": {"marginal_bid": "shadow"}})
         plan_bid_shadow, _ = bench_round()

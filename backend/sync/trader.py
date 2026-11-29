@@ -1920,8 +1920,23 @@ class TraderService:
             membership = session.get(UserLeague, (user_id, league.id))
             max_squad, max_club = analysis_limits(self.settings, membership)
             rows = Insights(session, league, user_id, self.automation.model, max_squad, max_club).winning_auctions()
+            ### W14.14: where the numbers come from. The chance to win only knows auctions someone won; listings
+            ### that ended without a buyer (seen by the shadow intelligence) and unclear ones are counted apart
+            from db.models import ShadowAnalysis
+
+            analysed = session.exec(select(ShadowAnalysis.result).where(ShadowAnalysis.league_id == league.id,
+                                                                        ShadowAnalysis.user_id == user_id)).all()
+        no_buyer = sum(1 for r in analysed if (r or {}).get("no_buyer"))
+        decided = sum(1 for r in analysed if (r or {}).get("winner_price") is not None)
+        sources = {
+            "won_auctions": len(rows), "no_buyer_confirmed": no_buyer, "analysed_with_winner": decided,
+            "analysed_unclear": len(analysed) - no_buyer - decided,
+            "note": ("Die Zuschlagschance stammt aus Auktionen mit bekanntem Gewinnerpreis. Auktionen ohne Käufer zeigen, dass dort "
+                     "schon das Mindestgebot gereicht hätte; sie sind getrennt gezählt und nicht in der Chance enthalten. Wer bei "
+                     "verlorenen Auktionen noch geboten hat, zeigen die Daten nicht."),
+        }
         return {**auctions.stats(rows, utcnow()), "model_check": auctions.evaluate(rows),
-                "opponents": auctions.profiles(rows, utcnow()), "timing": auctions.timing(rows)}
+                "opponents": auctions.profiles(rows, utcnow()), "timing": auctions.timing(rows), "sources": sources}
 
     def rejection_stats(self, user_id: str, league_id: str) -> dict:
         """E01.03: why market players were not bought over 1, 7 and 21 days, once per player, day and
