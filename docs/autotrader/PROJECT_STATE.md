@@ -24,8 +24,8 @@
 | 3 | E02.03, E02.04, E02.05, E03.01, E03.02 | `decision_snapshots` | ✅ `4709dae` |
 | 4 | E05.02, E04.01, E04.03, E04.04, E04.05, E04.06, E04.10 | `flexible_bench`, `scenario_credit`, `conditional_repayment`, `upgrade_financing`, Option `bench_strategy` | ✅ `0ca9a46` |
 | 5 | E04.08, E04.09 (Teil 1), E04.07 (Teil 1), E02.06, E02.07, E01.06 | `early_repayment`, Option `credit_utilization` | ✅ `bd247a1` |
-| 6 | E03.03–E03.09 (ChatGPT/Codex), zusammengeführt und abgeschlossen von Claude | `decision_snapshots`, Optionen `snapshot_days`, `snapshot_limit` | nach Push |
-| 7 | E05.03, E07.01, E07.02, E06.02 | `auction_model_v2`, Spielerregeln | `9727de6` |
+| 6 | E03.03–E03.09 (ChatGPT/Codex), zusammengeführt und abgeschlossen von Claude | `decision_snapshots`, Optionen `snapshot_days`, `snapshot_limit` | ✅ `2b9b11d` |
+| 7 | E05.03, E07.01, E07.02, E06.02 | `auction_model_v2`, Spielerregeln | ✅ `9727de6` |
 
 **Welle 6, Abschluss durch Claude (29.11.2026):**
 - Merge der vollständigen Commitfolge (`5eaf06b`).
