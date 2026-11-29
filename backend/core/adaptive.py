@@ -79,6 +79,36 @@ def margin_bias(state: t.Learned, opts: t.Options) -> dict | None:
     return None
 
 
+### W14.08: why a candidate was passed on, grouped into what a setting could change
+CAUSES: dict[str, tuple[str, ...]] = {
+    "return": ("ROI_BELOW_MIN", "MARGIN_BELOW_MIN"),
+    "money": ("BUDGET", "PROFIT_ROOM"),
+    "forecast": ("NO_RISING_FORECAST", "FORECAST_PAUSE"),
+}
+REAL_WEIGHT, HYPOTHETICAL_WEIGHT = 1.0, 0.5
+
+
+def evidence(observations: list[dict]) -> dict[str, dict]:
+    """W14.08: per cause what the passed-on candidates did afterwards. An observation is one auction
+    (already deduplicated by the caller): `kind` missed (it would have made money), avoided (it would have
+    lost), or anything else (unknown, lost, no buyer: not counted); `real` outcomes weigh 1, hypothetical
+    ones 0.5; only financeable ones (finance "feasible", or "unknown" for older paper trades) count as
+    chances the setting could have taken. Correlations, not causes: the text says so."""
+    out: dict[str, dict] = {}
+    for cause, codes in CAUSES.items():
+        rows = [o for o in observations if o.get("reason") in codes and o.get("kind") in ("missed", "avoided")
+                and o.get("finance") in ("feasible", "unknown") and o.get("net") is not None]
+        weight = sum(REAL_WEIGHT if o.get("real") else HYPOTHETICAL_WEIGHT for o in rows)
+        missed = sum(REAL_WEIGHT if o.get("real") else HYPOTHETICAL_WEIGHT for o in rows if o["kind"] == "missed")
+        out[cause] = {
+            "n": len(rows), "effective_n": round(weight, 1), "missed_share": round(missed / weight, 3) if weight else None,
+            "median_net": median([o["net"] for o in rows]) if rows else None,
+            "sources": {s: sum(1 for o in rows if o.get("source") == s) for s in ("analysis", "paper")},
+            "unfinanceable": sum(1 for o in observations if o.get("reason") in codes and o.get("finance") == "infeasible"),
+        }
+    return out
+
+
 def proposals(opts: t.Options, state: t.Learned, inputs: dict) -> list[dict]:
     """E10.03: proposed changes, each with the setting, old -> new, the expected benefit, the risk and
     the data behind it. `inputs`: learned_sell_ratio, sales (instant sales seen), near (results of
@@ -96,7 +126,18 @@ def proposals(opts: t.Options, state: t.Learned, inputs: dict) -> list[dict]:
             "risk": "Fallen Verkaufserlöse künftig unter den Marktwert, wird ein Gewinn überschätzt.",
             "basis": {"n": inputs.get("sales")},
         })
-    if len(near) >= MIN_NEAR:
+    returns = (inputs.get("evidence") or {}).get("return")
+    if returns is not None:
+        ### W14.08: shadow intelligence 2.0 and the older paper trades, one observation per auction
+        if returns["effective_n"] >= MIN_NEAR and (returns["missed_share"] or 0) >= 0.6 and (returns["median_net"] or 0) > 0 and roi > 0:
+            found.append({
+                "id": "roi-lower", "path": "profit.min_roi_pct", "before": roi, "after": max(0.0, round(roi - 1.0, 1)),
+                "benefit": (f"Wegen Rendite oder Marge abgelehnt und finanzierbar: {returns['n']} Auktionen, davon {returns['missed_share']:.0%} "
+                            f"(gewichtet) später mit Gewinn, Median {returns['median_net']:+,.0f} €. Ein Zusammenhang, kein Beweis."),
+                "risk": "Mehr Käufe mit kleinerem Puffer; ein schwächerer Markt trifft sie zuerst.",
+                "basis": {"n": returns["n"], "effective_n": returns["effective_n"], "sources": returns["sources"]},
+            })
+    elif len(near) >= MIN_NEAR:
         good = [r for r in near if r > 0]
         if len(good) / len(near) >= 0.6 and median(near) > 0 and roi > 0:
             after = max(0.0, round(roi - 1.0, 1))
@@ -106,6 +147,16 @@ def proposals(opts: t.Options, state: t.Learned, inputs: dict) -> list[dict]:
                 "risk": "Mehr Käufe mit kleinerem Puffer; ein schwächerer Markt trifft sie zuerst.",
                 "basis": {"n": len(near)},
             })
+    money = (inputs.get("evidence") or {}).get("money")
+    if money is not None and money["unfinanceable"] >= MIN_NEAR and opts.credit_utilization < 100:
+        ### Not financeable is no chance the trader could have taken; at most a hint that more credit was wanted
+        found.append({
+            "id": "credit-hint", "path": "finance.max_utilization_pct", "before": opts.credit_utilization,
+            "after": min(100, opts.credit_utilization + 10),
+            "benefit": f"{money['unfinanceable']} Kandidaten scheiterten am Geld. Ob mehr Kredit sie wert gewesen wäre, zeigen die Daten nicht.",
+            "risk": "Mehr Kredit heißt mehr Verkäufe vor dem Spieltag, wenn Gebote gewinnen.",
+            "basis": {"n": money["unfinanceable"]}, "hint": True,
+        })
     if len(profit) >= MIN_PROFIT and median(profit) < 0:
         found.append({
             "id": "roi-higher-paper", "path": "profit.min_roi_pct", "before": roi, "after": round(roi + 2.0, 1),
@@ -127,7 +178,7 @@ def proposals(opts: t.Options, state: t.Learned, inputs: dict) -> list[dict]:
             by_path[p["path"]] = p
     out = list(by_path.values())
     for p in out:
-        p["auto_allowed"] = p["path"] in AUTO_PARAMETERS
+        p["auto_allowed"] = p["path"] in AUTO_PARAMETERS and not p.get("hint")
     return out
 
 

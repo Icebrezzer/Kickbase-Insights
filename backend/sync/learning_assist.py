@@ -40,17 +40,47 @@ def _state_key(league_id: str, user_id: str) -> str:
     return f"learning-auto:{league_id}:{user_id}"
 
 
+def observations(session: Session, league_id: str, user_id: str, since: datetime) -> list[dict]:
+    """W14.08: one learning observation per auction. Shadow intelligence 2.0 (snapshot and its analysis)
+    first; an older paper trade only when no analysed snapshot covers the same player and listing. Real
+    outcomes (own purchase, real lost bid) are marked as such; hypothetical gains are never realized ones."""
+    from core.shadow_intelligence import classify
+    from db.models import DecisionSnapshot, ShadowAnalysis
+
+    out: list[dict] = []
+    covered: dict[str, list[tuple[datetime | None, datetime | None]]] = {}
+    pairs = session.exec(select(DecisionSnapshot, ShadowAnalysis).join(ShadowAnalysis, (DecisionSnapshot.user_id == ShadowAnalysis.user_id)
+        & (DecisionSnapshot.league_id == ShadowAnalysis.league_id) & (DecisionSnapshot.player_id == ShadowAnalysis.player_id)
+        & (DecisionSnapshot.auction == ShadowAnalysis.auction)).where(
+        DecisionSnapshot.user_id == user_id, DecisionSnapshot.league_id == league_id, DecisionSnapshot.first_seen >= since).limit(5000)).all()
+    for snap, record in pairs:
+        kind, net, finance = classify(snap.reason, record.inputs, record.result)
+        out.append({"key": f"{snap.player_id}@{snap.auction}", "source": "analysis", "reason": snap.reason, "kind": kind, "net": net,
+                    "finance": finance, "real": bool(record.result.get("own") or record.result.get("real_lost")), "at": snap.first_seen})
+        covered.setdefault(snap.player_id, []).append((snap.listed_at or snap.first_seen, snap.expires_at))
+    for s in session.exec(select(ShadowTrade).where(ShadowTrade.league_id == league_id, ShadowTrade.user_id == user_id,
+                                                    ShadowTrade.kind == "buy", ShadowTrade.status == "done", ShadowTrade.at >= since)).all():
+        if any((start is None or start - timedelta(hours=1) <= s.at) and (end is None or s.at <= end + timedelta(hours=1))
+               for start, end in covered.get(s.player_id, [])):
+            continue # The same auction, already in the shadow intelligence
+        out.append({"key": f"{s.player_id}@{s.at.isoformat()}", "source": "paper",
+                    ### "near": the rules passed on it for return or margin; "profit": the trader would have bought it
+                    "reason": "ROI_BELOW_MIN" if s.purpose == "near" else "BID_PLANNED", "purpose": s.purpose,
+                    "kind": "missed" if (s.result or 0) > 0 else "avoided", "net": s.result, "finance": "unknown", "real": False, "at": s.at})
+    return out
+
+
 def inputs(trader: TraderService, league_id: str, user_id: str) -> dict:
-    """The data behind the proposals: paper trades of this user and league, instant sales, forecast."""
+    """The data behind the proposals: one observation per auction (W14.08), instant sales, forecast."""
     since = utcnow() - timedelta(days=SHADOW_DAYS)
     with Session(trader.engine) as session:
-        rows = session.exec(select(ShadowTrade.purpose, ShadowTrade.result).where(
-            ShadowTrade.league_id == league_id, ShadowTrade.user_id == user_id, ShadowTrade.kind == "buy",
-            ShadowTrade.status == "done", ShadowTrade.at >= since)).all()
+        seen = observations(session, league_id, user_id, since)
         sales = load_state(session, "sell_ratio")
         ratio = learned_sell_ratio(session)
+    paper = [o for o in seen if o["source"] == "paper"]
     return {
-        "near": [r for p, r in rows if p == "near"], "profit": [r for p, r in rows if p == "profit"],
+        "near": [o["net"] for o in paper if o.get("purpose") == "near"], "profit": [o["net"] for o in paper if o.get("purpose") == "profit"],
+        "evidence": adaptive.evidence(seen), "observed": {"analysis": sum(1 for o in seen if o["source"] == "analysis"), "paper": len(paper)},
         "learned_sell_ratio": ratio, "sales": sales.get("sales"),
         "forecast": (trader.forecast_quality(league_id).get("h1") or {}),
     }
@@ -64,10 +94,11 @@ def _patch(proposal: dict) -> dict:
 def current(trader: TraderService, league_id: str, user_id: str) -> tuple[list[dict], dict]:
     version, opts = trader.configs.options(user_id, league_id)
     state = trader.learned_for(league_id)
-    found = adaptive.proposals(opts, state, inputs(trader, league_id, user_id))
+    data = inputs(trader, league_id, user_id)
+    found = adaptive.proposals(opts, state, data)
     for p in found:
         p["config"] = _patch(p)
-    return found, {"version": version, "opts": opts, "state": state}
+    return found, {"version": version, "opts": opts, "state": state, "evidence": data["evidence"], "observed": data["observed"]}
 
 
 def overview(trader: TraderService, league_id: str, user_id: str, trader_flags: object) -> dict:
@@ -83,6 +114,8 @@ def overview(trader: TraderService, league_id: str, user_id: str, trader_flags: 
         "confidence": adaptive.confidence(ctx["state"], days),
         "margin_bias": adaptive.margin_bias(ctx["state"], ctx["opts"]),
         "proposals": found,
+        ### W14.08: what the proposals rest on, per cause, and how many auctions from which source
+        "evidence": ctx["evidence"], "observed": ctx["observed"],
         "auto": {"flag": stored[FLAG], "parameters": list(adaptive.AUTO_PARAMETERS), "step_share": adaptive.STEP_SHARE,
                  "cooldown_days": adaptive.COOLDOWN_DAYS, "watch_days": adaptive.WATCH_DAYS,
                  "active": auto.get("active"), "pending": auto.get("pending"), "hold": auto.get("hold"), "log": (auto.get("log") or [])[-10:]},
