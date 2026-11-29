@@ -129,6 +129,9 @@ def _settle(trader: TraderService, session: Session, league_id: str, portfolio: 
         if sale is not None and sale.price < pos.bid:
             pos.status, pos.paid, pos.resolved_at = "owned", pos.bid, sale.date
             portfolio.budget -= pos.bid
+        elif sale is not None and sale.price == pos.bid:
+            ### W14.07: a tie at Kickbase is decided unseen; the portfolio does not pretend it won or lost
+            pos.status, pos.resolved_at = "unknown", now
         elif sale is not None:
             pos.status, pos.resolved_at = "lost", now
         elif now - (pos.expires_at or pos.at) > EXPIRE_AFTER:
@@ -136,21 +139,23 @@ def _settle(trader: TraderService, session: Session, league_id: str, portfolio: 
         session.add(pos)
 
 
-def _squad(session: Session, owned: list[ShadowPosition], real: kb.ManagerSquad, listed: dict[str, kb.MarketPlayer]) -> kb.ManagerSquad:
+def _squad(session: Session, owned: list[ShadowPosition], real: kb.ManagerSquad, listed: dict[str, kb.MarketPlayer]) -> tuple[kb.ManagerSquad, list[str]]:
     """The virtual squad with today's data: from the real squad, the market or the stored player."""
     real_players = {p.id: p for p in real.players}
     stored = {p.id: p for p in session.exec(select(Player).where(Player.id.in_([o.player_id for o in owned]))).all()} if owned else {}
     players = []
+    missing: list[str] = []
     for pos in owned:
         source = real_players.get(pos.player_id) or listed.get(pos.player_id) or stored.get(pos.player_id)
         if source is None:
-            continue # Unknown to the database: left out rather than guessed
+            missing.append(pos.player_id) # Unknown to the database: left out rather than guessed, and counted
+            continue
         value = source.market_value or pos.value
         pos.value = value
         players.append(kb.SquadPlayer(id=pos.player_id, last_name=source.last_name, team_id=source.team_id, position=source.position,
                                       status=source.status, average_points=source.average_points, market_value=value,
                                       purchase_price=pos.paid if pos.paid is not None else None))
-    return kb.ManagerSquad(id="", players=players)
+    return kb.ManagerSquad(id="", players=players), missing
 
 
 def _history(user_id: str, league_id: str, positions: list[ShadowPosition]) -> list[TradeLog]:
@@ -159,16 +164,17 @@ def _history(user_id: str, league_id: str, positions: list[ShadowPosition]) -> l
     for pos in positions:
         if pos.purpose == "start" and pos.status == "owned":
             continue # In the squad from the start: no trade of the trader
-        bid_status = {"open": "open", "owned": "won", "sold": "won", "lost": "lost", "expired": "expired", "withdrawn": "expired"}[pos.status]
+        bid_status = {"open": "open", "owned": "won", "sold": "won", "lost": "lost", "expired": "expired", "withdrawn": "expired",
+                      "unknown": "lost"}[pos.status]
         if pos.purpose != "start":
             entries.append(TradeLog(user_id=user_id, league_id=league_id, player_id=pos.player_id, kind="bid", purpose=pos.purpose,
                                     status=bid_status, price=pos.bid, market_value=pos.value, paid=pos.paid, at=pos.at,
-                                    resolved_at=pos.resolved_at if bid_status != "open" else None))
+                                    resolved_at=pos.resolved_at if bid_status != "open" else None, details=dict(pos.details or {})))
         if pos.status == "sold":
             entries.append(TradeLog(user_id=user_id, league_id=league_id, player_id=pos.player_id, kind="sell", purpose=pos.sold_for or "exit",
                                     status="sold", price=pos.proceeds or 0, market_value=pos.value,
                                     profit=(pos.proceeds or 0) - pos.paid if pos.paid is not None else None,
-                                    at=pos.resolved_at or pos.at, resolved_at=pos.resolved_at))
+                                    at=pos.sold_at or pos.resolved_at or pos.at, resolved_at=pos.sold_at or pos.resolved_at))
     entries.sort(key=lambda e: e.at)
     return entries
 
@@ -181,7 +187,7 @@ def _run_one(trader: TraderService, session: Session, league: League, row: UserA
     owned = [p for p in positions if p.status == "owned"]
     open_bids = {p.player_id: p for p in positions if p.status == "open"}
     vid = virtual_user(portfolio.id)
-    squad = _squad(session, owned, real_squad, listed)
+    squad, missing = _squad(session, owned, real_squad, listed)
     owned_ids = {p.player_id for p in owned}
     ### The real market with only this portfolio's bids as "own" bids; players it owns are not for sale to it
     vmarket = kb.Market(day=market.day, players=[
@@ -195,8 +201,12 @@ def _run_one(trader: TraderService, session: Session, league: League, row: UserA
                 trader_flags={**flags.load(row.trader_flags), **(portfolio.flags or {})})
     vrow = UserAutomation(**data)
     config = (0, sc.to_options(portfolio.config or sc.default()))
-    planned, _ = trader._plan(league, vrow, squad, portfolio.budget, vmarket, now, None, config, simulate=True, rules=[],
-                              history_override=_history(vid, league.id, positions))
+    ### W14.07: open bids whose listing is not visible stay committed until their outcome is known
+    hidden = [pos for pid, pos in open_bids.items() if pid not in listed]
+    teams = dict(session.exec(select(Player.id, Player.team_id).where(Player.id.in_([p.player_id for p in hidden]))).all()) if hidden else {}
+    reserved = {pos.player_id: (pos.bid, teams.get(pos.player_id)) for pos in hidden}
+    planned, _ = trader._plan(league, vrow, squad, portfolio.budget, vmarket, now, None, config, simulate=True, rules=(portfolio.config or {}).get("rules") or [],
+                              history_override=_history(vid, league.id, positions), reserved_bids=reserved)
     debug = trader._simulated.pop(id(planned), {})
     ### Carried out on paper
     by_player = {p.player_id: p for p in owned}
@@ -205,26 +215,29 @@ def _run_one(trader: TraderService, session: Session, league: League, row: UserA
             current = open_bids.get(action.player_id)
             listing = listed.get(action.player_id)
             expires = now + timedelta(seconds=listing.expires_in) if listing is not None and listing.expires_in is not None else None
+            backing = {"collateral": [{"player_id": c.player_id, "kind": c.kind, "value": c.value} for c in action.collateral]} if action.collateral else {}
             if current is not None:
-                current.bid, current.at = action.price, now
+                current.bid, current.at, current.details = action.price, now, backing
                 session.add(current)
             else:
                 session.add(ShadowPosition(portfolio_id=portfolio.id, player_id=action.player_id, purpose=action.purpose, status="open",
-                                           bid=action.price, value=action.market_value, at=now, expires_at=expires))
+                                           bid=action.price, value=action.market_value, at=now, expires_at=expires, details=backing))
         elif action.kind == "withdraw" and action.player_id in open_bids:
             pos = open_bids[action.player_id]
             pos.status, pos.resolved_at = "withdrawn", now
             session.add(pos)
         elif action.kind == "sell" and action.player_id in by_player:
             pos = by_player[action.player_id]
-            pos.status, pos.proceeds, pos.sold_for, pos.resolved_at = "sold", action.price, action.purpose, now
+            pos.status, pos.proceeds, pos.sold_for, pos.sold_at = "sold", action.price, action.purpose, now
             portfolio.budget += action.price
             session.add(pos)
     remaining = [p for p in owned if p.status == "owned"]
     team_value = sum(p.value for p in remaining)
     still_open = sum(p.bid for p in positions if p.status == "open") + sum(a.price for a in planned if a.kind == "bid" and a.player_id not in open_bids)
-    portfolio.history = pf.record_day(list(portfolio.history or []), _day_entry(
-        now, portfolio.budget, team_value, portfolio.budget - still_open, points_of(debug)))
+    entry = _day_entry(now, portfolio.budget, team_value, portfolio.budget - still_open, points_of(debug))
+    entry["missing_players"] = len(missing)
+    entry["reserved_bids"] = len(reserved)
+    portfolio.history = pf.record_day(list(portfolio.history or []), entry)
     portfolio.last_run_at = now
     session.add(portfolio)
 

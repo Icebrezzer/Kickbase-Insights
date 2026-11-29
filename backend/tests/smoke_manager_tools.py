@@ -1074,6 +1074,30 @@ def main() -> None:
         check(settled.status == "owned" and settled.paid == won.bid, f"won on paper below the known transfer price ({settled.status})")
         check(after.budget <= budget_before - won.bid, f"the virtual balance pays the bid ({budget_before:,} -> {after.budget:,})")
         check(real_rows() == before_real, "still no real row written")
+        ### W14.07: a bid whose listing vanished without a transfer stays committed; the money is not spent twice
+        from core import analytics as w14_analytics
+
+        hidden = next(o for o in open_pos if o.portfolio_id == won.portfolio_id and o.player_id != won.player_id)
+        market_hidden = kbm.Market(day=market_l.day, players=[p for p in market_l.players if p.id not in (won.player_id, hidden.player_id)])
+        shadow_portfolios.run(trader, league, settings_row, squad_l, 200_000_000, market_hidden, far + timedelta(hours=4))
+        with Session(state.engine) as s:
+            kept = s.get(ShadowPosition, hidden.id)
+            after_hidden = s.get(ShadowPortfolio, won.portfolio_id)
+            open_now = s.exec(select(ShadowPosition).where(ShadowPosition.portfolio_id == won.portfolio_id, ShadowPosition.status == "open")).all()
+            owned_value = sum(p.value for p in s.exec(select(ShadowPosition).where(ShadowPosition.portfolio_id == won.portfolio_id,
+                                                                                    ShadowPosition.status == "owned")).all())
+        check(kept.status == "open" and after_hidden.history[-1]["reserved_bids"] >= 1, f"W14.07: the hidden bid stays open and reserved ({kept.status})")
+        check(len({o.player_id for o in open_now}) == len(open_now), "one open bid per player")
+        free_row = state.automation.get_settings("1001", "4242")
+        unreserved, _ = trader._plan(league, free_row, squad_l, 200_000_000, market_l, far, simulate=True)
+        trader._simulated.clear()
+        reserved_plan, _ = trader._plan(league, free_row, squad_l, 200_000_000, market_l, far, simulate=True,
+                                        reserved_bids={"ghost": (200_000_000, None)})
+        trader._simulated.clear()
+        check(any(a.kind == "bid" for a in unreserved) and not any(a.kind == "bid" for a in reserved_plan),
+              "W14.07: a reserved bid takes its money out of the planning")
+        check(sum(o.bid for o in open_now) <= w14_analytics.max_bid(after_hidden.budget, owned_value),
+              f"open bids within the portfolio's max bid ({sum(o.bid for o in open_now):,} of {w14_analytics.max_bid(after_hidden.budget, owned_value):,})")
         overview = client.get("/api/automation/trader/portfolios").json()
         shadows = [p for p in overview["portfolios"] if p["kind"] == "shadow"]
         check(overview["flag"] == "shadow" and len(shadows) == 3 and all(p["metrics"]["days"] >= 1 and p["comparison"] for p in shadows),

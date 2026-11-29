@@ -614,6 +614,7 @@ class TraderService:
         simulate: bool = False,
         rules: list[dict] | None = None,
         history_override: list[TradeLog] | None = None,
+        reserved_bids: dict[str, tuple[int, str | None]] | None = None,
     ) -> tuple[list[Action], list[ShadowTrade]]:
         from api.insights import Insights
         from api.routes import analysis_limits
@@ -835,6 +836,10 @@ class TraderService:
             for pid, p in listed.items() if pid in open_bids
         }
 
+        ### W14.07: bids whose listing is no longer visible but whose outcome is not known yet (shadow
+        ### portfolios): spent, a squad place and a club place until they are resolved. Never withdrawn
+        reserved = {pid: entry for pid, entry in (reserved_bids or {}).items() if pid not in open_bids}
+        open_bids.update({pid: bid for pid, (bid, _) in reserved.items()})
         ### Sales already counted for open trader bids of earlier rounds: never counted twice (E04.06)
         claimed_before = {
             c["player_id"] for h in trader_bids.values() for c in (h.details or {}).get("collateral") or [] if c.get("player_id")
@@ -854,7 +859,7 @@ class TraderService:
                 reserve=opts.reserve, credit=loan, credit_mode=opts.credit_mode, open_bids=all_open,
                 trader_bids=set(trader_bids), squad=own0, listings=listings,
                 club_of={**{c.player_id: c.team_id for c in own0}, **{c.player_id: c.team_id for c in pending.values()},
-                         **{pid: c.team_id for pid, c in listings.items()}},
+                         **{pid: team for pid, (_, team) in reserved.items()}, **{pid: c.team_id for pid, c in listings.items()}},
                 max_squad=max_squad, max_club=max_club, bids_left=bids0, sales_left=sales0, blocked=unsettled | sold_recently,
                 ratio=ratio, min_margin=state.min_margin, min_roi=opts.min_roi / 100, rescue_override=opts.rescue_override,
                 unconfirmed=bool(unsettled), bench=bench,

@@ -144,6 +144,11 @@ _LATER_COLUMNS = {
     "shadowtrade": {
         "user_id": "VARCHAR NOT NULL DEFAULT ''",
     },
+    ### W14.07: shadow positions keep the sale apart from the purchase, and a bid's collateral
+    "shadowposition": {
+        "sold_at": "TIMESTAMP",
+        "details": "JSON NOT NULL DEFAULT '{}'",
+    },
 }
 
 

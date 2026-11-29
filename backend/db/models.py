@@ -649,6 +649,8 @@ class ShadowPosition(SQLModel, table=True):
     paid: int | None = _money()
     proceeds: int | None = _money()
     sold_for: str | None = None # Purpose of the virtual sale: exit, room, rescue
+    sold_at: datetime | None = _ts() # W14.07: the sale, apart from the purchase (resolved_at)
+    details: dict = Field(default_factory=dict, sa_column=Column(JSON, nullable=False)) # W14.07: the collateral of a bid
     value: int = _money(0) # Market value when last seen
     at: datetime = Field(default_factory=utcnow, sa_type=UTCDateTime) # Bid placed or player taken over
     expires_at: datetime | None = _ts()
