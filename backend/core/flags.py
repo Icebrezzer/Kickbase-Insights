@@ -31,6 +31,7 @@ FLAGS: dict[str, str] = {
     "bounded_learning": "Begrenzt autonomes Lernen: kleine Schritte mit Referenzportfolio und Rollback (E10.05/E10.07)",
     "marginal_bid": "Gebot ohne unnötigen Aufschlag: das niedrigste mit fast gleichem Erwartungswert (E07.04)",
     "league_learning": "Ligaeigenes Lernmodell: Marge, Prognosevertrauen und Tauschschwelle je Liga (W14.09)",
+    "strategy_parameters": "Nutzerkonfiguration von Platzaufschlag und Prognoseschwelle: wirkt nur in dry_run/live",
     "early_repayment": "Ein bestätigtes Minus schon ab 24 Std. vor dem Spieltag zurückverkaufen (E04.09)",
     "conditional_repayment": "Gewinnspieler sichern ihre eigene Finanzierung ab (E04.04)",
     "upgrade_financing": "Startelf-Upgrade über den Verkauf des Verdrängten finanzieren (E04.05)",

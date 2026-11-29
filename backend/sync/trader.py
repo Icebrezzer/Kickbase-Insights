@@ -653,6 +653,8 @@ class TraderService:
         started = time.monotonic()
         ### The round's configuration (E02.04); planned on its own (tests, re-planning) the active one
         config_version, opts = config or self.configs.options(row.user_id, league.id)
+        parameter_stage = flags.effective(flags.load(row.trader_flags), "strategy_parameters", row.trader_live)
+        opts = strategy_config.effective_parameters(opts, parameter_stage)
         min_play = opts.min_play / 100
         user_id = row.user_id
         own_ids = [p.id for p in squad.players]
@@ -1309,7 +1311,7 @@ class TraderService:
                     continue
                 proceeds = int(sale.value * ratio)
                 ### A player is given up for this one: bid high enough to have a good chance
-                bid = _price(c, purpose, upgrade, max(extra, t.ROOM_EXTRA), min(money_for(c, free + proceeds, purpose) - keep + backed(c, purpose, backing), max_bid_left),
+                bid = _price(c, purpose, upgrade, max(extra, opts.room_bid_extra), min(money_for(c, free + proceeds, purpose) - keep + backed(c, purpose, backing), max_bid_left),
                              opts, state, ratio, profit_room, shares, use_ev=False)
                 if bid is None:
                     add(c.player_id, ", auch mit Verkauf nicht", rc.ROOM_SALE_NOT_ENOUGH)

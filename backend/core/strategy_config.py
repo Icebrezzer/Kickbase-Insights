@@ -13,11 +13,12 @@ from and to Options and validates imports strictly (E02.02); storing it comes wi
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, fields, replace
 
+from core import flags
 from core import trader as t
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 
 @dataclass(frozen=True)
@@ -79,7 +80,8 @@ SETTINGS: tuple[Setting, ...] = (
     _o("bench.strategy", "bench_strategy", "choice", "", "Ersatzbank: 0 volle Absicherung, 1 minimal (Ersatztorwart + ein Feldspieler), 2 keine außerhalb der Spieltagsnähe; wirkt nur mit dem Flag flexible_bench", (0, 1, 2)),
     ### Auctions
     _o("auction.room_sale_window_min", "sell_window", "int", "Min.", "Verkauf für einen Kaderplatz erst so kurz vor Auktionsende"),
-    _fixed("auction.room_bid_extra", t.ROOM_EXTRA, "float", "", "Gebotshöhe nach einem Verkauf für einen Platz (0–1 zwischen Mindest- und Höchstgebot)"),
+    _o("auction.room_bid_extra", "room_bid_extra", "float", "", "Gebotsaufschlag nach einem Verkauf für einen Platz (nur mit strategy_parameters)"),
+    _o("exit.turn_share_pct", "turn_share_pct", "float", "%", "Prognoserückgang, ab dem ein Gewinnspieler verkauft wird (nur mit strategy_parameters)"),
     _fixed("auction.min_auctions", t.MIN_AUCTIONS, "int", "Auktionen", "Ab so vielen Liga-Auktionen gilt das Gewinnchance-Modell"),
     _fixed("auction.bid_grid", t.BID_GRID, "int", "Schritte", "Geprüfte Gebotshöhen für das Gebot nach Erwartungswert"),
     _o("learning.snapshot_days", "snapshot_days", "int", "Tage", "Aufbewahrung einzelner Entscheidungs-Snapshots"),
@@ -132,6 +134,13 @@ def to_options(data: dict) -> t.Options:
     """The league options of a configuration, as tolerant as Options.load: missing or junk values keep
     their default, every value is clamped. Fixed rules are not options and are ignored here."""
     return t.Options.load({s.option: get(data, s.path) for s in SETTINGS if s.option})
+
+
+def effective_parameters(opts: t.Options, stage: str) -> t.Options:
+    """W14.16: configurable constants are inert in off/shadow; dry_run/live activate them."""
+    if stage not in (flags.DRY_RUN, flags.LIVE):
+        return replace(opts, room_bid_extra=t.ROOM_EXTRA, turn_share_pct=t.TURN_SHARE * 100)
+    return opts
 
 
 def schema() -> dict:

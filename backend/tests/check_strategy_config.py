@@ -45,6 +45,12 @@ def main() -> None:
     ok(sc.BY_PATH["profit.hold_updates"].fixed and sc.BY_PATH["profit.hold_updates"].default == t.PROFIT_HOLD, "hold updates fixed at 2")
     ok(sc.BY_PATH["matchday.min_hold_hours"].default == 20 and sc.BY_PATH["matchday.rebuy_block_days"].default == 7, "hold and rebuy rules")
     ok(sc.BY_PATH["matchday.prepare_hours"].default == 24 and sc.BY_PATH["matchday.final_minutes"].default == 60, "phase rules")
+    ok(sc.BY_PATH["auction.room_bid_extra"].bounds == (0.0, 1.0), "room bid extra is configurable within a fixed safe range")
+    ok(sc.BY_PATH["exit.turn_share_pct"].bounds == (0.0, 5.0), "turn threshold is configurable within a fixed safe range")
+    custom_parameters = t.Options(room_bid_extra=0.8, turn_share_pct=1.0)
+    ok(sc.effective_parameters(custom_parameters, "off") == t.Options(), "flag off preserves built-in parameters exactly")
+    ok(sc.effective_parameters(custom_parameters, "shadow") == t.Options(), "shadow does not change trader behavior")
+    ok(sc.effective_parameters(custom_parameters, "dry_run") == custom_parameters, "dry-run activates configured parameters")
     ### Tolerant conversion like Options.load: junk keeps the default, out of bounds is clamped
     junk = sc.default()
     junk["finance"]["reserve"] = "viel"
@@ -56,7 +62,7 @@ def main() -> None:
     ok(sc.get(sc.default(), "finance.reserve") == 0 and sc.get({}, "finance.reserve") is None, "reading a path")
     ### The schema as JSON
     schema = json.loads(json.dumps(sc.schema()))
-    ok(schema["schema_version"] == 1 and len(schema["settings"]) == len(sc.SETTINGS), "schema as JSON")
+    ok(schema["schema_version"] == sc.SCHEMA_VERSION == 2 and len(schema["settings"]) == len(sc.SETTINGS), "schema as JSON, version 2")
     fixed = [s for s in schema["settings"] if s["fixed"]]
     ok(len(fixed) == sum(1 for s in sc.SETTINGS if s.fixed) and all(s["option"] is None for s in fixed), "fixed rules marked")
 
@@ -84,7 +90,7 @@ def main() -> None:
         ok(result is None and any(e["path"] == path and message in e["message"] for e in errors), f"refused: {path}={value!r} ({errors})")
     ok(sc.validate({"schema_version": 1, "profit": {"hold_updates": 2}})[1] == [], "a fixed rule at its value is fine")
     for doc, path, message in (
-        ([1, 2], "", "JSON-Objekt"), ({"schema_version": 2}, "schema_version", "neuer"), ({"schema_version": "1"}, "schema_version", "ganze Zahl"),
+        ([1, 2], "", "JSON-Objekt"), ({"schema_version": 3}, "schema_version", "neuer"), ({"schema_version": "1"}, "schema_version", "ganze Zahl"),
         ({"schema_version": 1, "casino": {}}, "casino", "unbekannter Bereich"), ({"schema_version": 1, "finance": 5}, "finance", "JSON-Objekt"),
     ):
         result, errors = sc.validate(doc)
