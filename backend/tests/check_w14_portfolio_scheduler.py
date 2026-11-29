@@ -86,8 +86,10 @@ def main() -> None:
 
             assert shadow_portfolios.schedule(trader, league, row, squad, 0, market, now + timedelta(minutes=5)) == 2
             wait_finished(4)
+            with Session(engine) as session:
+                run_times = [(p.id, p.last_run_at) for p in session.exec(select(ShadowPortfolio).order_by(ShadowPortfolio.id)).all()]
             submitted = shadow_portfolios.schedule(trader, league, row, squad, 0, market, now + timedelta(minutes=10))
-            assert submitted == 1, f"expected one remaining portfolio, submitted={submitted}, running={shadow_portfolios._RUNNING}"
+            assert submitted == 1, f"expected one remaining portfolio, submitted={submitted}, run_times={run_times}, running={shadow_portfolios._RUNNING}"
             wait_finished(5)
             assert maximum == 2, f"parallelism exceeded: {maximum}"
             assert len(calls) == 5 and all(count == 1 for count in calls.values()), calls
