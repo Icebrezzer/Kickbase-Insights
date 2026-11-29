@@ -91,6 +91,8 @@ def bid_variants(
     ceiling: int | None,
     *,
     step: int = 10_000,
+    defensive: int | None = None,
+    aggressive: int | None = None,
 ) -> dict[str, int]:
     """Build ex-ante bids; ceiling is a hypothetical economic bound.
 
@@ -107,8 +109,11 @@ def bid_variants(
         rounded = max(floor, ((value + step - 1) // step) * step)
         return min(rounded, cap) if cap is not None else rounded
     base = bounded(standard if standard is not None else floor)
-    return {"minimum": floor, "defensive": bounded(base - step),
-            "standard": base, "aggressive": bounded(base + step)}
+    ### With the league's markups (lower and upper quartile of what winners paid) the variants span the
+    ### market; without them one bid step either side, as before. Never crossing the standard bid
+    low = min(bounded(defensive), base) if defensive is not None else bounded(base - step)
+    high = max(bounded(aggressive), base) if aggressive is not None else bounded(base + step)
+    return {"minimum": floor, "defensive": low, "standard": base, "aggressive": high}
 
 
 def settle_bids(variants: Mapping[str, int], evidence: AuctionEvidence) -> tuple[BidVariant, ...]:

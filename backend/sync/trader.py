@@ -1165,11 +1165,18 @@ class TraderService:
             considered.setdefault(c.player_id, purpose)
         for c in market_candidates:
             ev = None
+            spread: dict[str, int] = {}
             if snapshots_on:
                 worth = t.expected_proceeds(c, ratio)
-                ev = t.best_bid(replace(c, price=max(c.price, c.bid_low)), worth, worth, t.winning_markups(shares, c.value))
+                markups = t.winning_markups(shares, c.value)
+                ev = t.best_bid(replace(c, price=max(c.price, c.bid_low)), worth, worth, markups)
+                ### The bid variants span what winners of the league paid (quartiles), not one bid step
+                if len(markups) >= t.MIN_AUCTIONS and c.value > 0:
+                    ordered = sorted(markups)
+                    spread = {"defensive": int(c.value * (1 + ordered[len(ordered) // 4])),
+                              "aggressive": int(c.value * (1 + ordered[min(len(ordered) * 3 // 4, len(ordered) - 1)]))}
             snapshot_extra[c.player_id] = {
-                "ev": ev[0] if ev else None, "cap": snapshot_caps.get(c.player_id),
+                **spread, "ev": ev[0] if ev else None, "cap": snapshot_caps.get(c.player_id),
                 "forecast_2": raw_gain.get(c.player_id), "purpose": considered.get(c.player_id),
                 "hypothetical_bid": t.bid_for(c, state.extra[coach.price_class(c.value)], None),
             }

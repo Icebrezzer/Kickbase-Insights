@@ -23,7 +23,8 @@ def freeze(user, league, pid, auction, values, listing, extra, deadline, trailin
     if end is None and listing and listing.expires_in is not None:
         end = now + timedelta(seconds=listing.expires_in)
     floor = values.get("min_bid") or max(values.get("price") or 0, values.get("value") or 0)
-    bids = bid_variants(floor, values.get("hypothetical_bid"), None) if floor > 0 else {}
+    bids = bid_variants(floor, values.get("hypothetical_bid"), None, defensive=extra.get("defensive"),
+                        aggressive=extra.get("aggressive")) if floor > 0 else {}
     if end and end <= now:
         bids = {}
     if bids and extra.get("ev") and extra["ev"] >= bids.get("minimum", 0):

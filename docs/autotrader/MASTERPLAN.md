@@ -99,7 +99,7 @@ Zeile hängt von Spalte ab (●). Vollständige Abhängigkeiten stehen in jedem 
 | W3 | E02.03, E02.04, E02.05, E03.01, E03.02 | nein für Handel; neue Tabellen additiv (ADR-010), Backup trotzdem | `3.3.0` |
 | W4 | E04.01–E04.06, E04.10 | **ja, nur bei Flag ≠ off**; zuerst `shadow` je Liga ≥ 2 Spieltage, dann `dry_run`, dann `live` einer Testliga | `3.4.0` |
 | W5 | E04.08, E04.09 (Teil 1), E04.07 (Teil 1), E02.06, E02.07, E01.06 ✅ | nein ohne Einschalten | Branch `codex/autotrader-3` |
-| W6 | E03.03–E03.09 Lernen aus verpassten Chancen | Snapshots abrechnen (Flag `decision_snapshots`) | **ChatGPT/Codex** auf Branch `codex/autotrader-3-w6`, Zusammenführung später (Auftraggeber, 28.11.2026) |
+| W6 | E03.03–E03.09 Lernen aus verpassten Chancen | Snapshots abrechnen (Flag `decision_snapshots`) | **ChatGPT/Codex**, am 29.11.2026 von Claude in `codex/autotrader-3` zusammengeführt (`5eaf06b`) und abgeschlossen |
 | W7 | E05.03 Schutzregeln je Spieler, E07.01 Auktionsstatistiken, E07.02 kalibrierte Zuschlagschance, E06.02 Opportunitätskosten | je Flag bzw. nur strenger | Claude auf `codex/autotrader-3`; berührt E03 nicht |
 | W8+ | E08 (Regelwerk zuerst), E06 Rest, E07 Rest, E05 Rest, E09, E10, E11, Oberflächen (E02.09, E04.11) | je Flag | nach Abstimmung |
 

@@ -831,6 +831,14 @@ def main() -> None:
         check(full.reason and full.value > 0 and full.config_version and full.model_version and full.hold_updates == 2
               and full.budget == 200_000_000 and isinstance(full.released, dict), f"a snapshot holds the decision's state ({full.reason})")
         check(all(r.reason != "OWN_PLAYER" and r.reason != "OWN_BID_OPEN" for r in taken), "own players and own bids are no decisions")
+        ### Wave 6 finished: with enough league auctions the frozen bid variants span what winners paid
+        from db.models import ShadowAnalysis as FrozenAnalysis
+
+        with Session(state.engine) as s:
+            frozen = [r.inputs.get("bids") or {} for r in s.exec(select(FrozenAnalysis).where(FrozenAnalysis.league_id == "4242")).all()]
+        spans = [b["aggressive"] - b["defensive"] for b in frozen if {"defensive", "aggressive"} <= set(b)]
+        check(spans and max(spans) > 20_000 and all(b["defensive"] <= b["standard"] <= b["aggressive"] for b in frozen if "standard" in b),
+              f"bid variants span the market, ordered ({len(spans)} auctions, widest {max(spans, default=0):,} €)")
         for _ in range(2):
             state.automation.trader._plan(league, settings_now, squad_l, 200_000_000, market_l, utcnow())
         check(len(snapshots()) == len(taken), "more rounds: still one snapshot per auction")

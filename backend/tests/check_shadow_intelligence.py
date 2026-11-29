@@ -44,6 +44,20 @@ class ShadowTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             bid_variants(100, None, None, step=0)
 
+    def test_bid_variants_span_the_market(self):
+        # Quartiles of what winners paid set defensive and aggressive; they never cross the standard bid
+        bids = bid_variants(10_000_000, 10_500_000, None, defensive=10_100_000, aggressive=11_400_000)
+        self.assertEqual((bids['minimum'], bids['defensive'], bids['standard'], bids['aggressive']),
+                         (10_000_000, 10_100_000, 10_500_000, 11_400_000))
+        crossed = bid_variants(10_000_000, 10_500_000, None, defensive=10_900_000, aggressive=10_200_000)
+        self.assertEqual((crossed['defensive'], crossed['aggressive']), (10_500_000, 10_500_000))
+        below = bid_variants(10_000_000, 10_500_000, None, defensive=9_000_000)
+        self.assertEqual(below['defensive'], 10_000_000)
+        capped = bid_variants(10_000_000, 10_500_000, 11_000_000, aggressive=12_000_000)
+        self.assertEqual(capped['aggressive'], 11_000_000)
+        # Without the league's markups: one bid step either side, as before
+        self.assertEqual(bid_variants(10_000_000, 10_500_000, None)['aggressive'], 10_510_000)
+
     def test_outcomes(self):
         bids = {'low': 100, 'equal': 110, 'high': 120}
         self.assertEqual([v.outcome for v in settle_bids(bids, AuctionEvidence(110))],
