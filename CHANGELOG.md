@@ -5,6 +5,7 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Au
 ## [Unveröffentlicht] – Auto-Trader 3.0
 
 ### Hinzugefügt
+- Welle 10 (E06.03, E05.01, E05.05): **Kapitalrotation** hinter dem Flag `capital_rotation`. Eine schwächere Gewinnposition finanziert ein besseres Gewinngebot und wird erst nach dem Zuschlag verkauft (Ausstiegsgrund `ROTATE`); geht die Auktion verloren, bleibt sie. Dazu **Spielerrollen** je Runde im Debug und Export sowie das Ereignis „Rollenwechsel“, wenn ein Gewinnspieler in die Startelf rückt (Flag `player_roles`).
 - Welle 9 (E08.01–E08.03, E04.07 Teil 2): **Regelwerk** in der Strategie-Konfiguration („wenn Kennzahl, dann Einstellung oder Hinweis“) hinter dem Flag `strategy_rules`, streng geprüft, ohne Code. Vorlagen für Saisonphase, Teamwert, Kredit kurz vor der Deadline und Diagnose ohne Gebote (`GET /api/automation/trader/rule-templates`). Was-wäre-wenn plant mit den vorgeschlagenen Regeln.
 - Welle 8 (E02.09 Teil 1, E04.11 Teil 1): Automatik-Seite mit neuem **Strategy Studio** (Feature Flags je Liga, Spieler schützen, Konfiguration prüfen, Was-wäre-wenn, übernehmen, Rollback) und dem Kontostand zum Anpfiff in der Diagnosekarte.
 - Welle 6 übernommen: Die Gebotsvarianten der Schattenanalyse spannen jetzt die Aufschläge, die Gewinner der Liga zahlten (Quartile), statt ±10.000 €.

@@ -22,6 +22,7 @@
 ### E06.01 – Variable Prognose- und Haltedauer
 - **Priorität:** P2 · **Abhängig von:** E03.05, E02.01 · **Aufwand:** M · **Flag:** `variable_hold`
 - **Ziel:** `hold_updates` je Kandidat aus Prognoseverlauf (1–5 Updates) wählen, begrenzt durch Deadline und Kapitalbedarf; Grundlage sind die Schattenergebnisse aus E03.05.
+- **Status (Welle 10):** zurückgestellt bis Welle 12 (E10). Die Haltedauer soll aus den abgerechneten Schatten-Snapshots (E03.05) gelernt werden; die gibt es erst, wenn `decision_snapshots` einige Tage gesammelt hat. Ohne diese Daten wäre jede Wahl geraten.
 
 ### E06.02 – Opportunitätskosten
 - **Priorität:** P2 · **Status:** done (Welle 7, Diagnose) · **Abhängig von:** – (E06.01 nicht nötig) · **Aufwand:** S
@@ -35,6 +36,19 @@
 ### E06.03 – Intelligente Kapitalrotation
 - **Priorität:** P2 · **Abhängig von:** E06.02, E04.06 · **Aufwand:** M · **Flag:** `capital_rotation`
 - **Ziel:** Neuer Ausstiegsgrund `ROTATE`: Verkauf, wenn realistisch besserer Kandidat existiert **und** dessen Zuschlag finanziert ist **auch wenn die Auktion verloren geht** (Rotation darf nicht im leeren Kapital enden). Unsicherheit des Zuschlags fließt als P(win) ein.
+- **Status:** done (Welle 10)
+- **Ergebnis:**
+  - Die Rotation ist eine bedingte Finanzierung wie E04.04/E04.05: Eine schwächere gehaltene Gewinnposition sichert das Gebot auf einen besseren Kandidaten (`finance.rotation_collateral`, Art `rotate`). **Verkauft wird erst nach gewonnener Auktion**; geht sie verloren, bleibt die Position. So endet keine Rotation im leeren Kapital.
+  - Nur wenn Geld oder Gewinnrahmen das Gebot sonst blockieren. Die Rotation gibt dabei den Rahmen der Position frei.
+  - Auswahl (`t.rotation_pick`): Der Kandidat bringt je Euro und Update mehr als die Position (`profit_rank` > `hold_rank`), und sein Nettogewinn mal Zuschlagschance übertrifft, was Halten noch bringt, um die Mindestmarge. Ohne bekannte Zuschlagschance keine Rotation (fail closed).
+  - Nie gesperrte Spieler, Spieler der besten Elf, der letzte Ersatz oder Spieler mit Schutzregel; jede Position sichert höchstens ein Gebot (E04.06). Der Verkauf muss vor der Tilgungsphase möglich sein.
+  - Nach dem Zuschlag ist die Position fällig: Ausstiegsgrund `ROTATE` direkt nach `SPORT`. Die Schutzregeln (gesperrt, Startelf, letzter Ersatz) gehen weiterhin vor.
+  - Die Risk Engine baut jede Rotations-Sicherheit selbst nach (`FINANCE_PLAN_INVALID`, `FINANCE_COLLATERAL_TAKEN`).
+  - Debug `rotation`: Flag, mögliche Rotationen mit Vorteil und Chance, fällige Verkäufe.
+- **Flag:** `capital_rotation` (`shadow` protokolliert nur, ändert keine Entscheidung).
+- **Tests:** `check_trader_rotation.py` (Auswahl, Sicherheit, Risk Engine); Smoke: Flag aus und `shadow` ohne Wirkung, `live` macht die Position fällig, Schutz geht vor. Planvergleich vor/nach Welle 10 identisch.
+- **Nicht im Smoke abgedeckt:** ein vollständiger Ablauf Gebot → Zuschlag → Verkauf in einer Demo-Runde. Im Demo-Kader war die Position geschützt bzw. das Verkaufslimit erreicht. Der Verkauf selbst läuft über den bestehenden Ausstiegsweg.
+- **Rollback:** Flag auf `off`. Offene Rotationsgebote bleiben gewöhnliche Gebote; ein späteres Minus deckt die Rettung wie bisher.
 
 ### E06.05 – Flexible Ausstiegsstrategien
 - **Priorität:** P3 · **Abhängig von:** E03.05 · **Aufwand:** S

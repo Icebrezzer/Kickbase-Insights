@@ -23,6 +23,8 @@ FLAGS: dict[str, str] = {
     "scenario_credit": "Kredit nur auf den pessimistisch bewerteten Verkaufserlösen (E04.03)",
     "auction_model_v2": "Zuschlagschance zeitgewichtet und je Preisklasse gemischt, nur wenn sie die Liga besser vorhersagt (E07.02)",
     "strategy_rules": "Regeln der Konfiguration anwenden: wenn Bedingung, dann Einstellung (E08.01)",
+    "capital_rotation": "Schwächere Gewinnposition nach gewonnenem Gebot gegen einen besseren Kandidaten tauschen (E06.03)",
+    "player_roles": "Rollenwechsel protokollieren, etwa Gewinnspieler rückt in die Startelf (E05.05)",
     "early_repayment": "Ein bestätigtes Minus schon ab 24 Std. vor dem Spieltag zurückverkaufen (E04.09)",
     "conditional_repayment": "Gewinnspieler sichern ihre eigene Finanzierung ab (E04.04)",
     "upgrade_financing": "Startelf-Upgrade über den Verkauf des Verdrängten finanzieren (E04.05)",

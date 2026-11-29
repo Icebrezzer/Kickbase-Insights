@@ -78,7 +78,7 @@ class Collateral:
     """A sale that pays back the bid on `bid_for` once it is won."""
     bid_for: str # The player bid on
     player_id: str # The player sold: the target itself (profit) or the starter pushed out (lineup)
-    kind: str # "self" (E04.04) or "replaced" (E04.05)
+    kind: str # "self" (E04.04), "replaced" (E04.05) or "rotate" (E06.03)
     value: int # Pessimistic proceeds
     sell_from: datetime # Earliest sale
     sell_until: datetime # Latest sale: the start of the repay phase
@@ -116,6 +116,19 @@ def replaced_collateral(own: Sequence[t.Candidate], target: t.Candidate, replace
     return Collateral(target.player_id, replaced_id, "replaced", value, target.expires_at, repay_from) if value > 0 else None
 
 
+def rotation_collateral(own: Sequence[t.Candidate], target: t.Candidate, held_id: str, ratio: float, bench: int,
+                        now: datetime, repay_from: datetime | None) -> Collateral | None:
+    """E06.03: a held profit position pays back a better profit bid. Sold only once the auction is won,
+    well before the repay phase; never a locked player, one of the best eleven or the last cover."""
+    if repay_from is None or target.expires_at is None or target.expires_at + SAFETY_MARGIN > repay_from:
+        return None
+    held = next((p for p in own if p.player_id == held_id), None)
+    if held is None or held.locked or held.in_best or not t.keeps_cover(own, held, bench):
+        return None
+    value = sale_value(held, ratio, "pessimistic", updates_between(now, repay_from))
+    return Collateral(target.player_id, held_id, "rotate", value, target.expires_at, repay_from) if value > 0 else None
+
+
 def check_collateral(c: Collateral, own: Sequence[t.Candidate], target: t.Candidate | None, ratio: float, bench: int,
                      now: datetime, repay_from: datetime | None) -> str | None:
     """The risk engine's own check of a claimed collateral (E04.10): rebuilt from the confirmed squad and
@@ -126,6 +139,8 @@ def check_collateral(c: Collateral, own: Sequence[t.Candidate], target: t.Candid
         again = self_collateral(target, ratio, now, repay_from)
     elif c.kind == "replaced":
         again = replaced_collateral(own, target, c.player_id, ratio, bench, now, repay_from)
+    elif c.kind == "rotate":
+        again = rotation_collateral(own, target, c.player_id, ratio, bench, now, repay_from)
     else:
         return "FINANCE_PLAN_INVALID"
     if again is None or again.player_id != c.player_id or again.value < c.value:

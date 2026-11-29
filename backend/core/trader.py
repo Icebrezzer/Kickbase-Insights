@@ -592,6 +592,74 @@ def profit_rank(target: Candidate, bid: int, ratio: float) -> float:
     return expected_profit(target, bid, ratio) / max(bid, 1) / PROFIT_HOLD
 
 
+@dataclass(frozen=True)
+class Rotation:
+    """E06.03: the held profit position that pays for a better candidate once its auction is won."""
+    held_id: str
+    advantage: int # Expected net of the candidate (times the chance to win) minus what holding still brings
+    p_win: float
+    rate_candidate: float
+    rate_held: float
+
+
+def rotation_pick(positions: dict[str, Candidate], target: Candidate, bid: int, ratio: float, p_win: float | None,
+                  min_margin: int) -> Rotation | None:
+    """The held profit position worth giving up for `target`: it earns less per euro and update, and
+    the candidate's expected net, weighed by the chance to win, beats what holding still brings by the
+    minimum margin. The sale only follows a won auction, so a lost one keeps the position. Without a
+    known chance to win no rotation (fail closed). Locked, starting or last-cover positions are left out
+    by the caller."""
+    if p_win is None or p_win <= 0 or bid <= 0 or not target.fit or target.forecast <= 0:
+        return None
+    rate = profit_rank(target, bid, ratio)
+    gain = expected_profit(target, bid, ratio)
+    best: Rotation | None = None
+    for pid, held in positions.items():
+        if pid == target.player_id:
+            continue
+        held_rate = hold_rank(held, ratio)
+        advantage = int(p_win * gain) - int(max(held.gain, 0) * ratio)
+        if rate > held_rate and advantage >= min_margin and (best is None or advantage > best.advantage):
+            best = Rotation(pid, advantage, round(p_win, 4), round(rate, 5), round(held_rate, 5))
+    return best
+
+
+### ===============================================================================
+### Roles (E05.01): what a squad player is there for this round. Display and debug only
+### ===============================================================================
+
+ROLES = {
+    "core": "Stammkraft der Elf, nicht für Gewinn gekauft",
+    "starter": "steht in der besten Elf",
+    "upgrade": "für die Startelf gekauft",
+    "backup": "nötige Absicherung oder gesperrt",
+    "growth": "Marktwert steigt laut Prognose",
+    "flip": "für Gewinn gekauft",
+    "liquidation": "verkaufbar, ohne Elf oder Absicherung zu schwächen",
+    "collateral": "sichert ein offenes Gebot ab",
+}
+
+
+def roles(c: Candidate, bought_for: str | None, squad: Sequence[Candidate], bench: int, collateral: bool = False) -> list[str]:
+    """Every role of a squad player, at least one. `bought_for` is the purpose of the trader's won bid."""
+    found = []
+    if c.in_best:
+        found.append("starter")
+        if bought_for != "profit":
+            found.append("core")
+    if bought_for == "lineup":
+        found.append("upgrade")
+    if bought_for == "profit":
+        found.append("flip")
+    if bought_for != "profit" and c.gain > 0 and c.forecast > 0:
+        found.append("growth")
+    if collateral:
+        found.append("collateral")
+    if not c.in_best:
+        found.append("liquidation" if not c.locked and keeps_cover(squad, c, bench) else "backup")
+    return found
+
+
 ### ===============================================================================
 ### Priorities: what goes first depends on how close the matchday is
 ### ===============================================================================

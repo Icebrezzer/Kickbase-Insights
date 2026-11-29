@@ -81,7 +81,7 @@ SHADOWS_PER_ROUND = 5
 SHADOW_KEEP = timedelta(days=120)
 ### Sales of profit positions ("turn" is the name before milestone 2); only these count for the stop-loss
 EXIT_PURPOSES = ("exit", "turn")
-EXIT_ORDER = ("SPORT", "STOP", "TRAIL", "TURN", "TAKE", "TIME")
+EXIT_ORDER = ("SPORT", "ROTATE", "STOP", "TRAIL", "TURN", "TAKE", "TIME") # ROTATE: E06.03, only with its flag
 ### Debug rounds are kept this long
 DEBUG_KEEP = timedelta(days=21)
 ### An unconfirmed call that Kickbase does not show after this long failed
@@ -877,11 +877,20 @@ class TraderService:
         ### best eleven, never the last cover. Every position's verdict goes to the debug log
         exits: dict[str, str] = {}
         urgent: list[tuple[int, t.Candidate, str, str]] = []
+        ### E06.03: positions that back a rotation bid that was won since; sold once the new player is there
+        owned_ids = {c.player_id for c in own}
+        rotate_due = {
+            entry["player_id"]: target_id
+            for target_id, won in bought.items() if target_id in owned_ids
+            for entry in (won.details or {}).get("collateral") or [] if entry.get("kind") == "rotate"
+        } if applies("capital_rotation") else {}
         for pid, (c, cost) in positions.items():
             held = bought[pid]
             since = analytics.market_value_day(held.resolved_at or held.at)
             peak = max((int(v) for d, v in (histories.get(pid) or []) if d >= since), default=None)
             verdict = t.exit_reason(c, cost, peak, (now - (held.resolved_at or held.at)).days, ratio, state.min_margin, opts)
+            if pid in rotate_due and (verdict is None or verdict[0] != "SPORT"):
+                verdict = ("ROTATE", f"Kapital für {names.get(rotate_due[pid], rotate_due[pid])} (Zuschlag erhalten)")
             if verdict is None:
                 exits[pid] = "halten"
             elif c.locked or c.in_best or not t.keeps_cover(own, c, bench):
@@ -889,6 +898,8 @@ class TraderService:
             else:
                 exits[pid] = verdict[0]
                 urgent.append((EXIT_ORDER.index(verdict[0]), c, verdict[0], verdict[1]))
+        if watched("player_roles") and not simulate:
+            self._role_changes(league.id, user_id, {pid: (c, bought[pid].id) for pid, (c, _) in positions.items() if c.in_best}, names)
         if urgent and sales_left > 0:
             _, c, code, text = min(urgent, key=lambda u: u[0])
             actions.append(
@@ -951,21 +962,44 @@ class TraderService:
         claimed = set(claimed_before)
         conditional_log: dict[str, dict] = {}
 
+        rotation_log: dict[str, dict] = {}
+
+        def rotation_for(c: t.Candidate, extra: float) -> finance.Collateral | None:
+            """E06.03: a weaker held profit position backs the bid and is sold once it is won; in shadow only logged."""
+            if not watched("capital_rotation"):
+                return None
+            bid = t.bid_for(c, extra, t.max_profit_bid(c, ratio, state.min_margin, opts.min_roi / 100))
+            if bid is None:
+                return None
+            model = chance(c)
+            p_win = model(bid) if model else t.win_probability(bid, c.value, t.winning_markups(shares, c.value))
+            current = {o.player_id for o in own}
+            held = {pid: p for pid, (p, _) in positions.items() if pid in current and pid not in claimed and not p.locked and not p.in_best}
+            pick = t.rotation_pick(held, c, bid, ratio, p_win, state.min_margin)
+            found = finance.rotation_collateral(own, c, pick.held_id, ratio, bench, now, repay_from) if pick else None
+            if pick is None or found is None:
+                return None
+            used = applies("capital_rotation")
+            rotation_log[c.player_id] = {"held": pick.held_id, "advantage": pick.advantage, "p_win": pick.p_win,
+                                         "rate_candidate": pick.rate_candidate, "rate_held": pick.rate_held,
+                                         "value": found.value, "applied": used}
+            return found if used else None
+
         def collateral_for(c: t.Candidate, purpose: str, upgrade: t.Upgrade | None) -> finance.Collateral | None:
             if stage == "final":
                 return None
+            found = None
             if purpose == "profit" and watched("conditional_repayment"):
                 found, flag = finance.self_collateral(c, ratio, now, repay_from), "conditional_repayment"
             elif purpose == "lineup" and upgrade is not None and not upgrade.fills and watched("upgrade_financing"):
                 found, flag = finance.replaced_collateral(own, c, upgrade.replaced, ratio, bench, now, repay_from), "upgrade_financing"
-            else:
-                return None
-            if found is None or found.player_id in claimed:
-                return None
-            used = applies(flag)
-            conditional_log[c.player_id] = {"kind": found.kind, "player_id": found.player_id, "value": found.value,
-                                            "sell_until": found.sell_until.isoformat(), "applied": used}
-            return found if used else None
+            if found is not None and found.player_id not in claimed:
+                used = applies(flag)
+                conditional_log[c.player_id] = {"kind": found.kind, "player_id": found.player_id, "value": found.value,
+                                                "sell_until": found.sell_until.isoformat(), "applied": used}
+                if used:
+                    return found
+            return None
 
         market_candidates: list[t.Candidate] = []
         for pid, p in listed.items():
@@ -1103,6 +1137,15 @@ class TraderService:
                 cap = min(available, profit_room) if profit else int(available * opts.lineup_share / 100)
                 snapshot_caps.setdefault(c.player_id, min(cap, money_check["max_bid_free"]))
             bid = _price(c, purpose, upgrade, extra, money_seen[c.player_id], opts, state, ratio, profit_room, shares, chance=chance(c)) if slots > 0 else None
+            ### E06.03: only when money or profit room stop a profit bid, a weaker position may pay for it;
+            ### the rotation also frees that position's room
+            if bid is None and profit and slots > 0 and backing is None and (rotation := rotation_for(c, extra)) is not None:
+                rotated = _price(c, purpose, upgrade, extra, money_seen[c.player_id] + rotation.value, opts, state, ratio,
+                                 profit_room + rotation.value, shares, chance=chance(c))
+                if rotated is not None:
+                    backing, bid = rotation, rotated
+                    money_seen[c.player_id] += rotation.value
+                    rotation_log[c.player_id]["bid"] = rotated
             sale = None
             if bid is None:
                 ### Each limit on its own: what does not pay first, then what money or room is missing
@@ -1232,6 +1275,13 @@ class TraderService:
             "finance": {
                 "scenarios": scenario_liquidation, "credit_from": "pessimistic" if applies("scenario_credit") else "current",
                 "conditional": conditional_log, "claimed_before": sorted(claimed_before),
+            },
+            "rotation": {"flag": stored_flags["capital_rotation"], "planned": rotation_log, "due": rotate_due},
+            ### E05.01: the roles of every squad player this round (display only)
+            "roles": {
+                c.player_id: t.roles(c, bought[c.player_id].purpose if c.player_id in bought else None, own0, bench,
+                                     c.player_id in claimed)
+                for c in own0
             },
             "bench": {
                 "strategy": opts.bench_strategy, "flag": bench_flag, "wanted": bench_wanted, "applied": bench,
@@ -1375,6 +1425,17 @@ class TraderService:
             if not self.automation._has_key(key):
                 self.automation.record(user_id, league_id, "trader", f"Regel {rule_id}: {text}", key=key)
                 self._pushes.append((user_id, "Autotrader: Regel", text, f"trader-rule-{league_id}"))
+
+    def _role_changes(self, league_id: str, user_id: str, starters: dict[str, tuple[t.Candidate, int | None]],
+                      names: dict[str, str]) -> None:
+        """E05.05: a profit position that moved into the best eleven is a starter now; the starter
+        protection holds instead of the exit rules. Logged once per position."""
+        for pid, (_, trade_id) in starters.items():
+            key = f"trader-role:{league_id}:{user_id}:{trade_id}:starter"
+            if not self.automation._has_key(key):
+                self.automation.record(user_id, league_id, "trader",
+                                       f"Rollenwechsel: {names.get(pid, pid)} rückt in die Startelf (Gewinnhandel → Startelf, Ausstiegsregeln ruhen)",
+                                       key=key, details={"player_id": pid, "from": "flip", "to": "starter"})
 
     def _observe_forecasts(self, league_id: str, predicted: dict[str, tuple[int, int, int]], now: datetime) -> None:
         """E10.00: the forecast of every player of the round, once per league and market value day, and

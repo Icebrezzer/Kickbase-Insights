@@ -969,6 +969,56 @@ def main() -> None:
         check(not configs.active("1001", "4242").data.get("rules"), "rules removed with an empty list")
         state.automation.trader._pushes.clear()
 
+        ### E05.01: every squad player has a role, every round
+        plan_roles_off, debug_roles = bench_round()
+        roles_now = debug_roles["roles"]
+        check(set(roles_now) == {p.id for p in squad_l.players} and all(roles_now.values()), f"E05.01: every squad player has a role ({roles_now})")
+        check(debug_roles["rotation"]["planned"] == {} and debug_roles["rotation"]["due"] == {}, "flag off: no rotation")
+        ### E06.03: a position that backs a won rotation bid is sold once the new player is there.
+        ### "held" is a bench player bought for profit, "arrived" a starter won with the rotation as collateral
+        held_id = next(pid for pid, r in roles_now.items() if "liquidation" in r and "flip" not in r)
+        arrived_id = next(pid for pid, r in roles_now.items() if "starter" in r and "flip" not in r)
+        with Session(state.engine) as s:
+            for pid, days, details in ((held_id, 3, {}), (arrived_id, 1, {"collateral": [{"player_id": held_id, "kind": "rotate", "value": 1, "sell_until": utcnow().isoformat()}]})):
+                value = next(p.market_value for p in squad_l.players if p.id == pid)
+                s.add(TradeLog(user_id="1001", league_id="4242", player_id=pid, kind="bid", purpose="profit", status="won", price=value, paid=value,
+                               market_value=value, at=utcnow() - timedelta(days=days), resolved_at=utcnow() - timedelta(days=days), details=details))
+            s.commit()
+        plan_rot_off, debug_rot_off = bench_round()
+        check(debug_rot_off["positions"][held_id]["verdict"] != "ROTATE" and not any("(ROTATE)" in a.reason for a in plan_rot_off),
+              "flag off: the rotation is not carried out")
+        check("flip" in debug_rot_off["roles"][arrived_id] and "starter" in debug_rot_off["roles"][arrived_id], "a profit player in the eleven: flip and starter")
+        client.put("/api/automation/trader/flags", json={"flags": {"capital_rotation": "shadow", "player_roles": "shadow"}})
+        plan_rot_shadow, debug_rot_shadow = bench_round()
+        check([(a.kind, a.player_id, a.price) for a in plan_rot_shadow] == [(a.kind, a.player_id, a.price) for a in plan_rot_off]
+              and all(not r["applied"] for r in debug_rot_shadow["rotation"]["planned"].values()),
+              f"shadow: same decisions, possible rotations only logged ({debug_rot_shadow['rotation']['planned']})")
+        with Session(state.engine) as s:
+            role_events = s.exec(select(AutomationEvent).where(AutomationEvent.key.like("trader-role:%"))).all()
+        check(len(role_events) == 1 and role_events[0].details["player_id"] == arrived_id, f"E05.05: the role change is logged once ({len(role_events)})")
+        bench_round()
+        with Session(state.engine) as s:
+            check(len(s.exec(select(AutomationEvent).where(AutomationEvent.key.like("trader-role:%"))).all()) == 1, "and not twice")
+        client.put("/api/automation/trader/flags", json={"flags": {"capital_rotation": "live"}, "confirm_live": True})
+        ### Fit for this round, else the sporting failure (SPORT) goes first, as it should
+        squad_fit = squad_l.model_copy(update={"players": [pl.model_copy(update={"status": 0}) if pl.id == held_id else pl for pl in squad_l.players]})
+        state.automation.trader._last_debug.clear()
+        plan_rot_live, _ = state.automation.trader._plan(league, state.automation.get_settings("1001", "4242"), squad_fit, 200_000_000, market_l, far)
+        with Session(state.engine) as s:
+            debug_rot_live = s.exec(select(TraderDebug).order_by(TraderDebug.id.desc())).first().data
+        print("    rotation:", debug_rot_live["rotation"], debug_rot_live["positions"], debug_rot_live["sales_left"], "plan:", [(a.kind, a.purpose, a.player_id, a.reason) for a in plan_rot_live])
+        ### Due, unless the protections (locked, starter, last cover) keep him, which always go first
+        check(debug_rot_live["positions"][held_id]["verdict"].startswith("ROTATE") and debug_rot_live["rotation"]["due"] == {held_id: arrived_id},
+              f"live flag: the position behind the won rotation bid is due ({debug_rot_live['positions'][held_id]['verdict']})")
+        check(any(a.kind == "sell" and a.purpose == "exit" and a.player_id == held_id and "(ROTATE)" in a.reason for a in plan_rot_live)
+              or debug_rot_live["sales_left"] <= 0, "and sold (ROTATE), if a sale is left today")
+        check(not any(a.kind == "sell" and a.player_id == arrived_id for a in plan_rot_live), "the arrived starter stays")
+        client.put("/api/automation/trader/flags", json={"flags": {"capital_rotation": "off", "player_roles": "off"}})
+        with Session(state.engine) as s:
+            for entry in s.exec(select(TradeLog).where(TradeLog.player_id.in_([held_id, arrived_id]), TradeLog.status == "won")).all():
+                s.delete(entry)
+            s.commit()
+
     print("\nAll manager tool checks passed.")
 
 

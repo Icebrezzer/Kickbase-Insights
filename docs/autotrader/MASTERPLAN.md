@@ -103,7 +103,8 @@ Zeile hängt von Spalte ab (●). Vollständige Abhängigkeiten stehen in jedem 
 | W7 | E05.03 Schutzregeln je Spieler, E07.01 Auktionsstatistiken, E07.02 kalibrierte Zuschlagschance, E06.02 Opportunitätskosten | je Flag bzw. nur strenger | Claude auf `codex/autotrader-3`; berührt E03 nicht |
 | W8 | E02.09 Teil 1 Strategy Studio, E04.11 Teil 1 | Oberfläche | Claude, `efb33ca` |
 | W9 | E08.01 Regelwerk, E08.02/E08.03 Vorlagen, E04.07 Teil 2 | Flag `strategy_rules` | Claude |
-| W10+ | E06 Rest (Kapitalrotation), E05 Rest, E09, E10, E07 Rest, E11, Oberflächen Teil 2 | je Flag | nach Abstimmung |
+| W10 | E06.03 Kapitalrotation, E05.01 Rollen, E05.05 Rollenwechsel (E06.01 nach W12) | Flags `capital_rotation`, `player_roles` | Claude |
+| W11+ | E09 Schattenportfolios, E10 adaptives Lernen (mit E06.01), E07 Rest, E11, Oberflächen Teil 2 | je Flag | nach Abstimmung |
 
 Einzelne fertige Pakete dürfen sofort veröffentlicht werden; Wellen sind Orientierung, keine Sperre. Details: `RELEASE_CHECKLIST.md`.
 

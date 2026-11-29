@@ -4,13 +4,13 @@
 
 ## Kurzfassung
 
-- Wellen 1–9 sind umgesetzt. Welle 6 (ChatGPT/Codex, E03.03–E03.09) ist seit `5eaf06b` in diesem Branch zusammengeführt und mit `c39f4fc` abgeschlossen.
+- Wellen 1–10 sind umgesetzt. Welle 6 (ChatGPT/Codex, E03.03–E03.09) ist seit `5eaf06b` in diesem Branch zusammengeführt und mit `c39f4fc` abgeschlossen.
 - **Ohne geänderte Einstellungen handelt der Trader wie 2.0.**
   - Jede neue Handelslogik steht hinter einem Feature Flag (Standard `off`) oder ist eine Option, die nur vorsichtiger macht.
   - Geprüft wurde das je Welle mit einem Vergleich der geplanten Aktionen zum selben Zeitpunkt, zuletzt vor und nach dem Merge von Welle 6.
 - **Vorschau-Image:** `ghcr.io/icebrezzer/kickbase-insights:codex-autotrader-3` (Branch-Tag, nicht `latest`). Für TrueNAS: eigene Instanz mit Datenbankkopie (`RELEASE_CHECKLIST.md`).
 - **Empfohlene Freigabe je Liga:**
-  1. Flags auf `shadow`: `decision_snapshots`, `flexible_bench`, `scenario_credit`, `conditional_repayment`, `upgrade_financing`, `auction_model_v2`, `early_repayment`, `strategy_rules` (nur mit eingetragenen Regeln sinnvoll).
+  1. Flags auf `shadow`: `decision_snapshots`, `flexible_bench`, `scenario_credit`, `conditional_repayment`, `upgrade_financing`, `auction_model_v2`, `early_repayment`, `strategy_rules` (nur mit eingetragenen Regeln sinnvoll), `capital_rotation`, `player_roles`.
   2. Nach ≥ 2 Spieltagen einen neuen Export ziehen und auswerten.
   3. Dann `dry_run`, dann `live` in **einer** Liga.
 
@@ -27,7 +27,8 @@
 | 6 | E03.03–E03.09 (ChatGPT/Codex), zusammengeführt und abgeschlossen von Claude | `decision_snapshots`, Optionen `snapshot_days`, `snapshot_limit` | ✅ `2b9b11d` |
 | 7 | E05.03, E07.01, E07.02, E06.02 | `auction_model_v2`, Spielerregeln | ✅ `9727de6` |
 | 8 | E02.09 (Teil 1) Strategy Studio, E04.11 (Teil 1) Finanzübersicht | – (Oberfläche) | ✅ `efb33ca` |
-| 9 | E08.01 Regelwerk, E08.02/E08.03 Vorlagen, E04.07 Teil 2 (über Regeln) | `strategy_rules` | nach Push |
+| 9 | E08.01 Regelwerk, E08.02/E08.03 Vorlagen, E04.07 Teil 2 (über Regeln) | `strategy_rules` | ✅ `6dc560a` |
+| 10 | E06.03 Kapitalrotation, E05.01 Spielerrollen, E05.05 Rollenwechsel; E06.01 auf Welle 12 verschoben | `capital_rotation`, `player_roles` | nach Push |
 
 **Welle 6, Abschluss durch Claude (29.11.2026):**
 - Merge der vollständigen Commitfolge (`5eaf06b`).
@@ -39,7 +40,7 @@
 
 ## Testlage (29.11.2026, lokal Windows/Python 3.12)
 
-- Volle Suite 25/25 grün (neu: `check_trader_rules`, 59 Prüfungen; Planvergleich vor/nach Welle 9 identisch):
+- Volle Suite 26/26 grün (neu: `check_trader_rules`, 59 Prüfungen, und `check_trader_rotation`, 56 Prüfungen; Planvergleich vor/nach Welle 9 und Welle 10 identisch):
   - Ruff;
   - alle CI-Skripte, darunter `check_trader_safety` (2.121), `check_trader_finance` (636), `check_trader_auctions` (33), `check_strategy_config`, `check_strategy_store`, `check_feature_flags`, `check_trader_reasons`, `check_trader_forecast_quality` und der Smoke-Test;
   - die 13 Welle-6-Tests (`unittest discover -p check_shadow*.py`) und der Aufbewahrungs-Benchmark (100.000 Zeilen, Batch in 61 ms);
@@ -53,8 +54,8 @@
 |---|---|---|
 | Oberfläche | E02.09 Teil 2 (Regler statt JSON, Versionsvergleich), E04.11 Teil 2, E09.07, E10.08 | Flags, Spielerregeln, Konfiguration, Was-wäre-wenn und Kontostand zum Anpfiff sind seit Welle 8 bedienbar |
 | Finanzierung, Rest | E04.02 (P2, laut Daten derzeit ohne Nutzen), E04.09 Teil 2 | E04.07 Teil 2 ist seit Welle 9 über Regeln abgedeckt |
-| Kader | E05.01, E05.04–E05.07 | Rollen, adaptive Ersatzbank, erweiterte Bewertung |
-| Trading | E06.01, E06.03–E06.07 | Haltedauer, Kapitalrotation (nutzt E06.02), Ausstiegsstrategien |
+| Kader | E05.04, E05.06, E05.07 | Upgrade-Watchlist, adaptive Ersatzbank, erweiterte Bewertung (Rollen seit Welle 10) |
+| Trading | E06.01 (mit E10), E06.04–E06.07 | Haltedauer aus Schattendaten, Ausstiegsstrategien, Rendite je Kapital und Zeit (Rotation seit Welle 10) |
 | Auktionen | E07.03–E07.05 | Gegnerprofile, dynamische Aufschläge, Auktionszeitpunkte |
 | Strategie | E08.04, E08.05, E02.10; Regel-Editor in der Oberfläche | Regelwerk und Vorlagen stehen (Welle 9); Regeln heute als JSON in der Konfiguration |
 | Schattenportfolios | E09.01–E09.07 | Champion-Challenger; baut auf E03 und E04 auf |

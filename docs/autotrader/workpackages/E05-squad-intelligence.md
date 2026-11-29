@@ -6,6 +6,11 @@ Flag: `flexible_bench` (E05.02/E05.06), `player_roles` (E05.01/E05.05). Bei `off
 - **Priorität:** P2 · **Abhängig von:** E02.08 · **Aufwand:** M
 - **Ziel:** Rollen `core, starter, upgrade, backup, growth, flip, liquidation, watchlist` als Menge je Spieler und Runde (mehrere möglich), abgeleitet aus Zweck des Kaufs (TradeLog), bester Elf, Ersatzbedarf, Finanzplan. Nur Anzeige/Debug in diesem Paket.
 - **Abnahmekriterien:** Jeder Kaderspieler hat ≥ 1 Rolle; ein Gewinnspieler, der in der besten Elf steht, ist `flip` + `starter`; Rollen in Debug und Export.
+- **Status:** done (Welle 10)
+- **Ergebnis:**
+  - `t.roles` vergibt je Runde: `starter`, `core` (Elf, nicht für Gewinn gekauft), `upgrade` (für die Elf gekauft), `flip` (für Gewinn gekauft), `growth` (Prognose steigt, kein Gewinnkauf), `collateral` (sichert ein Gebot), `liquidation` (verkaufbar ohne Elf oder Absicherung zu schwächen) bzw. `backup` (nötige Absicherung oder gesperrt).
+  - Debug `roles` je Kaderspieler, damit auch im Export. Nur Anzeige, keine Entscheidung ändert sich.
+  - `watchlist` gehört zu den Upgrade-Zielen (E05.04) und ist noch nicht umgesetzt.
 
 ### E05.02 – Konfigurierbare Ersatzbank
 - **Priorität:** P1, vorgezogen vor E04 (MASTERPLAN §9.2) · **Status:** done · **Abhängig von:** E02.04, E02.08 · **Aufwand:** M · **Flag:** `flexible_bench`
@@ -55,6 +60,8 @@ Flag: `flexible_bench` (E05.02/E05.06), `player_roles` (E05.01/E05.05). Bei `off
 ### E05.05 – Automatische Rollenwechsel
 - **Priorität:** P3 · **Abhängig von:** E05.01 · **Aufwand:** S
 - **Ziel:** Flip → Starter, wenn er in die beste Elf rückt (dann gelten Startelf-Schutzregeln statt Exit-Regeln); Ereignis im Log.
+- **Status:** done (Welle 10) · **Flag:** `player_roles`
+- **Ergebnis:** Der Startelf-Schutz galt schon in 2.0 (ein Spieler der besten Elf wird nie per Ausstieg verkauft). Neu ist das Ereignis „Rollenwechsel: … rückt in die Startelf“ im Automatik-Protokoll, einmal je Position, sobald das Flag nicht `off` ist. Ohne Push.
 
 ### E05.06 – Adaptive Kaderabsicherung
 - **Priorität:** P3 · **Abhängig von:** E05.02, E05.07 · **Aufwand:** M
