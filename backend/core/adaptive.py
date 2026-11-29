@@ -206,7 +206,8 @@ def judge(comparison: dict, days: int) -> str:
     if days < WATCH_DAYS:
         return "watch"
     ### W14.04: without enough comparable days the step is neither good nor bad
-    if str(comparison.get("verdict", "")).startswith("zu wenig Daten"):
+    verdict = str(comparison.get("verdict", ""))
+    if verdict.startswith("zu wenig Daten") or verdict == "nicht vergleichbar":
         return "unassessable"
     return "rollback" if comparison.get("verdict") == "besser als echt" else "keep"
 

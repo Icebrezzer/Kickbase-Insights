@@ -84,29 +84,72 @@ def _daily(history: Sequence[dict]) -> dict[int, int]:
     return {b["day"]: b["net_worth"] - a["net_worth"] for a, b in zip(history, history[1:], strict=False)}
 
 
-def compare(champion: Sequence[dict], challenger: Sequence[dict], seed: int = 7) -> dict:
-    """E09.06: the challenger's daily change minus the real account's, on the days both have, with a
-    bootstrap interval (95 %) of the mean. A ranking only from MIN_DAYS on and only when the interval
-    leaves out zero; before that the difference is shown, not judged."""
+### W14.11: consecutive days depend on each other (a player held for days); the bootstrap draws blocks
+BLOCK_DAYS = 3
+### A challenger whose eleven expects this much fewer points is not better, whatever it earns
+POINTS_TOLERANCE = 0.03
+
+
+def _block_means(diffs: list[int], rng: random.Random) -> list[float]:
+    """Moving block bootstrap of the mean (blocks of BLOCK_DAYS days, as many as the days need)."""
+    n = len(diffs)
+    block = min(BLOCK_DAYS, n)
+    starts = n - block + 1
+    means = []
+    for _ in range(BOOTSTRAP_SAMPLES):
+        drawn: list[int] = []
+        while len(drawn) < n:
+            start = rng.randrange(starts)
+            drawn.extend(diffs[start:start + block])
+        means.append(sum(drawn[:n]) / n)
+    return sorted(means)
+
+
+def compare(champion: Sequence[dict], challenger: Sequence[dict], seed: int = 7, external_moves: int = 0) -> dict:
+    """E09.06 with W14.11: the challenger's daily change minus the real account's, on the days both have,
+    with a block bootstrap interval (95 %) of the mean, which respects that neighbouring days depend on each
+    other. A ranking only from MIN_DAYS on and only when the interval leaves out zero.
+
+    More money alone is not better: the challenger must also have no more days in the minus at kick-off
+    risk (worst case below zero) and its eleven must not expect more than POINTS_TOLERANCE fewer points.
+    Money the real account got or spent outside the trader (manual transfers, `external_moves`) makes the
+    comparison not comparable: shown, never ranked."""
     real, other = _daily(champion), _daily(challenger)
     days = sorted(set(real) & set(other))
     diffs = [other[d] - real[d] for d in days]
     if not diffs:
         return {"days": 0, "ranked": False, "verdict": "zu wenig Daten"}
     mean = sum(diffs) / len(diffs)
-    rng = random.Random(seed)
-    means = sorted(sum(rng.choice(diffs) for _ in diffs) / len(diffs) for _ in range(BOOTSTRAP_SAMPLES))
+    means = _block_means(diffs, random.Random(seed))
     low, high = means[int(BOOTSTRAP_SAMPLES * 0.025)], means[int(BOOTSTRAP_SAMPLES * 0.975) - 1]
+    by_day_real = {h["day"]: h for h in champion}
+    by_day_other = {h["day"]: h for h in challenger}
+    shared = [d for d in days if d in by_day_real and d in by_day_other]
+    minus_real = sum(1 for d in shared if by_day_real[d].get("worst_case", 0) < 0)
+    minus_other = sum(1 for d in shared if by_day_other[d].get("worst_case", 0) < 0)
+    points_real = sum(by_day_real[d].get("points") or 0 for d in shared) / max(len(shared), 1)
+    points_other = sum(by_day_other[d].get("points") or 0 for d in shared) / max(len(shared), 1)
+    safer = minus_other <= minus_real
+    points_ok = points_real <= 0 or points_other >= points_real * (1 - POINTS_TOLERANCE)
+    limits: list[str] = []
+    if external_moves:
+        limits.append(f"{external_moves} Transfers des echten Kontos außerhalb des Traders im Zeitraum")
     if len(diffs) + 1 < MIN_DAYS:
         verdict = f"zu wenig Daten (mindestens {MIN_DAYS} Tage)"
-    elif low > 0:
+    elif external_moves:
+        verdict = "nicht vergleichbar"
+    elif low > 0 and safer and points_ok:
         verdict = "besser als echt"
+    elif low > 0:
+        verdict = "mehr Vermögen, aber " + ("mehr Tage im Minus" if not safer else "weniger erwartete Punkte")
     elif high < 0:
         verdict = "schlechter als echt"
     else:
         verdict = "kein klarer Unterschied"
-    return {"days": len(diffs), "mean_daily": int(mean), "ci_low": int(low), "ci_high": int(high),
-            "total": sum(diffs), "ranked": len(diffs) + 1 >= MIN_DAYS and (low > 0 or high < 0), "verdict": verdict}
+    return {"days": len(diffs), "mean_daily": int(mean), "ci_low": int(low), "ci_high": int(high), "total": sum(diffs),
+            "ranked": verdict in ("besser als echt", "schlechter als echt"), "verdict": verdict,
+            "days_in_minus": {"real": minus_real, "challenger": minus_other},
+            "points_mean": {"real": round(points_real, 1), "challenger": round(points_other, 1)}, "limits": limits}
 
 
 def record_day(history: list[dict], entry: dict) -> list[dict]:

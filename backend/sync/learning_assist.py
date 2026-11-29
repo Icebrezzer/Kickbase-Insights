@@ -311,10 +311,12 @@ def _monitor(trader: TraderService, league: League, row: UserAutomation, auto: d
         real_history = [h for h in (real.history if real else []) if h["day"] >= since]
         ref_history = [h for h in (reference.history if reference else []) if h["day"] >= since]
         reference_active = reference is not None and reference.active
+        ### W14.11: manual transfers of the real account in the window make the comparison not comparable
+        moves = shadow_portfolios.external_moves(session, row.user_id, league.id, datetime.fromisoformat(step["at"]))
     if not reference_active:
         _finish(trader, row, league.id, auto, now, f"Lernschritt {step['path']} nicht bewertbar: Referenzportfolio fehlt oder wurde gestoppt", hold=True)
         return "unassessable"
-    comparison = pf.compare(real_history, ref_history)
+    comparison = pf.compare(real_history, ref_history, external_moves=moves)
     days = (now - datetime.fromisoformat(step["at"])).days
     verdict = adaptive.judge(comparison, days)
     if verdict == "watch":

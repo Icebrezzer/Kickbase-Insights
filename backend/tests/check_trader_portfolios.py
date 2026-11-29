@@ -77,6 +77,22 @@ def main() -> None:
     gaps = [h for h in better if h["day"] % 2 == 0]
     ok(pf.compare(real, gaps)["days"] <= 14, "only days both have count")
 
+    ### W14.11: more money alone is not better; safety, points and outside money count
+    risky = [{**h, "worst_case": -1 if i % 3 == 0 else 0} for i, h in enumerate(better)]
+    c_risky = pf.compare(real, risky)
+    ok(c_risky["verdict"] == "mehr Vermögen, aber mehr Tage im Minus" and not c_risky["ranked"], f"richer but in the minus more often: not better ({c_risky['verdict']})")
+    weaker = [{**h, "points": 500.0} for h in better]
+    ok(pf.compare(real, weaker)["verdict"] == "mehr Vermögen, aber weniger erwartete Punkte", "richer but a weaker eleven: not better")
+    slightly = [{**h, "points": 590.0} for h in better]
+    ok(pf.compare(real, slightly)["verdict"] == "besser als echt", "a point less within the tolerance: still better")
+    moved = pf.compare(real, better, external_moves=2)
+    ok(moved["verdict"] == "nicht vergleichbar" and not moved["ranked"] and moved["limits"], "manual transfers in the window: not comparable")
+    ok(c["days_in_minus"] == {"real": 0, "challenger": 0} and c["points_mean"]["real"] == 600.0, "safety and points are reported")
+    ### The block bootstrap: a run of good days in a row widens the interval against an independent draw
+    clustered = [day(100 + i, 100_000_000 + (i // 10) * 2_000_000) for i in range(30)]
+    blocky = pf.compare(real, clustered)
+    ok(blocky["ci_low"] <= blocky["mean_daily"] <= blocky["ci_high"], "the mean lies inside its interval")
+
     ### One entry per market value day
     h = pf.record_day([], day(5, 1))
     h = pf.record_day(h, day(5, 2))

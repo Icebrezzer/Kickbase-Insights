@@ -59,6 +59,9 @@ def create(session: Session, user_id: str, league_id: str, name: str, config: di
     if len(active) >= pf.MAX_PORTFOLIOS:
         raise ValueError(f"Höchstens {pf.MAX_PORTFOLIOS} aktive Schattenportfolios je Liga")
     team_value = sum(p.market_value or 0 for p in squad.players)
+    ### W14.11: the user's player rules of the start are frozen with the strategy (key "_player_rules")
+    rules_now = session.get(UserAutomation, (user_id, league_id))
+    portfolio_flags = {**portfolio_flags, "_player_rules": dict(rules_now.trader_player_rules or {}) if rules_now else {}}
     portfolio = ShadowPortfolio(user_id=user_id, league_id=league_id, name=name, config=config, flags=portfolio_flags,
                                 budget=budget, start_budget=budget, start_value=team_value, started_at=now,
                                 history=[_day_entry(now, budget, team_value, budget, 0.0)])
@@ -201,8 +204,12 @@ def _run_one(trader: TraderService, session: Session, league: League, row: UserA
         for mp in market.players if mp.id not in owned_ids
     ])
     data = row.model_dump()
+    frozen = dict(portfolio.flags or {})
+    frozen_rules = frozen.pop("_player_rules", None)
     data.update(user_id=vid, trader=True, trader_live=False, auto_lineup=True,
-                trader_flags={**flags.load(row.trader_flags), **(portfolio.flags or {})})
+                trader_flags={**flags.load(row.trader_flags), **frozen},
+                ### W14.11: the rules of the start, not the user's current ones
+                trader_player_rules=frozen_rules if frozen_rules is not None else row.trader_player_rules)
     vrow = UserAutomation(**data)
     config = (0, sc.to_options(portfolio.config or sc.default()))
     ### W14.07: open bids whose listing is not visible stay committed until their outcome is known
@@ -248,6 +255,19 @@ def _run_one(trader: TraderService, session: Session, league: League, row: UserA
     session.add(portfolio)
 
 
+def external_moves(session: Session, user_id: str, league_id: str, since: datetime) -> int:
+    """W14.11: transfers of the real account since `since` the trader did not make (manual buys and sales)."""
+    from db.models import TradeLog, Transfer
+
+    moves = session.exec(select(Transfer.player_id, Transfer.buyer_id, Transfer.seller_id).where(
+        Transfer.league_id == league_id, Transfer.date >= since,
+        (Transfer.buyer_id == user_id) | (Transfer.seller_id == user_id))).all()
+    traded = {(r.player_id, r.kind) for r in session.exec(select(TradeLog).where(
+        TradeLog.user_id == user_id, TradeLog.league_id == league_id, TradeLog.at >= since - timedelta(days=1),
+        TradeLog.status.in_(["won", "sold"]))).all()}
+    return sum(1 for pid, buyer, _ in moves if (pid, "bid" if buyer == user_id else "sell") not in traded)
+
+
 def overview(session: Session, user_id: str, league_id: str, ratio: float) -> dict:
     """E09.05/E09.06: every portfolio with its figures and the comparison with the real account."""
     rows = session.exec(select(ShadowPortfolio).where(ShadowPortfolio.user_id == user_id, ShadowPortfolio.league_id == league_id)
@@ -260,9 +280,10 @@ def overview(session: Session, user_id: str, league_id: str, ratio: float) -> di
         out.append({
             "id": r.id, "kind": r.kind, "name": r.name, "active": r.active, "started_at": r.started_at.isoformat(),
             "last_run_at": r.last_run_at.isoformat() if r.last_run_at else None, "budget": r.budget,
-            "config_changes": sc.diff(sc.default(), r.config) if r.kind == "shadow" and r.config else [], "flags": r.flags,
+            "config_changes": sc.diff(sc.default(), r.config) if r.kind == "shadow" and r.config else [], "flags": {k: v for k, v in (r.flags or {}).items() if not k.startswith("_")},
             "metrics": figures,
-            "comparison": pf.compare(real.history or [], r.history or []) if real is not None and r.kind == "shadow" else None,
+            "comparison": pf.compare(real.history or [], r.history or [], external_moves=external_moves(session, user_id, league_id, r.started_at))
+            if real is not None and r.kind == "shadow" else None,
             "open_bids": [{"player_id": p.player_id, "bid": p.bid, "purpose": p.purpose} for p in positions if p.status == "open"],
         })
     return {"portfolios": out, "limits": pf.LIMITS, "presets": {k: v["text"] for k, v in pf.PRESETS.items()},
