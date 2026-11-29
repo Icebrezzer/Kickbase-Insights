@@ -24,7 +24,7 @@ Befunde, Ursachen, Lösungen und Nachweise: `../AUDIT_W14.md`. Branch `codex/aut
 | W14.21 KI-29 | 14E | P2 | done | `434ebb4` |
 | W14.17 Auktionsmodell-Performance | 14E | P2 | done | `61c7e68` |
 | W14.18 Planungs-Performance | 14E | P2 | done | `61c7e68` |
-| W14.19 Portfolio-Performance | 14E | P2 | fällige Portfolios, Tickbudget, max. Parallelität 2, verzögerte Arbeit und Duplikatschutz; langsamer Catch-up-Repro in CI bestanden; vollständiges Trader-Runden-p95 bleibt offen | `2ed9382`, `9462201`, `ff1b493`, `4bc8b08` |
+| W14.19 Portfolio-Performance | 14E | P2 | fällige Portfolios, Tickbudget, max. Parallelität 2, verzögerte Arbeit und Duplikatschutz; langsamer Catch-up-Repro in CI bestanden; Langzeit-Aufholung 36 h mit Pause: 0 Duplikate, p95 114 ms (realistisch) / 317 ms (Last); verbindliches p95-Ziel beim Auftraggeber | `2ed9382`, `9462201`, `ff1b493`, `4bc8b08` |
 | W14.20 Datenbank und Aufbewahrung | 14E | P2 | done | `e225250` |
 | W14.22 Docker und Abhängigkeiten | 14E | P2 | done (Image-Build nach Push in CI) | `52f1bee` |
 | W14.21 Portfolio-Grenze parallel | 14F-Review | P2 | done | `fb6ece9` |
@@ -33,6 +33,8 @@ Befunde, Ursachen, Lösungen und Nachweise: `../AUDIT_W14.md`. Branch `codex/aut
 | Abschlussbericht | 14F | – | `AUDIT_W14.md` Abschnitt 7 | – |
 | W14.25 Dependency Gate | Audit-Nachtrag | P1 | High/Critical blockierend; CVE-Allowlist mit Ablauf, Owner und Grund | `2d7e98d`, `b1a8ed5`, `69ce061` |
 | W14.27 Lernisolation | Audit-Nachtrag | P1 | strikt je Nutzer und Liga; Legacy-Modelle werden ignoriert; Isolationstest in CI bestanden | `2894963`, `d35f3d2`, `7f15dc3`, `a122ea0` |
-| W14.28 Altersgewichtung | Audit-Nachtrag | P2 | Halbwertszeit 30 Tage, Mindest-n 10, Shadow-only; CI-Logiktest bestanden, echte Datenkalibrierung offen | `205314c`, `85207f1`, `a122ea0` |
+| W14.28 Altersgewichtung | Audit-Nachtrag | P2 | Halbwertszeit 30 Tage, Mindest-n 10, Shadow-only; Kalibrierwerkzeug `learning_data.py` fertig, reale Daten reichen nicht (7 bzw. 4 Ausgänge über ~1 Tag), nicht aktiviert | `205314c`, `85207f1`, `a122ea0` |
 
 Der begrenzte Lernmodus (`bounded_learning`) ist nach 14C technisch freigabefähig. Er sollte aber erst nach ≥ 14 Tagen gesammelter Daten auf `live` gehen.
+
+| E11.01 Strategie-Backtest | Nachtrag | P3 | Backtest auf Snapshots fertig (Hälften-Split, fester Seed, Mindestabdeckung); Export liefert die Daten; reale Snapshots fehlen noch (0 im Export) | – |

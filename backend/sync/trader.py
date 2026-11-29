@@ -121,8 +121,15 @@ risk_blocked lists actions the risk engine refused, with a reason code.
 trades: bids (pending/unknown/open/won/lost/expired/failed), sales (sold, profit null when unknown), dry run (planned).
 shadows: paper trades, result = euro the paper trade made (buy) or the value change after a real sale (sell).
 To change parameters, upload JSON {"options": {...}, "learned": {...}} on the Automatik page (Import). Only
-the given keys change, everything is clamped to its limits."""
+the given keys change, everything is clamped to its limits.
+learning_data (W14 follow-up): the raw material to calibrate the learning offline and to backtest whole
+strategies (tools/autotrader/learning_data.py): decision snapshots with their settled analysis (outcome per bid
+variant, proceeds per exit strategy), every version of this user's and league's learned state, and the
+league's forecast observations, all within the export window and capped (see "limits")."""
 STATE_KEY = "trader"
+### W14 follow-up: caps of the learning data in an export (60 days at most)
+EXPORT_SNAPSHOTS = 5000
+EXPORT_OBSERVATIONS = 10000
 
 
 def _state_key(user_id: str, league_id: str) -> str:
@@ -1795,6 +1802,30 @@ class TraderService:
                 .order_by(TraderDebug.at)
             ).all()
             dump = lambda rows: [r.model_dump(mode="json") for r in rows]  # noqa: E731
+            ### W14 follow-up: what the offline calibration and the strategy backtest (E11.01) need
+            from db.models import ModelStateVersion, ShadowAnalysis
+
+            snapshots = session.exec(
+                select(DecisionSnapshot).where(DecisionSnapshot.user_id == user_id, DecisionSnapshot.league_id == league_id,
+                                               DecisionSnapshot.first_seen >= since).order_by(DecisionSnapshot.first_seen).limit(EXPORT_SNAPSHOTS)
+            ).all()
+            analyses = {(a.player_id, a.auction): a for a in session.exec(select(ShadowAnalysis).where(
+                ShadowAnalysis.user_id == user_id, ShadowAnalysis.league_id == league_id,
+                ShadowAnalysis.auction.in_([s.auction for s in snapshots]) if snapshots else ShadowAnalysis.auction == "")).all()}
+            versions = session.exec(select(ModelStateVersion).where(
+                ModelStateVersion.key == _state_key(user_id, league_id), ModelStateVersion.created_at >= since)
+                .order_by(ModelStateVersion.id)).all()
+            observed = session.exec(select(ForecastObservation).where(
+                ForecastObservation.league_id == league_id, ForecastObservation.day >= analytics.market_value_day(since))
+                .order_by(ForecastObservation.day).limit(EXPORT_OBSERVATIONS)).all()
+            learning_data = {
+                "limits": {"snapshots": EXPORT_SNAPSHOTS, "forecast_observations": EXPORT_OBSERVATIONS},
+                "snapshots": [{**s.model_dump(mode="json"),
+                               "analysis": (lambda a: {"inputs": a.inputs, "result": a.result} if a else None)(analyses.get((s.player_id, s.auction)))}
+                              for s in snapshots],
+                "model_versions": [{"at": v.created_at.isoformat(), "data": v.data} for v in versions],
+                "forecast_observations": dump(observed),
+            }
             return {
                 "about": EXPORT_ABOUT,
                 "exported_at": utcnow().isoformat(),
@@ -1816,6 +1847,7 @@ class TraderService:
                 "shadows": dump(shadows),
                 "events": dump(events),
                 "rounds": dump(rounds),
+                "learning_data": learning_data,
             }
 
     def import_tuning(self, user_id: str, league_id: str, options: dict | None, learned: dict | None) -> None:

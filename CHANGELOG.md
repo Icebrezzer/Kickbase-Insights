@@ -4,6 +4,9 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Au
 
 ## [Unveröffentlicht] – Auto-Trader 3.0
 
+### Hinzugefügt
+- W14-Nachtrag: Der Trader-Export enthält `learning_data` (Snapshots mit Analyse, Lernversionen, Prognose-Beobachtungen). Das Offline-Werkzeug `tools/autotrader/learning_data.py` prüft die Datenabdeckung, kalibriert die Altersgewichtung (Walk-Forward) und spielt ganze Strategien auf Snapshots nach (E11.01). Dazu kommt ein Langzeit-Benchmark der Schattenportfolios über simulierte Tage mit Ausfallpause.
+
 ### Behoben
 - W14-Audit-Nachtrag: CI blockiert jetzt nicht ausgenommene High/Critical CVE-Funde (mit ablaufender, paketgenauer Allowlist). Schattenportfolio-Simulationen werden mit Tick-Budget und zwei Worker-Slots asynchron vertagt. Lernmodelle und Papierbeobachtungen sind je Nutzer und Liga isoliert. W14.16 konfiguriert nur Platzaufschlag und Prognoseschwelle hinter einem ausgeschalteten Flag; altersgewichtetes effektives n wird zunächst nur als Shadow-Bericht ausgegeben. CI und Backend-Runtime-Abnahme für diese Folgecommits stehen noch aus.
 - Welle 14F (Audit): Die Oberfläche zeigt die neuen Daten: Maximalgebot neben dem internen Kredit, Tilgungsplan, unbekannte Auktionsausgänge, Lernsperre mit Freigabe und Datengrundlage. Das Abschluss-Review behebt drei weitere Fehler: Verkaufskapazität doppelt gezählt, Cache nicht threadsicher, Portfolio-Grenze bei parallelen Anfragen. Abschlussbericht in `docs/autotrader/AUDIT_W14.md`.

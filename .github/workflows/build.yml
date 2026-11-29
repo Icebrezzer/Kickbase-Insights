@@ -118,6 +118,10 @@ jobs:
         run: python tests/benchmark_audit.py
       - name: Export analysis tool
         run: python -I ../tools/autotrader/check_analyze_export.py
+      - name: Learning data tool (coverage, age calibration, strategy backtest E11.01)
+        run: python -I ../tools/autotrader/check_learning_data.py
+      - name: Shadow portfolios over 12 simulated hours with an outage (no duplicates)
+        run: python tests/benchmark_portfolio_catchup.py 12 3 3
 
   ### E11.06: the same storage on PostgreSQL. Informative until it ran green a few times: it does not
   ### block the image (KI-25)

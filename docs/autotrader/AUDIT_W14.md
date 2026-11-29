@@ -347,3 +347,78 @@ Nutzer, Ligen und Mitgliedschaften werden atomar angelegt (`ON CONFLICT DO NOTHI
     - **CI-verifiziert:** 14A bis 14D sowie 14E bis `184f739`. Der Rest kommt nach dem Push.
     - **Im Schattenbetrieb validiert:** noch nichts; das braucht echte Ligen.
     - **Für kontrollierten Live-Betrieb freigabefähig:** erst nach ≥ 2 Spieltagen im Schattenbetrieb mit ausgewertetem Export. Bis dahin bleiben alle neuen Flags auf `shadow`.
+
+## 8. Nachtrag: datenabhängige Restpunkte (Stand nach `ab9a81e`)
+
+### Reale Daten, die vorliegen
+
+Es gibt nur die beiden Exporte vom 27.11.2026, außerhalb des Repositorys. Sie werden nur anonymisiert ausgewertet.
+
+| | Liga A | Liga B |
+|---|---|---|
+| Runden | 62 über 2,1 Tage | 60 über 2,1 Tage |
+| Entschiedene echte Gebote | 5 | 0 |
+| Entschiedene Papier-Käufe | 2 | 4 |
+| Snapshots, Lernversionen, Prognose-Beobachtungen | nicht im Export | nicht im Export |
+
+Die Datenbank des Servers ist hier nicht erreichbar. **Daraus folgt:** Weder die Alterskalibrierung noch E11.01 lassen sich heute an echten Daten abschließen. Ich habe nichts aktiviert und nichts geschätzt.
+
+### Was jetzt umgesetzt ist
+
+- **Export:** Er trägt additiv `learning_data`:
+  - Entscheidungs-Snapshots mit ihrer abgerechneten Analyse;
+  - jede Version des Lernzustands dieses Nutzers in dieser Liga;
+  - die Prognose-Beobachtungen der Liga;
+  - alles im Exportfenster (höchstens 60 Tage) und begrenzt auf 5.000 Snapshots bzw. 10.000 Beobachtungen.
+- **Werkzeug `tools/autotrader/learning_data.py`** (offline, nur die Export-Datei, schreibt nichts, Aufruf mit `python -I`):
+  - **Datenabdeckung:** Tage, Snapshots, abgerechnete Snapshots, Lernversionen, Beobachtungen, entschiedene Auktionen. Je Auktion zählt ein Ausgang: echt vor Snapshot vor Papier.
+  - **Alterskalibrierung (W14.28):**
+    - Walk-Forward-Brier-Score der altersgewichteten Zuschlagsquote für die Halbwertszeiten 7, 14, 30, 60 Tage und „keine“. Jeder Ausgang wird nur aus früheren vorhergesagt.
+    - Eine Empfehlung gibt es erst ab 50 bewertbaren Ausgängen über 14 Tage und bei mindestens 0,005 Brier-Punkten Vorteil gegenüber „keine“.
+    - Das Werkzeug wendet nie etwas an; die Freigabe bleibt beim Nutzer.
+  - **Strategie-Backtest (E11.01):**
+    - Ganze Strategien (Mindestrendite, Mindestmarge, Finanzierbarkeit) werden auf den Snapshots als Marktzustand nachgespielt. Der Ausgang ist der abgerechnete Standardgebots-Ausgang mit dem Erlös nach zwei Updates.
+    - Unbekannte Ausgänge werden ausgelassen und gezählt.
+    - Die Wahl fällt auf der ersten Hälfte der Tage, bewertet wird auf der zweiten, damit die Wahl nicht auf dieselben Daten angepasst ist.
+    - Fester Seed; erst ab 100 abgerechneten Snapshots an 14 Tagen.
+    - Alle Ergebnisse sind hypothetisch, kein realisiertes Geld.
+- **Auf die realen Exporte angewendet:**
+  - Alterskalibrierung: 7 bzw. 4 entschiedene Auktionen über 1,2 bzw. 0,9 Tage, also **„zu wenig Daten“**.
+  - Backtest: 0 Snapshots, also **„zu wenig Daten“**.
+- **Tests:** `check_learning_data.py` (17 Prüfungen) mit synthetischen Exporten:
+  - Bei einem Regimewechsel gewinnt eine kurze Halbwertszeit.
+  - Bei stabilem Markt gibt es keine Empfehlung.
+  - Die Backtest-Summen sind exakt nachgerechnet; unbekannte Ausgänge werden ausgelassen, nicht finanzierbare nicht gekauft.
+  - Ergebnisse sind reproduzierbar.
+  - Im Smoke-Test liest das Werkzeug einen echten Demo-Export.
+
+### Portfolio-Aufholung über längere Zeit (`tests/benchmark_portfolio_catchup.py`)
+
+- **Aufbau:**
+  - Echte Portfolio-Planung, ohne Stub.
+  - 3 Portfolios, eine vollständige Trader-Runde alle 5 simulierten Minuten, 36 Stunden mit einer 6-stündigen Ausfallpause in der Mitte.
+  - Demo-Welt mit Markt 18 und Kader 15. Deine Ligen haben einen Markt von 15 bzw. 22 Spielern (Median) und einen Kader von 16; die Größenordnung ist also realistisch.
+- **Ergebnisse** (lokal, Windows, Python 3.12):
+
+  | Modus | Runden | p50 | p95 | Maximum | p95 in der Stunde nach der Pause |
+  |---|---|---|---|---|---|
+  | realistisch (Worker haben die 5 Minuten bis zur nächsten Runde) | 432 | 73 ms | 114 ms | 144 ms | 113 ms |
+  | Last (nächste Runde sofort, Worker rechnen parallel) | 432 | 74 ms | 317 ms | 661 ms | 321 ms |
+
+- **Läufe und Duplikate:**
+  - Je Portfolio 36–37 von 37 möglichen Läufen.
+  - **0 Duplikate** in allen vier Kategorien: zwei Läufe näher als 60 Minuten, zwei Läufe zum selben Zeitpunkt, ein offenes Gebot doppelt, ein Tag zweimal im Verlauf.
+  - Nach der Pause läuft jedes Portfolio innerhalb von 60 Minuten wieder, und nur einmal; verpasste Läufe werden nicht nachgeholt.
+- **Ursache der Last-Werte:** Die Portfolio-Planung läuft im selben Prozess und konkurriert um den GIL.
+- **CI:** Ein 12-Stunden-Lauf mit 3 Stunden Pause läuft mit. Er prüft Duplikate und Wiederaufnahme, aber keine Latenzgrenze, solange kein Ziel festgelegt ist.
+- **Vorschlag für ein verbindliches Ziel** (Entscheidung beim Auftraggeber):
+  - realistischer Modus: p95 ≤ 250 ms und Maximum ≤ 1 s;
+  - Lastmodus: p95 ≤ 500 ms und Maximum ≤ 1,5 s.
+  - Gemessen ist das auf dem Entwicklungsrechner. Auf dem TrueNAS sollte es einmal mit derselben Kommandozeile bestätigt werden.
+- **Nicht gemessen:** mehrere Ligen gleichzeitig in einem Prozess, RAM über die Zeit, echte Ligadaten über Tage.
+
+### Was für den Abschluss gebraucht wird
+
+1. Ein Image ab diesem Stand auf dem TrueNAS. Die Flags `decision_snapshots` und `shadow_portfolios` auf `shadow`, ebenso `learning_confidence`.
+2. Nach **mindestens 14 Tagen** einen Export je Liga mit `?days=60` ziehen und `python -I tools/autotrader/learning_data.py export.json` ausführen.
+3. Erst wenn das Werkzeug „bereit“ meldet: die Halbwertszeit mit dem Ergebnis dokumentieren (Stichprobe, Brier je Kandidat) und ihre Nutzung beschließen. Den Backtest der Strategien entsprechend bewerten.

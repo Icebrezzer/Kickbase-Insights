@@ -439,6 +439,15 @@ def main() -> None:
         ej = export.json()
         check(export.status_code == 200 and ej["rounds"] and "decision" in ej["rounds"][-1]["data"]["market"][0], "export holds the decisions of the rounds")
         check(not any(word in export.text.lower() for word in ("password", "token", "secret", DEMO_PASSWORD.lower())), "E11.04: no secrets in the export")
+        learning_export = ej.get("learning_data") or {}
+        check(set(learning_export) >= {"snapshots", "model_versions", "forecast_observations", "limits"},
+              f"W14 follow-up: the export carries the learning data ({ {k: len(v) for k, v in learning_export.items() if isinstance(v, list)} })")
+        sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools" / "autotrader"))
+        import learning_data as offline_learning
+
+        offline = offline_learning.report(export.json())
+        check(offline["coverage"]["learning_data"] and offline["backtest"]["verdict"].startswith("zu wenig Daten"),
+              f"the offline tool reads the export ({offline['coverage']})")
         tuned = {"options": {"min_gain": 4.5, "daily_bids": 999, "nope": 1}, "learned": {"swap_edge": 1, "extra": [0.2, 0.5, 2]}}
         refused = client.post("/api/automation/trader/import", json=tuned)
         check(refused.status_code == 403, f"without KBI_AUTOMATION__TRADER_ADMINS nobody changes the shared learning ({refused.status_code})")
