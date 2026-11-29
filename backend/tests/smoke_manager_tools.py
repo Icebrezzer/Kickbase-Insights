@@ -1125,7 +1125,7 @@ def main() -> None:
         learning_page = client.get("/api/automation/trader/learning").json()
         check(set(learning_page["confidence"]) == {"extra", "min_margin", "gain_scale", "swap_edge"} and "proposals" in learning_page
               and learning_page["auto"]["flag"] == "off", f"E10.01/E10.03: learning overview ({[p['id'] for p in learning_page['proposals']]})")
-        check(all(p["config"]["schema_version"] == 1 for p in learning_page["proposals"]), "every proposal carries a configuration patch for the preview")
+        check(all(p["config"]["schema_version"] == 2 for p in learning_page["proposals"]), "every proposal carries a current configuration patch for the preview")
         check(client.post("/api/automation/trader/learning/accept", json={"id": "nope"}).status_code == 404, "E10.04: an unknown proposal: 404")
         plan_learn_off, debug_learn_off = bench_round()
         check(debug_learn_off["learning"]["gated"] is False and debug_learn_off["hold"]["chosen"] == {}, "flags off: nothing gated, no holding time chosen")
