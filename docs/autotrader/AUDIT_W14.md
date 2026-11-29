@@ -410,11 +410,12 @@ Die Datenbank des Servers ist hier nicht erreichbar. **Daraus folgt:** Weder die
   - **0 Duplikate** in allen vier Kategorien: zwei Läufe näher als 60 Minuten, zwei Läufe zum selben Zeitpunkt, ein offenes Gebot doppelt, ein Tag zweimal im Verlauf.
   - Nach der Pause läuft jedes Portfolio innerhalb von 60 Minuten wieder, und nur einmal; verpasste Läufe werden nicht nachgeholt.
 - **Ursache der Last-Werte:** Die Portfolio-Planung läuft im selben Prozess und konkurriert um den GIL.
-- **CI:** Ein 12-Stunden-Lauf mit 3 Stunden Pause läuft mit. Er prüft Duplikate und Wiederaufnahme, aber keine Latenzgrenze, solange kein Ziel festgelegt ist.
-- **Vorschlag für ein verbindliches Ziel** (Entscheidung beim Auftraggeber):
+- **Verbindliches Ziel** (vom Auftraggeber am 29.11.2026 festgelegt) für eine vollständige Trader-Runde:
   - realistischer Modus: p95 ≤ 250 ms und Maximum ≤ 1 s;
   - Lastmodus: p95 ≤ 500 ms und Maximum ≤ 1,5 s.
-  - Gemessen ist das auf dem Entwicklungsrechner. Auf dem TrueNAS sollte es einmal mit derselben Kommandozeile bestätigt werden.
+- **CI:** Beide Modi laufen über 12 Stunden mit 3 Stunden Pause. Sie prüfen Duplikate, Wiederaufnahme und das Ziel; jede Verletzung lässt die CI scheitern (`TARGETS` in `tests/benchmark_portfolio_catchup.py`).
+- **Lokal beim Festlegen gemessen:** realistisch p95 112 ms bei maximal 357 ms; unter Last p95 322 ms bei maximal 397 ms.
+- **Grenze:** Das Ziel gilt für die CI-Hardware. Auf dem TrueNAS sollte es einmal mit derselben Kommandozeile bestätigt werden.
 - **Nicht gemessen:** mehrere Ligen gleichzeitig in einem Prozess, RAM über die Zeit, echte Ligadaten über Tage.
 
 ### Was für den Abschluss gebraucht wird

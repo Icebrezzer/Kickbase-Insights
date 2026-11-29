@@ -24,7 +24,7 @@ Befunde, Ursachen, Lösungen und Nachweise: `../AUDIT_W14.md`. Branch `codex/aut
 | W14.21 KI-29 | 14E | P2 | done | `434ebb4` |
 | W14.17 Auktionsmodell-Performance | 14E | P2 | done | `61c7e68` |
 | W14.18 Planungs-Performance | 14E | P2 | done | `61c7e68` |
-| W14.19 Portfolio-Performance | 14E | P2 | fällige Portfolios, Tickbudget, max. Parallelität 2, verzögerte Arbeit und Duplikatschutz; langsamer Catch-up-Repro in CI bestanden; Langzeit-Aufholung 36 h mit Pause: 0 Duplikate, p95 114 ms (realistisch) / 317 ms (Last); verbindliches p95-Ziel beim Auftraggeber | `2ed9382`, `9462201`, `ff1b493`, `4bc8b08` |
+| W14.19 Portfolio-Performance | 14E | P2 | fällige Portfolios, Tickbudget, max. Parallelität 2, verzögerte Arbeit und Duplikatschutz; langsamer Catch-up-Repro in CI bestanden; Langzeit-Aufholung 36 h mit Pause: 0 Duplikate, p95 114 ms (realistisch) / 317 ms (Last); verbindliches Ziel festgelegt (≤ 250 ms bzw. ≤ 500 ms, max. 1 s bzw. 1,5 s) und in der CI geprüft | `2ed9382`, `9462201`, `ff1b493`, `4bc8b08` |
 | W14.20 Datenbank und Aufbewahrung | 14E | P2 | done | `e225250` |
 | W14.22 Docker und Abhängigkeiten | 14E | P2 | done (Image-Build nach Push in CI) | `52f1bee` |
 | W14.21 Portfolio-Grenze parallel | 14F-Review | P2 | done | `fb6ece9` |

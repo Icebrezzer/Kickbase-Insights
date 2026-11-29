@@ -34,6 +34,9 @@ from kickbase.demo import DEMO_EMAIL, DEMO_PASSWORD  # noqa: E402
 from sync import shadow_portfolios  # noqa: E402
 
 STEP = timedelta(minutes=5)
+### W14.19: binding latency targets of a complete trader round (ms), decided 29.11.2026.
+### realistic: the workers have the 5 minutes until the next round; pressure: the next round starts at once
+TARGETS = {"realistic": {"p95": 250, "max": 1000}, "pressure": {"p95": 500, "max": 1500}}
 
 
 def wait_idle(limit: float = 30.0) -> None:
@@ -138,6 +141,13 @@ def main() -> None:
             print(json.dumps(result, indent=2, default=str))
             assert not row.trader_live, "never live"
             assert too_close == same_time == double_bids == double_days == 0, "duplicates found"
+            target = TARGETS["pressure" if pressure else "realistic"]
+            measured = [*latencies, *after_gap]
+            p95, worst = quantile(measured, 0.95), max(measured)
+            assert p95 <= target["p95"] and worst <= target["max"], (
+                f"latency target missed ({'pressure' if pressure else 'realistic'}): p95 {p95} ms (<= {target['p95']}), "
+                f"max {worst:.1f} ms (<= {target['max']})")
+            print(f"target met: p95 {p95} ms <= {target['p95']} ms, max {worst:.1f} ms <= {target['max']} ms")
             ### After the gap each portfolio runs again soon, and only once for the gap (no burst of missed runs)
             for pid, times in per_portfolio.items():
                 resumed = [t for t in times if t >= gap_to]
