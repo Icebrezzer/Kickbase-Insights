@@ -1,6 +1,6 @@
 # Projektstatus Auto-Trader 3.0
 
-**Zuletzt aktualisiert:** 29.11.2026 · **Branch:** `codex/autotrader-3-audit-w14` · **geprüfte Basis:** `7c4ba5ce2c2aa3d5aeb1ed3f9e918bb76e502267`
+**Zuletzt aktualisiert:** 29.11.2026 · **Branch:** `codex/autotrader-3-audit-w14` · **Audit-Basis:** `7c4ba5ce2c2aa3d5aeb1ed3f9e918bb76e502267` · **validierter Quellstand:** `a122ea0`
 
 ## Kurzfassung
 
@@ -16,8 +16,9 @@
 
 ## Welle 14 (Audit-Stabilisierung, Branch `codex/autotrader-3-audit-w14`)
 
-- Der W14-Abschlussstand bei `7c4ba5c` wurde auditiert; der finale UI-Audit-Artifact `903e372` (Phone/Tablet/Desktop) wurde gelesen. Lokal neu: W14.25 Dependency Gate (`2d7e98d`, `b1a8ed5`, `69ce061`), Scheduler-Budget (`2ed9382`), Standardisolation der Lernmodelle (`2894963`, `d35f3d2`, `7f15dc3`), Shadow-Bericht mit Altersgewichtung (`205314c`, `85207f1`) und zwei gezielt konfigurierbare Konstanten (`3940db3`). Alle Änderungen bleiben auf diesem Branch; kein Push, keine echten Kickbase-Schreibzugriffe.
-- Offen bis CI/Runtime-Abnahme: Backend-Repros, PostgreSQL-Job und reales Trader-p95 nach den Scheduler-Änderungen. E11.01 und die Ursache des im Tablet-Artefakt sichtbaren Planner-Streifens bleiben offen. Das README bekannte Planner-Kreisproblem wurde mangels neuem Screenshot-Repro nicht verändert.
+- Der W14-Stand bei `7c4ba5c` wurde auditiert; der letzte belegbare Commit davor war `fb6ece9`. Auf diesem Branch kamen das blockierende Dependency Gate, der begrenzte Scheduler, Standardisolation der Modelle, altersgewichtete Shadow-Berichte und zwei nutzerrelevante Strategieparameter hinzu. Die Werte sind über API und Einstellungsseite speicherbar; Schema v2 und Versionsvorschau bleiben erhalten.
+- CI für Quellstand `a122ea0`: Backend, Frontend, PostgreSQL und Image-Build grün; [Workflow-Lauf](https://github.com/Icebrezzer/Kickbase-Insights/actions/runs/46285375715). Der UI-Audit für denselben Frontend-Stand wird noch veröffentlicht; der bereits gelesene Artifact `ba88f46` enthält 112 Ansichten ohne Overflow- oder Browserfehler.
+- Offen bleiben das p95 vollständiger Trader-Runden unter Portfolio-Last, echte Shadow-Aufholrunden, E11.01 und eine visuelle Prüfung des iPad-Planner-Streifens außerhalb des Full-Page-Screenshot-Artefakts. Das README bekannte Planner-Kreisproblem wurde nicht verändert.
 - Bis zu einem Image mit 14A/14B sollten `conditional_repayment`, `upgrade_financing`, `capital_rotation` und `bounded_learning` nicht über `shadow` hinaus geschaltet werden.
 
 ## Umgesetzte Pakete
@@ -55,9 +56,9 @@
   - alle CI-Skripte, darunter `check_trader_safety` (2.121), `check_trader_finance` (636), `check_trader_auctions` (33), `check_strategy_config`, `check_strategy_store`, `check_feature_flags`, `check_trader_reasons`, `check_trader_forecast_quality` und der Smoke-Test;
   - die 13 Welle-6-Tests (`unittest discover -p check_shadow*.py`) und der Aufbewahrungs-Benchmark (100.000 Zeilen, Batch in 61 ms);
   - der Migrationstest gegen `ebf50d3` und die Export-Analyse.
-- Für die Folgeänderungen: Dependency-Policy-Repros grün; Frontend-Typecheck, Produktionsbuild und 6 API-Tests grün; `compileall` und `git diff --check` grün.
-- Backend-Repros/Ruff/PostgreSQL **nicht ausgeführt**: nur Python 3.10 ohne `sqlmodel`, Projekt verlangt Python ≥3.12; keine passende lokale Runtime gefunden. CI für die neuen Commits steht aus. UI-Audit-Artifact des Basisstands geprüft, aber nach den Änderungen noch nicht neu erzeugt.
-- Reales Trader-Runden-p95 nach asynchroner Portfolio-Queue nicht gemessen; Benchmark und Shadow-Zeitraum sind offen.
+- Lokal nach UI/API-Ergänzung: TypeScript-Check, Vite-Produktionsbuild, 6 Frontend-Tests, `compileall` und `git diff --check` grün. Python-3.10-Installation erfüllt die Backend-Voraussetzung nicht; Backend-/Ruff-/PostgreSQL-Prüfungen liefen daher in CI mit Python 3.13.
+- CI für `a122ea0`: Ruff, Dependency-Policy, Backend-Suite einschließlich Scheduler-/Isolations-/Altersgewichts- und Smoke-Tests, Frontend, PostgreSQL und Image-Build grün. W14E-Performance: 1.307 Checks grün; `p_win_v2` (500 Auktionen/1.000 Gebote) 570,4 → 1,6 ms, Best-Elf (18 Spieler/200 Aufrufe) 8,8 → 0,5 ms.
+- Reales Trader-Runden-p95 nach asynchroner Portfolio-Queue ist weiterhin nicht gemessen. Der Performance-Test bewertet die Hot Paths; der Scheduler-Repro prüft langsame parallele Portfolios, Rückkehr ohne Warten, Duplikatvermeidung und Aufholen.
 
 ## Was noch offen ist
 

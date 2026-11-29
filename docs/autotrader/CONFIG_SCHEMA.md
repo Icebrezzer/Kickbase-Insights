@@ -1,12 +1,12 @@
 # Konfigurationsschema
 
-Status: **Entwurf** (wird mit E02.01 verbindlich). Teil A beschreibt den Ist-Zustand, Teil B das geplante Schema v1.
+Status: **verbindlich, Schema v2**. Das Schema wird aus `core/strategy_config.py` erzeugt; v1-Imports bleiben für Rückwärtskompatibilität zulässig.
 
 ## A. Ist-Zustand (2.0)
 
 **Je Liga einstellbar** (`core/trader.py::Options`, Grenzen `OPTION_LIMITS`, gespeichert in `userautomation.trader_options`):
 
-| Schlüssel | Standard | Grenzen | Bereich (Schema v1) |
+| Schlüssel | Standard | Grenzen | Bereich (Schema v2) |
 |---|---|---|---|
 | `min_gain` | 2,0 | 0–100 | `sport.min_points_gain` |
 | `max_cost_per_point` | 300.000 | 0–50 Mio. | `sport.max_cost_per_point` |
@@ -25,11 +25,13 @@ Status: **Entwurf** (wird mit E02.01 verbindlich). Teil A beschreibt den Ist-Zus
 | `trailing_stop` / `position_stop` / `max_hold_days` | 5 / 10 / 7 | 0–50 / 0–100 / 0–60 | `profit.trailing_stop_pct` … |
 | `snapshot_limit` | 32 | 1–200 je Runde | `learning.snapshot_limit` |
 | `snapshot_days` | 120 | 7–365 Tage | `learning.snapshot_days` |
+| `room_bid_extra` | 0,6 | 0–1 | `auction.room_bid_extra` (nur mit `strategy_parameters` ab `dry_run`) |
+| `turn_share_pct` | 0,5 % | 0–5 % | `exit.turn_share_pct` (nur mit `strategy_parameters` ab `dry_run`) |
 | `shadow` / `rescue_override` | an / aus | bool | `learning.shadow_enabled` / `matchday.rescue_override` |
 
 **Fest im Code** (Kandidaten für Schema v1, jeweils mit harten Grenzen): siehe `KNOWN_ISSUES.md` KI-07. Bewusst **nicht** konfigurierbar bleiben: Gebotsschritt 10.000 €, 33-%-Regel, Abgleich-/Pausenlogik für unklare Aufrufe, Leader-Lease, Kill-Switches.
 
-## B. Schema v1 (geplant, E02.01)
+## B. Schema v1 (historische Ausgangsversion, E02.01)
 
 ```jsonc
 {
@@ -79,7 +81,7 @@ und `shadow` verwenden exakt die bisherigen Codewerte. Sicherheits- und Ressourc
 
 ### Migration
 
-- Bestehende `trader_options` → Version 1 je (Nutzer, Liga), `created_by = "migration"`. Die alte Spalte bleibt und wird weiter geschrieben, solange 2.0 als Rückfall unterstützt wird (Downgrade ohne Datenverlust).
+- Bestehende flache `trader_options` werden bei Importen weiter als ältere Konfiguration erkannt; neue Konfigurationen werden mit Schema v2 gespeichert. Die alte Spalte bleibt als Rückfallkompatibilität erhalten.
 - Ältere `schema_version` → Migrationsfunktionen `migrate_v<n>_to_v<n+1>` mit Test je Schritt.
 
 ### Regelwerk (E08.01, umgesetzt in Welle 9)
