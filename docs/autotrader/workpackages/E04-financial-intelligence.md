@@ -116,5 +116,6 @@ LiquidityPlan(budget, open_bids, squad, deadline, now, sales_used_today, config)
 - **Ziel:** Risk Engine prüft unabhängig: jedes Gebot, das Kredit nutzt, verweist auf einen Plan mit pessimistischem Deadline-Saldo ≥ Reserve; Register ohne Doppelanrechnung. Neue Codes `FINANCE_PLAN_MISSING`, `FINANCE_PESSIMISTIC_NEGATIVE`, `FINANCE_COLLATERAL_TAKEN`.
 
 ### E04.11 – Finanzierungsübersicht (UI)
+- **Status:** done (Welle 8, Teil 1): Die Diagnosekarte „Warum kauft der Trader – oder nicht?“ zeigt den Kontostand zum Anpfiff (schlimmster Fall, erwartet, pessimistisch nach möglichen Verkäufen) mit Status-Hinweis. Offen: Szenarien, bedingte Finanzierungen und Tilgungsplan als eigene Ansicht.
 - **Priorität:** P3 · **Abhängig von:** E04.08 · **Aufwand:** M
 - **Ziel:** Financial Dashboard: Maximalgebot, internes Budget, Auslastung, Liquiditätsprognose, Tilgungsplan, Risiken.

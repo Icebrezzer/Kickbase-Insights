@@ -17,6 +17,15 @@ test("JSON responses and API errors retain their data", async () => {
   await assert.rejects(api("/test"), error => error instanceof ApiError && error.status === 409)
 })
 
+test("a list of validation errors becomes one readable message", async () => {
+  globalThis.fetch = async () =>
+    Response.json({ detail: { errors: [{ path: "finance.reserve", message: "muss eine Zahl sein" }, { path: "casino", message: "unbekannter Bereich" }] } }, { status: 422 })
+  await assert.rejects(
+    api("/automation/trader/config/activate", { method: "POST" }),
+    error => error instanceof ApiError && error.status === 422 && error.message === "finance.reserve: muss eine Zahl sein; casino: unbekannter Bereich",
+  )
+})
+
 test("network failure is exposed without retrying a mutation", async () => {
   let calls = 0
   globalThis.fetch = async () => { calls++; throw new TypeError("offline") }

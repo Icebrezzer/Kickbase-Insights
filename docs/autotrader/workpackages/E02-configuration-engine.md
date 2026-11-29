@@ -121,6 +121,15 @@ Reihenfolge (ADR-008): E02.01 → E02.02 → **E02.08** → E02.03 → E02.04 �
 - **Abnahmekriterien:** je Regel ein Determinismus-Test (Standardwert = altes Verhalten) und harte Grenzen; `final_minutes` < `prepare_hours` × 60.
 
 ### E02.09 – Expertenoberfläche (Strategy Studio, Teil 1)
+- **Status:** done (Welle 8, Teil 1) – nach grüner CI mit ui-audit
+- **Ergebnis:**
+  - Neue Karte **„Strategy Studio“** auf der Automatik-Seite (`components/StrategyStudio.tsx`, Daten in `api/strategy.ts`), mit drei aufklappbaren Bereichen:
+    - **Feature Flags:** Stufe je Flag wählen; „Live“ nur nach Bestätigung; angezeigt wird, wenn ein Flag nur als Probelauf wirkt.
+    - **Spieler schützen:** Regel je Kaderspieler (keine, nie verkaufen, nur zur Rettung).
+    - **Konfiguration:** aktive Version laden, als JSON bearbeiten, prüfen (Fehler mit Pfad oder alle Änderungen alt → neu), Was-wäre-wenn auf der letzten Runde, übernehmen nur nach erfolgreicher Prüfung und auf der geprüften Version, Versionsliste mit Rollback.
+  - Der API-Client zeigt Fehlerlisten (422) als lesbare Meldung (neuer Frontend-Test).
+  - Lokal nicht gebaut (kein Node); Abnahme über CI-Build, Frontend-Tests und ui-audit.
+- **Offen (Teil 2):** Expertenmodus mit Reglern aus dem Schema statt JSON, Vergleich zweier beliebiger Versionen in der UI, Export als Datei.
 - **Priorität:** P3 · **Abhängig von:** E02.06 · **Aufwand:** M
 - **Ziel:** Standardmodus (Profile + wenige Regler) und Expertenmodus (alle Schemafelder, aus Schema generiert, mit Erklärung, Grenzen), Import/Export, Historie, Diff, Rollback, Flag-Schalter je Liga.
 - **Abnahmekriterien:** 375 px ohne Überlauf; riskante Änderungen (Flags → `live`, `credit_mode 2`, Auslastung > 80 %) mit Bestätigung.

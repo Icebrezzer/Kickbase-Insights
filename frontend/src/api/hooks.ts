@@ -396,6 +396,8 @@ export type TraderDashboard = {
   rejections?: Record<string, { rounds: number; checked: number; with_bid: number; without_bid: number; primary: Record<string, number>; secondary: Record<string, number> }>
   /** German text of every reason code */
   reason_texts?: Record<string, string>
+  /** E04.08: the balance at kick-off */
+  deadline_forecast?: { worst: number; expected: number; capacity: number | null; after_sales: number | null; status: "ok" | "needs_sales" | "short" }
   /** E10.00: forecast quality on every observed player */
   forecast_quality?: { observations: number; days: number; h1?: { n: number; hit_rate: number | null; mae_pct: number | null } }
   stats: {

@@ -28,6 +28,9 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
     try {
       const body = await response.json()
       if (typeof body?.detail === "string") detail = body.detail
+      // Strict checks answer with a list of errors, each with the setting it concerns
+      else if (Array.isArray(body?.detail?.errors))
+        detail = body.detail.errors.map((e: { path?: string; message?: string }) => (e.path ? `${e.path}: ${e.message}` : e.message)).join("; ")
     } catch {
       // Not JSON, keep the status text
     }

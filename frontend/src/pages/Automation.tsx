@@ -21,6 +21,7 @@ import {
   type TraderDashboard,
 } from "@/api/hooks"
 import { ShadowIntelligence } from "@/components/ShadowIntelligence"
+import { StrategyStudio } from "@/components/StrategyStudio"
 import { useLeagueId } from "@/lib/league"
 import type { AutomationSettings, TraderOptions } from "@/api/types"
 import { Badge, Button, Card, CardHeader, EmptyState, PageHeader, QueryState, Stat } from "@/components/ui"
@@ -37,6 +38,7 @@ export default function Automation() {
         <PushCard />
         <QueryState query={settings}>{(data) => <SettingsCard initial={data} />}</QueryState>
         <TraderDashboardCard />
+        <StrategyStudio />
         <ShadowIntelligence />
         <TraderCard />
         <ForecastCard />
@@ -711,6 +713,32 @@ function TraderDiagnosis({ d }: { d: TraderDashboard }) {
             {behind.length > 0 && (
               <p className="mt-1 text-xs text-muted">Dahinter oft: {behind.map(([code, count]) => `${text(code)} (${count}×)`).join(" · ")}</p>
             )}
+          </div>
+        )}
+        {d.deadline_forecast && (
+          <div>
+            <p className="text-xs text-muted">Kontostand zum Anpfiff (alle offenen Gebote, die vorher enden, gewonnen):</p>
+            <ul className="mt-1 space-y-0.5">
+              {[
+                ["Schlimmster Fall", d.deadline_forecast.worst],
+                ["Erwartet (nach Zuschlagschance)", d.deadline_forecast.expected],
+                ["Pessimistisch nach möglichen Verkäufen", d.deadline_forecast.after_sales],
+              ].map(([label, value]) => (
+                <li key={String(label)} className="flex items-baseline justify-between gap-3">
+                  <span className="min-w-0">{label}</span>
+                  <span className={cn("shrink-0 tabular-nums", typeof value === "number" && value < 0 && "text-down")}>
+                    {typeof value === "number" ? compactMoney(value) : "–"}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <p className={cn("mt-1 text-xs", d.deadline_forecast.status === "short" ? "text-down" : "text-muted")}>
+              {d.deadline_forecast.status === "ok"
+                ? "Auch im schlimmsten Fall kein Minus zum Anpfiff."
+                : d.deadline_forecast.status === "needs_sales"
+                  ? "Im schlimmsten Fall nötig: Verkäufe bis zur Tilgungsphase decken es."
+                  : "Gefährdet: Selbst alle möglichen Verkäufe bis zur Tilgungsphase reichen pessimistisch nicht."}
+            </p>
           </div>
         )}
         {forecast && forecast.n > 0 && (

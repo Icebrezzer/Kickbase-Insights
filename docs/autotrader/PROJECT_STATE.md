@@ -26,6 +26,7 @@
 | 5 | E04.08, E04.09 (Teil 1), E04.07 (Teil 1), E02.06, E02.07, E01.06 | `early_repayment`, Option `credit_utilization` | ✅ `bd247a1` |
 | 6 | E03.03–E03.09 (ChatGPT/Codex), zusammengeführt und abgeschlossen von Claude | `decision_snapshots`, Optionen `snapshot_days`, `snapshot_limit` | ✅ `2b9b11d` |
 | 7 | E05.03, E07.01, E07.02, E06.02 | `auction_model_v2`, Spielerregeln | ✅ `9727de6` |
+| 8 | E02.09 (Teil 1) Strategy Studio, E04.11 (Teil 1) Finanzübersicht | – (Oberfläche) | nach Push |
 
 **Welle 6, Abschluss durch Claude (29.11.2026):**
 - Merge der vollständigen Commitfolge (`5eaf06b`).
@@ -49,7 +50,7 @@
 
 | Bereich | Offene Pakete | Kern |
 |---|---|---|
-| Oberfläche | E02.09 Strategy Studio, E04.11 Finanzübersicht, E09.07, E10.08; Spielerregeln und Was-wäre-wenn in der UI | Konfiguration, Vorschau, Rollback, Flags, Was-wäre-wenn, Finanzen und Spielerregeln gibt es nur per API |
+| Oberfläche | E02.09 Teil 2 (Regler statt JSON, Versionsvergleich), E04.11 Teil 2, E09.07, E10.08 | Flags, Spielerregeln, Konfiguration, Was-wäre-wenn und Kontostand zum Anpfiff sind seit Welle 8 bedienbar |
 | Finanzierung, Rest | E04.02 (P2, laut Daten derzeit ohne Nutzen), E04.07 Teil 2, E04.09 Teil 2 | Teile 2 brauchen das Regelwerk E08.01 |
 | Kader | E05.01, E05.04–E05.07 | Rollen, adaptive Ersatzbank, erweiterte Bewertung |
 | Trading | E06.01, E06.03–E06.07 | Haltedauer, Kapitalrotation (nutzt E06.02), Ausstiegsstrategien |
