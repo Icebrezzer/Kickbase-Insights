@@ -16,7 +16,7 @@
 
 ## Welle 14 (Audit-Stabilisierung, Branch `codex/autotrader-3-audit-w14`)
 
-- Der W14-Abschlussstand bei `7c4ba5c` wurde auditiert; der finale UI-Audit-Artifact `903e372` (Phone/Tablet/Desktop) wurde gelesen. Lokal neu: W14.25 Dependency Gate (`2d7e98d`, `b1a8ed5`, `69ce061`), Scheduler-Budget (`2ed9382`), Standardisolation der Lernmodelle (`2894963`), Shadow-Bericht mit Altersgewichtung (`205314c`, `85207f1`) und zwei gezielt konfigurierbare Konstanten (`3940db3`). Alle Änderungen bleiben auf diesem Branch; kein Push, keine echten Kickbase-Schreibzugriffe.
+- Der W14-Abschlussstand bei `7c4ba5c` wurde auditiert; der finale UI-Audit-Artifact `903e372` (Phone/Tablet/Desktop) wurde gelesen. Lokal neu: W14.25 Dependency Gate (`2d7e98d`, `b1a8ed5`, `69ce061`), Scheduler-Budget (`2ed9382`), Standardisolation der Lernmodelle (`2894963`, `d35f3d2`), Shadow-Bericht mit Altersgewichtung (`205314c`, `85207f1`) und zwei gezielt konfigurierbare Konstanten (`3940db3`). Alle Änderungen bleiben auf diesem Branch; kein Push, keine echten Kickbase-Schreibzugriffe.
 - Offen bis CI/Runtime-Abnahme: Backend-Repros, PostgreSQL-Job und reales Trader-p95 nach den Scheduler-Änderungen. E11.01 und die Ursache des im Tablet-Artefakt sichtbaren Planner-Streifens bleiben offen. Das README bekannte Planner-Kreisproblem wurde mangels neuem Screenshot-Repro nicht verändert.
 - Bis zu einem Image mit 14A/14B sollten `conditional_repayment`, `upgrade_financing`, `capital_rotation` und `bounded_learning` nicht über `shadow` hinaus geschaltet werden.
 
