@@ -7,6 +7,7 @@ see: their real budget and their own bids.
 
 from __future__ import annotations
 
+import threading
 from collections import Counter, defaultdict, deque
 from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
@@ -82,6 +83,7 @@ from sync.learning import achievement_mode, bidder_model
 ### W14.18: purchases per league and data state, shared by the trader rounds and the pages (oldest out first)
 _PURCHASES: dict[tuple, list] = {}
 _PURCHASES_KEPT = 16
+_PURCHASES_LOCK = threading.Lock() # Pages and rounds run in threads at once
 
 ### Overpay is read from the purchases of the last weeks once there are enough of them
 RECENT_DAYS = 45
@@ -523,15 +525,17 @@ class Insights:
                 key: tuple | None = (str(self.session.get_bind().url), self.league_id, self.season.started_at, count, last, synced)
             except (TypeError, ValueError, AttributeError):
                 key = None # No readable data state (a test double): computed here, not shared
-            cached = _PURCHASES.get(key) if key is not None else None
+            with _PURCHASES_LOCK:
+                cached = _PURCHASES.get(key) if key is not None else None
             if cached is None:
                 records = self._transfer_records()
                 histories = self._histories(list({t.player_id for t in records}))
                 cached = analytics.kickbase_purchases(records, lambda player_id: histories.get(player_id) or [])
                 if key is not None:
-                    _PURCHASES[key] = cached
-                while len(_PURCHASES) > _PURCHASES_KEPT:
-                    _PURCHASES.pop(next(iter(_PURCHASES)))
+                    with _PURCHASES_LOCK:
+                        _PURCHASES[key] = cached
+                        while len(_PURCHASES) > _PURCHASES_KEPT:
+                            _PURCHASES.pop(next(iter(_PURCHASES)))
             self._purchase_cache = cached
         return self._purchase_cache
 

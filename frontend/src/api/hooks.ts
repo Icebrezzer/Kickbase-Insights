@@ -414,6 +414,18 @@ export type TraderDashboard = {
     due: Record<string, string>
   } | null
   roles?: Record<string, string[]> | null
+  /** W14: the day-by-day repayment of a minus, the stress used, what each sale counts for, the max bid left */
+  repayment_plan?: {
+    need: number
+    covered: boolean
+    shortfall: number
+    latest_safe: string
+    sales_possible: number
+    steps: { player_id: string; earliest: string; recommended: string; latest_safe: string; pessimistic: number; expected: number; debt_after: number; rising: boolean }[]
+  } | null
+  stress?: { rising: number; falling: number; empirical: boolean } | null
+  register?: Record<string, string> | null
+  max_bid_left?: number | null
   /** E10.00: forecast quality on every observed player */
   forecast_quality?: { observations: number; days: number; h1?: { n: number; hit_rate: number | null; mae_pct: number | null } }
   stats: {

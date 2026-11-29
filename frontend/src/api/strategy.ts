@@ -103,8 +103,20 @@ export type PortfolioMetrics = {
   turnover?: number
   points?: number | null
   points_mean?: number
+  unknown?: number
 }
-export type PortfolioComparison = { days: number; mean_daily?: number; ci_low?: number; ci_high?: number; total?: number; ranked: boolean; verdict: string }
+export type PortfolioComparison = {
+  days: number
+  mean_daily?: number
+  ci_low?: number
+  ci_high?: number
+  total?: number
+  ranked: boolean
+  verdict: string
+  days_in_minus?: { real: number; challenger: number }
+  points_mean?: { real: number; challenger: number }
+  limits?: string[]
+}
 export type Portfolio = {
   id: number
   kind: "shadow" | "real"
@@ -129,7 +141,23 @@ export type PortfolioOverview = {
   flag: FlagStage
 }
 
-export type LearnedConfidence = { value: unknown; n: number; effective_n: number; confidence: number; trusted: boolean; text: string }
+export type LearnedConfidence = {
+  value: unknown
+  n: number
+  effective_n: number
+  confidence: number
+  trusted: boolean
+  text: string
+  classes?: { n: number; confidence: number; trusted: boolean }[]
+}
+export type CauseEvidence = {
+  n: number
+  effective_n: number
+  missed_share: number | null
+  median_net: number | null
+  sources: Record<string, number>
+  unfinanceable: number
+}
 export type LearningProposal = {
   id: string
   path: string
@@ -140,6 +168,8 @@ export type LearningProposal = {
   basis: { n?: number | null }
   auto_allowed: boolean
   config: Record<string, unknown>
+  conflict?: boolean
+  hint?: boolean
 }
 export type LearningOverview = {
   days: number | null
@@ -155,8 +185,12 @@ export type LearningOverview = {
     cooldown_days: number
     watch_days: number
     active: { path: string; before: number; after: number; at: string; from_version: number; to_version: number } | null
+    pending?: { path: string } | null
+    hold?: string | null
     log: { at: string; text: string }[]
   }
+  evidence?: Record<string, CauseEvidence>
+  observed?: { analysis: number; paper: number }
   flags: Record<string, FlagStage>
   model_versions: { key: string; at: string; min_margin: number | null; gain_ratio: number | null; version: number | null }[]
 }
@@ -177,6 +211,7 @@ export type AuctionStats = {
   all: { n: number; median: number | null }
   opponents: Opponent[]
   timing: { daypart: Record<string, TimingCell>; weekday: Record<string, TimingCell>; recommendations: string[]; note: string }
+  sources?: { won_auctions: number; no_buyer_confirmed: number; analysed_with_winner: number; analysed_unclear: number; note: string }
 }
 
 export const useTraderSchema = () => useLeague<TraderSchema>("trader-schema", "/automation/trader/schema")
@@ -209,4 +244,6 @@ export const useAcceptProposal = () =>
     "POST",
     [...AFTER_CONFIG, "trader-learning"],
   )
+export const useReleaseHold = () =>
+  useLeagueMutation<{ released: boolean }, Record<string, never>>("/automation/trader/learning/release-hold", "POST", ["trader-learning"])
 export const useAuctionStats = () => useLeague<AuctionStats>("trader-auction-stats", "/automation/trader/auction-stats")

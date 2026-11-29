@@ -75,6 +75,8 @@ def metrics(history: Sequence[dict], positions: Sequence[dict], ratio: float) ->
         "turnover": sum(p["paid"] for p in positions if p["status"] in ("owned", "sold") and p.get("paid") is not None)
         + sum(p.get("proceeds") or 0 for p in sold),
         "points": last.get("points"),
+        ### W14.23: auctions whose outcome is unknown (tie, unclear transfer): neither won nor lost
+        "unknown": sum(1 for p in positions if p["status"] == "unknown"),
         "points_mean": round(sum(h.get("points") or 0 for h in history) / days, 1),
     }
 

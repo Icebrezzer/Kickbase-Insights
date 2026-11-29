@@ -21,6 +21,7 @@ import {
   useLearning,
   usePortfolios,
   useRuleTemplates,
+  useReleaseHold,
   useStopPortfolio,
   useTraderSchema,
 } from "@/api/strategy"
@@ -294,6 +295,7 @@ export function VersionDiff({ history }: { history: ConfigVersion[] }) {
 // ---------------------------------------------------------------------------
 
 const SCENARIO_LABEL: Record<string, string> = { optimistic: "Optimistisch", realistic: "Realistisch", pessimistic: "Pessimistisch" }
+const COLLATERAL_KIND: Record<string, string> = { self: "sich selbst", replaced: "verdrängter Starter", rotate: "Kapitalrotation" }
 const ROLE_LABEL: Record<string, string> = {
   core: "Stammkraft",
   starter: "Startelf",
@@ -323,7 +325,8 @@ export function FinanceSection() {
             <Row label="Kontostand" value={compactMoney(d.budget)} warn={(d.budget ?? 0) < 0} />
             <Row label="Offene Gebote" value={compactMoney(d.open_bids)} />
             <Row label="Frei nach Reserve und Geboten" value={compactMoney(d.cash_free)} warn={(d.cash_free ?? 0) < 0} />
-            <Row label="Freigegebener Kredit" value={compactMoney(d.credit)} />
+            <Row label="Freigegebener Kredit (intern)" value={compactMoney(d.credit)} />
+            {d.money_check && <Row label="Kickbase-Maximalgebot, frei nach offenen Geboten" value={compactMoney(d.money_check.max_bid_free)} />}
             <Row label="Rückzahlbar durch Verkäufe heute / ganzer Tag" value={`${compactMoney(d.liquidation)} / ${compactMoney(d.liquidation_full_day)}`} />
           </ul>
           {d.finance && (
@@ -345,7 +348,7 @@ export function FinanceSection() {
                 {Object.entries(d.finance.conditional).map(([target, c]) => (
                   <Row
                     key={target}
-                    label={`${name(target)} ← ${name(c.player_id)} (${c.kind === "self" ? "sich selbst" : "verdrängter Starter"}${c.applied ? "" : ", nur beobachtet"})`}
+                    label={`${name(target)} ← ${name(c.player_id)} (${COLLATERAL_KIND[c.kind] ?? c.kind}${c.applied ? "" : ", nur beobachtet"})`}
                     value={compactMoney(c.value)}
                   />
                 ))}
@@ -386,6 +389,30 @@ export function FinanceSection() {
                 />
               </ul>
             </div>
+          )}
+          {d.repayment_plan && (
+            <div>
+              <p className={cn("text-xs font-medium", d.repayment_plan.covered ? "text-muted" : "text-down")}>
+                Tilgungsplan: {compactMoney(d.repayment_plan.need)} fehlen im schlimmsten Fall –{" "}
+                {d.repayment_plan.covered ? "pessimistisch gedeckt" : `${compactMoney(d.repayment_plan.shortfall)} nicht gedeckt`}
+              </p>
+              <ul>
+                {d.repayment_plan.steps.map((step) => (
+                  <Row
+                    key={step.player_id}
+                    label={`${name(step.player_id)}: am ${dateTime(step.recommended)} (frühestens ${dateTime(step.earliest)}${step.rising ? ", steigt noch" : ""})`}
+                    value={`${compactMoney(step.pessimistic)} · Rest ${compactMoney(step.debt_after)}`}
+                  />
+                ))}
+              </ul>
+              <p className="text-xs text-muted">Spätestens sicher: {dateTime(d.repayment_plan.latest_safe)}. Nur ein Plan; verkauft wird erst in der Tilgungsphase oder mit Rettung.</p>
+            </div>
+          )}
+          {d.stress && (
+            <p className="text-xs text-muted">
+              Pessimistisch gerechnet mit {share(d.stress.rising)} (steigend) / {share(d.stress.falling)} (fallend) Abschlag je Update
+              {d.stress.empirical ? ", aus den Prognosefehlern der Liga" : ", Startwerte (zu wenig Daten der Liga)"}.
+            </p>
           )}
           {d.roles && Object.keys(d.roles).length > 0 && (
             <div>
@@ -479,6 +506,7 @@ export function PortfoliosSection() {
                   <Row label="Größter Rückgang" value={compactMoney(p.metrics.max_drawdown)} />
                   <Row label="Tage im Minus" value={p.metrics.days_in_minus ?? 0} warn={(p.metrics.days_in_minus ?? 0) > 0} />
                   <Row label="Zuschlagsquote" value={share(p.metrics.win_rate)} />
+                  {(p.metrics.unknown ?? 0) > 0 && <Row label="Auktionen mit unbekanntem Ausgang" value={p.metrics.unknown} />}
                   <Row label="Erwartete Punkte der Elf" value={p.metrics.points ?? "–"} />
                 </ul>
                 {p.comparison && (
@@ -489,6 +517,17 @@ export function PortfoliosSection() {
                       : ""}
                   </p>
                 )}
+                {p.comparison?.days_in_minus && p.comparison.points_mean && (
+                  <p className="text-xs text-muted">
+                    Tage mit Minus-Risiko: echt {p.comparison.days_in_minus.real}, Portfolio {p.comparison.days_in_minus.challenger} · erwartete
+                    Punkte: echt {p.comparison.points_mean.real}, Portfolio {p.comparison.points_mean.challenger}
+                  </p>
+                )}
+                {(p.comparison?.limits ?? []).map((limit) => (
+                  <p key={limit} className="text-xs text-down">
+                    {limit}
+                  </p>
+                ))}
                 {p.config_changes.length > 0 && (
                   <p className="mt-1 break-words text-xs text-muted">
                     Strategie: {p.config_changes.map((c) => `${c.text} ${show(c.after)}`).join(" · ")}
@@ -512,10 +551,14 @@ export function PortfoliosSection() {
 // E10.08: learning
 // ---------------------------------------------------------------------------
 
+const PRICE_CLASSES = ["< 5 Mio.", "5–15 Mio.", "≥ 15 Mio."]
+const CAUSE_LABEL: Record<string, string> = { return: "Rendite/Marge zu niedrig", money: "Geld fehlte", forecast: "Prognose fiel" }
+
 export function LearningSection() {
   const learning = useLearning()
   const preview = useConfigPreview()
   const accept = useAcceptProposal()
+  const release = useReleaseHold()
   const [checked, setChecked] = useState<{ id: string; result: ConfigPreview } | null>(null)
   const data = learning.data
   return (
@@ -542,7 +585,38 @@ export function LearningSection() {
               </li>
             ))}
           </ul>
+          {data.confidence.extra?.classes && (
+            <p className="text-xs text-muted">
+              Gebotsaufschlag je Preisklasse:{" "}
+              {data.confidence.extra.classes.map((c, i) => `${PRICE_CLASSES[i] ?? i} ${c.trusted ? "genutzt" : "Startwert"} (n ${show(c.n)})`).join(" · ")}
+            </p>
+          )}
           {data.margin_bias && <p className="text-xs">{data.margin_bias.text}</p>}
+          {data.auto.hold && (
+            <div className="rounded-xl border border-line p-2 text-xs">
+              <p className="text-down">Lernschritte ruhen: {data.auto.hold}</p>
+              <Button size="sm" className="mt-1" loading={release.isPending} onClick={() => release.mutate({})}>
+                Gesehen, wieder freigeben
+              </Button>
+            </div>
+          )}
+          {data.evidence && data.observed && (
+            <div>
+              <p className="text-xs font-medium text-muted">
+                Datengrundlage: {data.observed.analysis} Auktionen aus der Shadow Intelligence, {data.observed.paper} ältere Papier-Trades (je Auktion einmal)
+              </p>
+              <ul>
+                {Object.entries(data.evidence).map(([cause, e]) => (
+                  <Row
+                    key={cause}
+                    label={`${CAUSE_LABEL[cause] ?? cause}: ${e.n} bewertbar (gewichtet ${show(e.effective_n)}), ${e.unfinanceable} nicht finanzierbar`}
+                    value={e.missed_share == null ? "–" : `${share(e.missed_share)} verpasst`}
+                  />
+                ))}
+              </ul>
+              <p className="text-xs text-muted">Zusammenhänge, keine Beweise: Ein verpasster Gewinn auf dem Papier ist kein realisierter.</p>
+            </div>
+          )}
           <div>
             <p className="text-xs font-medium text-muted">Vorschläge</p>
             {data.proposals.length === 0 && <p className="text-muted">Keine – die Daten geben gerade keinen Anlass.</p>}
@@ -550,7 +624,8 @@ export function LearningSection() {
               {data.proposals.map((p) => (
                 <li key={p.id} className="rounded-xl border border-line p-2">
                   <p className="break-words font-medium">
-                    {p.path}: {show(p.before)} → {show(p.after)} {p.auto_allowed && <Badge>auch automatisch</Badge>}
+                    {p.path}: {show(p.before)} → {show(p.after)} {p.auto_allowed && <Badge>auch automatisch</Badge>}{" "}
+                    {p.conflict && <Badge>widersprüchlich</Badge>} {p.hint && <Badge>nur Hinweis</Badge>}
                   </p>
                   <p className="break-words text-xs">{p.benefit}</p>
                   <p className="break-words text-xs text-muted">
@@ -665,6 +740,12 @@ export function AuctionIntelSection() {
               </ul>
             )}
             <p className="mt-1 text-xs text-muted">{data.timing.note}</p>
+            {data.sources && (
+              <p className="mt-1 text-xs text-muted">
+                Grundlage der Zuschlagschance: {data.sources.won_auctions} Auktionen mit Gewinnerpreis; {data.sources.no_buyer_confirmed} ohne Käufer und{" "}
+                {data.sources.analysed_unclear} ungeklärte separat gezählt. {data.sources.note}
+              </p>
+            )}
           </div>
         </div>
       )}

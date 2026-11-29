@@ -131,6 +131,13 @@ def main() -> None:
     ok(risk.validate([lineup_bid], ctx(squad, target, collateral=backed, collateral_sales=None)) == [risk.COLLATERAL_NO_SALES],
        "unknown sale capacity: no conditional financing")
 
+    ### Review W14.03: a sale of the round uses one of the sales before the repay phase; the capacity given is the one before the round
+    sale_then_bid = [A("sell", "exit", "x3", 4_000_000), lineup_bid]
+    ok(risk.validate(sale_then_bid, ctx(squad, target, budget=1_000_000, collateral=backed, collateral_sales=1)) == [None, risk.COLLATERAL_NO_SALES],
+       "one sale left: the exit takes it, the collateral has none")
+    ok(risk.validate(sale_then_bid, ctx(squad, target, budget=1_000_000, collateral=backed, collateral_sales=2)) == [None, None],
+       "two sales left: the exit and the collateral each get one")
+
     ### W14.03: for every mix of won and lost auctions the balance at kick-off holds, and the max bid too
     rng = random.Random(14)
     for _ in range(2000):

@@ -889,6 +889,7 @@ class TraderService:
         ### W14.02/W14.03: set below; a rescue round (no bids) plans before them
         liquid_ids: set[str] = set()
         collateral_sales: int | None = None
+        collateral_sales_before: int | None = None
         ### Per market player what only the planning knows, for the decision snapshots (E03.01)
         snapshot_extra: dict[str, dict] = {}
 
@@ -906,7 +907,7 @@ class TraderService:
                 used_collateral=claimed_before, repay_from=repay_from, player_rules=rules, rule_locked=rule_locked,
                 ### Wave 14A: the max bid, the utilization for collaterals, the credit's sales, the sales before the repay phase
                 team_value=team_value, credit_utilization=opts.credit_utilization, liquidation_ids=liquid_ids,
-                collateral_sales=collateral_sales,
+                collateral_sales=collateral_sales_before,
             )
             codes = risk.validate(planned_actions, ctx)
             approved = [replace(a, config_version=config_version) for a, code in zip(planned_actions, codes, strict=True) if code is None]
@@ -1072,6 +1073,9 @@ class TraderService:
         ### W14.03: every collateral is a sale before the repay phase; the sales possible until then
         collateral_sales = (finance.sales_until(now, repay_from, max(sales_left, 0), opts.daily_sales)
                             if repay_from is not None and now < repay_from else None)
+        ### The risk engine counts the round's own sales itself: it gets the capacity from before them
+        collateral_sales_before = (finance.sales_until(now, repay_from, max(sales0, 0), opts.daily_sales)
+                                   if repay_from is not None and now < repay_from else None)
         collaterals_left = collateral_sales if collateral_sales is not None else 0
         register: dict[str, str] = {pid: "liquidation" for pid in liquid_ids} | {pid: "reserved" for pid in claimed_before}
 
@@ -2004,6 +2008,9 @@ class TraderService:
             ### E04.11: scenarios, conditional financing, rotation and roles for the finance view
             "finance": d.get("finance"), "rotation": d.get("rotation"), "roles": d.get("roles"),
             "liquidation_full_day": d.get("liquidation_full_day"), "reserve": d.get("reserve"),
+            ### W14.23: the day-by-day repayment, the stress used, what each sale is counted for, the max bid left
+            "repayment_plan": d.get("repayment_plan"), "stress": d.get("stress"), "register": d.get("register"),
+            "max_bid_left": d.get("max_bid_left"),
             "forecast_quality": self.forecast_quality(league_id),
             "rejections": self.rejection_stats(user_id, league_id),
             "reason_texts": rc.TEXT,

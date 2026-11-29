@@ -24,6 +24,7 @@ from sqlmodel import Session, select
 from core import analytics, flags, resolver
 from core import portfolios as pf
 from core import strategy_config as sc
+from db import exclusive
 from db.models import Player, ShadowPortfolio, ShadowPosition, TradeLog, UserAutomation
 from kickbase import models as kb
 
@@ -54,7 +55,18 @@ def _day_entry(now: datetime, budget: int, team_value: int, worst_case: int, poi
 
 def create(session: Session, user_id: str, league_id: str, name: str, config: dict, portfolio_flags: dict[str, str],
            squad: kb.ManagerSquad, budget: int, now: datetime) -> ShadowPortfolio:
-    """E09.01: a portfolio as a copy of the real squad and balance now. ValueError when the limit is reached."""
+    """E09.01: a portfolio as a copy of the real squad and balance now. ValueError when the limit is reached.
+    W14.21: counted and stored (committed) under a lock every process on the database shares, so two
+    requests at once cannot both pass the limit."""
+    with exclusive(session.get_bind(), f"shadow-portfolio-{user_id}-{league_id}"):
+        portfolio = _create(session, user_id, league_id, name, config, portfolio_flags, squad, budget, now)
+        session.commit()
+    session.refresh(portfolio)
+    return portfolio
+
+
+def _create(session: Session, user_id: str, league_id: str, name: str, config: dict, portfolio_flags: dict[str, str],
+            squad: kb.ManagerSquad, budget: int, now: datetime) -> ShadowPortfolio:
     active = session.exec(select(ShadowPortfolio).where(
         ShadowPortfolio.user_id == user_id, ShadowPortfolio.league_id == league_id,
         ShadowPortfolio.kind == "shadow", ShadowPortfolio.active.is_(True))).all()

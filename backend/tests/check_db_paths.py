@@ -127,6 +127,36 @@ def indexes_and_archive(engine, label: str) -> None:
         ok(overview["portfolios"] and all(p["metrics"] for p in overview["portfolios"]), f"{label}: the overview still shows its figures")
 
 
+def concurrent_portfolios(engine, label: str) -> None:
+    """W14.21: six requests create a portfolio at the same moment; the limit of three still holds."""
+    import threading
+
+    squad = kb.ManagerSquad(players=[kb.SquadPlayer(id="p9", position=3, market_value=1_000_000)])
+    results: list[str] = []
+    start = threading.Barrier(6)
+
+    def make(i: int) -> None:
+        start.wait()
+        try:
+            with Session(engine) as s:
+                shadow_portfolios.create(s, "u2", "l2", f"P{i}", {}, {}, squad, 1_000_000, NOW)
+            results.append("made")
+        except ValueError:
+            results.append("limit")
+        except Exception as error:  # noqa: BLE001
+            results.append(f"error {error}")
+
+    threads = [threading.Thread(target=make, args=(i,)) for i in range(6)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    with Session(engine) as s:
+        active = s.exec(select(ShadowPortfolio).where(ShadowPortfolio.user_id == "u2", ShadowPortfolio.kind == "shadow",
+                                                      ShadowPortfolio.active.is_(True))).all()
+    ok(len(active) == 3 and results.count("made") == 3 and results.count("limit") == 3, f"{label}: three made, three refused ({results})")
+
+
 def read(engine, label: str) -> None:
     init_db(engine) # A second start on the same data changes nothing
     with Session(engine) as s:
@@ -157,6 +187,7 @@ def main() -> None:
         read(restored, "SQLite restored")
         concurrent_logins(restored, "SQLite")
         indexes_and_archive(restored, "SQLite")
+        concurrent_portfolios(restored, "SQLite")
         restored.dispose()
 
     url = os.environ.get("KBI_TEST_POSTGRES_URL")
@@ -169,6 +200,7 @@ def main() -> None:
         read(engine, "PostgreSQL")
         concurrent_logins(engine, "PostgreSQL")
         indexes_and_archive(engine, "PostgreSQL")
+        concurrent_portfolios(engine, "PostgreSQL")
         engine.dispose()
     print(f"All {passed} database path checks passed.")
 
