@@ -255,3 +255,83 @@ Nutzer, Ligen und Mitgliedschaften werden atomar angelegt (`ON CONFLICT DO NOTHI
 ## 6. Empfohlene Flag-Einstellung
 
 `conditional_repayment`, `upgrade_financing`, `capital_rotation` und `bounded_learning` sollten bis zu einer grünen CI auf diesem Branch und bis zu einem Image mit 14A/14B nicht über `shadow` hinaus geschaltet werden.
+
+## 7. Abschlussbericht Welle 14 (29.11.2026)
+
+1. **Commits:** Ausgangscommit `b14766c` (= auditierter Stand `a66e862` plus Doku). Branch `codex/autotrader-3-audit-w14`, Stand `fb6ece9` plus dieser Bericht.
+2. **Bearbeitet:** W14.00–W14.15 und W14.17–W14.23. W14.16 ist nur inventarisiert, W14.24 lief begleitend und zum Abschluss.
+3. **Bestätigte Befunde (alle behoben):** P0.01–P0.04, P1.01–P1.08, P2.01–P2.03, P2.05–P2.07, P2.10–P2.12.
+4. **Widerlegt bzw. teilweise widerlegt:**
+   - P2.04/P2.09: Die zeitlich getrennte Kalibrierung mit Brier-Score gab es seit E07.02. Behoben wurde nur der getrennte Ausweis der Quellen.
+   - Ganz widerlegt wurde kein Befund.
+5. **Behobene Fehler:** siehe die Tabelle in Abschnitt 2.
+6. **Zusätzlich gefunden:**
+   - Ohne vergleichbare Tage zählte ein Lernschritt als Erfolg (W14.04).
+   - Der Rollback meldete Erfolg, auch wenn er nicht lief (W14.04).
+   - Rotations-Sicherheiten waren in der Oberfläche falsch beschriftet.
+   - Im Review: Die Verkaufskapazität für Sicherheiten zählte den Ausstiegsverkauf der Runde doppelt.
+   - Im Review: Der geteilte Käufe-Cache war nicht threadsicher.
+   - Im Review: Die Portfolio-Grenze ließ sich mit parallelen Anfragen umgehen.
+7. **Optimierungen:**
+   - Planung im Median 106–111 ms → 65 ms.
+   - `p_win_v2` rund 450-mal schneller.
+   - Fehlende Indizes werden beim Start angelegt.
+   - Archiv für gestoppte Portfolios.
+   - Reproduzierbares Image.
+8. **Geänderte Dateien (Kern):**
+   - `core/`: `risk.py`, `finance.py`, `trader.py`, `adaptive.py`, `portfolios.py`, `auctions.py`, `learning.py`, `resolver.py` (neu);
+   - `sync/`: `trader.py`, `learning_assist.py`, `shadow_portfolios.py`, `learning.py`;
+   - `api/insights.py`, `api/coach_routes.py`, `auth/accounts.py`;
+   - `db/models.py`, `db/__init__.py`;
+   - Frontend: `StrategyPanels.tsx`, `strategy.ts`, `hooks.ts`;
+   - `Dockerfile`, `backend/constraints.txt`, CI.
+9. **Tests:**
+   - Neu: `check_w14_finance` (6.938 Prüfungen), `check_w14_learning` (19), `check_w14_resolver` (23), `check_w14_pipeline` (16), `check_w14_perf` (1.307), `check_db_paths` (17).
+   - Erweitert: Smoke-Test, Portfolio-, Lern- und Stresstests.
+   - Die lokale Suite ist zweimal hintereinander grün (36/36). Die Pläne ohne Flags sind nach jedem Paket identisch mit dem Stand vor W14.
+10. **Nicht ausgeführt:**
+    - Frontend-Build und -Typen lokal, weil kein Node vorhanden ist; das prüft die CI.
+    - PostgreSQL lokal; das läuft nur im CI-Job.
+    - CPU/RAM im Dauerbetrieb über Stunden und mit mehreren Ligen gleichzeitig.
+    - Ein Replay historischer Snapshots für ganze Strategien (E11.01).
+    - Schattenbetrieb auf echten Daten.
+11. **Performance:** siehe Abschnitt W14.17/W14.18 sowie die Aufbewahrung mit 1 Mio. Snapshots: 33 ms je Batch, 371 MB.
+12. **Datenbank:** alles additiv, ohne Erhöhung von `SCHEMA_VERSION`:
+    - Spalten `shadowposition.sold_at` und `details`;
+    - Tabelle `modelstateversion`;
+    - Index `ix_tradelog_user_league_at`;
+    - Lernzustand mit `sales` und `class_n`.
+    - Das Upgrade aus `ebf50d3` läuft in der CI, das aus Welle 11 ist lokal geprüft.
+13. **Sicherheitsbewertung:**
+    - Die Risk Engine ist strenger geworden: Maximalgebot, Sicherheiten nur im Kreditrahmen, keine Doppelanrechnung, jeder Auktionsausgang abgesichert.
+    - Kein Sicherheitsmechanismus wurde abgeschwächt.
+    - Schattenfunktionen haben weiter keinen Kickbase-Client (Signaturtest).
+14. **Verbleibende Risiken:**
+    - Die Toleranz von ±1 s beim Auktionsende ist an echten Daten ungeprüft.
+    - Spieltagsprämien verzerren den Portfoliovergleich zugunsten des echten Kontos.
+    - Eine Zustimmung, ob Lerndaten einer Liga ins globale Modell einfließen dürfen, fehlt noch.
+    - Lernwerte haben keine Altersgewichtung.
+    - Der Betrieb mit mehreren Replikaten ist nicht freigegeben (KI-25).
+15. **Offene Pakete:**
+    - W14.16: Umsetzung der konfigurierbaren Parameter;
+    - W14.19: Lastbegrenzung der Portfolios bei hoher Systemlast;
+    - E11.01;
+    - aus Welle 13: E05.04, E05.06, E05.07, E06.04–E06.07, E08.04/E08.05, E02.10.
+16. **Commits:** siehe `workpackages/W14-stabilization.md`.
+17. **Empfohlene Flags:**
+    - Alle neuen Flags zuerst auf `shadow`, besonders `conditional_repayment`, `upgrade_financing`, `capital_rotation`, `shadow_portfolios`, `variable_hold`, `league_learning`, `learning_confidence`.
+    - `bounded_learning` erst nach ≥ 14 Tagen Daten und nach einem Schattenportfolio-Vergleich.
+    - `dry_run`/`live` nur in **einer** Liga.
+18. **TrueNAS:**
+    - Image `ghcr.io/icebrezzer/kickbase-insights:codex-autotrader-3-audit-w14`, oder fest das Tag `sha-<commit>`.
+    - Vorher die Datenbank sichern.
+    - Eine eigene Instanz mit einer Kopie der Datenbank ist für den ersten Test empfohlen (`RELEASE_CHECKLIST.md`).
+19. **Rollback:**
+    - Ein Flag auf `off` wirkt sofort.
+    - Ein einzelnes Paket lässt sich per `git revert <commit>` zurücknehmen.
+    - Komplett: das vorherige Image `codex-autotrader-3` (Stand `b14766c`) oder `sha-<alter commit>`. Ältere Images starten auf der neuen Datenbank, weil alle Änderungen additiv sind.
+20. **Release-Empfehlung:**
+    - **Implementiert und lokal getestet:** alle oben als behoben genannten Pakete.
+    - **CI-verifiziert:** 14A bis 14D sowie 14E bis `184f739`. Der Rest kommt nach dem Push.
+    - **Im Schattenbetrieb validiert:** noch nichts; das braucht echte Ligen.
+    - **Für kontrollierten Live-Betrieb freigabefähig:** erst nach ≥ 2 Spieltagen im Schattenbetrieb mit ausgewertetem Export. Bis dahin bleiben alle neuen Flags auf `shadow`.

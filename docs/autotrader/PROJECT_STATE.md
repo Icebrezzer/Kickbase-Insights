@@ -16,7 +16,7 @@
 
 ## Welle 14 (Audit-Stabilisierung, Branch `codex/autotrader-3-audit-w14`)
 
-- 14A (Finanzsicherheit) und W14.04 (Lern-Rollback) umgesetzt und gepusht, CI grün (`6446933`). 14C (W14.06–W14.10) und W14.21 (KI-29) gepusht. Rest von 14B und 14D gepusht. 14E (W14.17–W14.20, W14.22) umgesetzt und lokal getestet, Suite 36/36; offen: 14F und die Umsetzung von W14.16. Befunde und Nachweise: `AUDIT_W14.md`; Pakete: `workpackages/W14-stabilization.md`.
+- 14A (Finanzsicherheit) und W14.04 (Lern-Rollback) umgesetzt und gepusht, CI grün (`6446933`). 14C (W14.06–W14.10) und W14.21 (KI-29) gepusht. Rest von 14B und 14D gepusht. 14E gepusht. 14F (UI, Review, Abschlussregression, Bericht) lokal fertig, Suite 36/36 zweimal grün. Offen: W14.16-Umsetzung, Lastbegrenzung der Portfolios, E11.01. Abschlussbericht: `AUDIT_W14.md` Abschnitt 7. Befunde und Nachweise: `AUDIT_W14.md`; Pakete: `workpackages/W14-stabilization.md`.
 - Bis zu einem Image mit 14A/14B sollten `conditional_repayment`, `upgrade_financing`, `capital_rotation` und `bounded_learning` nicht über `shadow` hinaus geschaltet werden.
 
 ## Umgesetzte Pakete
