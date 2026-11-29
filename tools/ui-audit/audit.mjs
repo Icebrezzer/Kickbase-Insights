@@ -68,6 +68,11 @@ for (const target of TARGETS) {
       const name = `${target.name}-${scheme}${route === "/" ? "-home" : route.replaceAll("/", "-")}`
       await page.screenshot({ path: `${OUT}/${name}.png`, fullPage: true })
       report.push({ name, ...(await page.evaluate(inspect)), errors: errors.splice(0) })
+      if (route === "/planer" && ["iphone-15", "ipad", "desktop"].includes(target.name)) {
+        const viewportName = `${name}-viewport`
+        await page.screenshot({ path: `${OUT}/${viewportName}.png`, fullPage: false })
+        report.push({ name: viewportName, ...(await page.evaluate(inspect)), errors: errors.splice(0) })
+      }
     }
     // A few interactions: the "Mehr" sheet on phones, the bid dialog, a player screen
     if (target.name.startsWith("iphone")) {
@@ -101,3 +106,4 @@ for (const r of bad) {
   console.log(r.name, "overflow", r.pageOverflow, "wide", r.wide?.length ?? 0, r.errors?.length ? r.errors : "")
   for (const w of r.wide ?? []) console.log("   wide:", w)
 }
+
