@@ -26,7 +26,7 @@
 | 5 | E04.08, E04.09 (Teil 1), E04.07 (Teil 1), E02.06, E02.07, E01.06 | `early_repayment`, Option `credit_utilization` | ✅ `bd247a1` |
 | 6 | E03.03–E03.09 (ChatGPT/Codex), zusammengeführt und abgeschlossen von Claude | `decision_snapshots`, Optionen `snapshot_days`, `snapshot_limit` | ✅ `2b9b11d` |
 | 7 | E05.03, E07.01, E07.02, E06.02 | `auction_model_v2`, Spielerregeln | ✅ `9727de6` |
-| 8 | E02.09 (Teil 1) Strategy Studio, E04.11 (Teil 1) Finanzübersicht | – (Oberfläche) | gepusht `efb33ca`, CI lief bei Redaktionsschluss |
+| 8 | E02.09 (Teil 1) Strategy Studio, E04.11 (Teil 1) Finanzübersicht | – (Oberfläche) | ✅ `efb33ca` |
 | 9 | E08.01 Regelwerk, E08.02/E08.03 Vorlagen, E04.07 Teil 2 (über Regeln) | `strategy_rules` | nach Push |
 
 **Welle 6, Abschluss durch Claude (29.11.2026):**
