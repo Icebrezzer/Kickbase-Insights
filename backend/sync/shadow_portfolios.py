@@ -190,9 +190,11 @@ def _prepare_tick(trader: TraderService, league: League, row: UserAutomation, sq
         session.add(real)
         archive(session, row.user_id, league.id, now)
         session.commit()
+        due_before = now - timedelta(minutes=pf.RUN_EVERY_MINUTES)
         statement = select(ShadowPortfolio.id).where(
             ShadowPortfolio.user_id == row.user_id, ShadowPortfolio.league_id == league.id,
-            ShadowPortfolio.kind == "shadow", ShadowPortfolio.active.is_(True)).order_by(
+            ShadowPortfolio.kind == "shadow", ShadowPortfolio.active.is_(True),
+            (ShadowPortfolio.last_run_at.is_(None)) | (ShadowPortfolio.last_run_at <= due_before)).order_by(
                 ShadowPortfolio.last_run_at.nulls_first(), ShadowPortfolio.started_at, ShadowPortfolio.id)
         return list(session.exec(statement).all())
 
