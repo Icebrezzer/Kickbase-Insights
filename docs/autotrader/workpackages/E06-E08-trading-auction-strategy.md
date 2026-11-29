@@ -22,7 +22,9 @@
 ### E06.01 – Variable Prognose- und Haltedauer
 - **Priorität:** P2 · **Abhängig von:** E03.05, E02.01 · **Aufwand:** M · **Flag:** `variable_hold`
 - **Ziel:** `hold_updates` je Kandidat aus Prognoseverlauf (1–5 Updates) wählen, begrenzt durch Deadline und Kapitalbedarf; Grundlage sind die Schattenergebnisse aus E03.05.
-- **Status (Welle 10):** zurückgestellt bis Welle 12 (E10). Die Haltedauer soll aus den abgerechneten Schatten-Snapshots (E03.05) gelernt werden; die gibt es erst, wenn `decision_snapshots` einige Tage gesammelt hat. Ohne diese Daten wäre jede Wahl geraten.
+- **Status:** done (Welle 12) · **Flag:** `variable_hold`
+- **Ergebnis:** Die Prognose wird bis 5 Updates weit gerechnet. Je Kandidat gilt die Haltedauer mit dem besten Gewinn je Update, höchstens bis zur Tilgungsphase des nächsten Spieltags (`adaptive.choose_hold`). Bei `shadow` werden die Haltedauern nur protokolliert (`debug.hold`), bei `live`/`dry_run` bestimmen sie den erwarteten Gewinn. Die Prognose-Beobachtungen (E10.00) bleiben bei 1 und 2 Updates.
+- **Grenze:** Die Wahl folgt der Prognose, noch nicht den abgerechneten Schatten-Snapshots. Das kommt, sobald `decision_snapshots` genug gesammelt hat (E10.03 kann dann einen Vorschlag zur Haltedauer machen). `profit_rank` teilt weiter durch die feste Haltedauer.
 
 ### E06.02 – Opportunitätskosten
 - **Priorität:** P2 · **Status:** done (Welle 7, Diagnose) · **Abhängig von:** – (E06.01 nicht nötig) · **Aufwand:** S

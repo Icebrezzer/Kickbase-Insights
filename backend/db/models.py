@@ -653,3 +653,11 @@ class ShadowPosition(SQLModel, table=True):
     at: datetime = Field(default_factory=utcnow, sa_type=UTCDateTime) # Bid placed or player taken over
     expires_at: datetime | None = _ts()
     resolved_at: datetime | None = _ts()
+
+
+class ModelStateVersion(SQLModel, table=True):
+    """E10.06: every change of a learned state, append-only (the latest few per key are kept)."""
+    id: int | None = Field(default=None, primary_key=True)
+    key: str = Field(index=True)
+    data: dict = Field(default_factory=dict, sa_column=Column(JSON, nullable=False))
+    created_at: datetime = Field(default_factory=utcnow, sa_type=UTCDateTime)

@@ -36,6 +36,25 @@ class ExpectationRow:
     table: float # table_term of the opponent, used when there were no odds
     home: bool | None
     actual: int
+    day: int | None = None # Matchday, for the time-split validation (E10.02)
+    player_id: str | None = None
+
+
+### E10.02: the share of the latest matchdays held out by the walk-forward validation
+WALK_FORWARD_SHARE = 0.2
+
+
+def walk_forward_split(rows: Sequence[ExpectationRow], share: float = WALK_FORWARD_SHARE) -> tuple[list, list]:
+    """Train on the earlier matchdays, validate on the latest ones: a row of the same player and
+    matchday is never in both, and nothing from the future teaches the past. Rows without a matchday
+    train only. Empty validation with fewer than two matchdays."""
+    days = sorted({r.day for r in rows if r.day is not None})
+    if len(days) < 2:
+        return list(rows), []
+    cut = days[-max(1, math.ceil(len(days) * share))]
+    train = [r for r in rows if r.day is None or r.day < cut]
+    test = [r for r in rows if r.day is not None and r.day >= cut]
+    return train, test
 
 
 def _base(row: ExpectationRow, form_w: float, average_w: float) -> float:
@@ -55,7 +74,7 @@ def predict(row: ExpectationRow, w: coach.ExpectationWeights) -> float:
     return max(base, 0.0) * row.chance * max(low, min(high, factor))
 
 
-def fit_expectation(rows: Sequence[ExpectationRow]) -> coach.ExpectationWeights:
+def fit_expectation(rows: Sequence[ExpectationRow], split: str = "holdout") -> coach.ExpectationWeights:
     """Least squares on the linearised model
 
         actual ~ a * chance * form + b * chance * average + c * chance * base * (win - 0.4)
@@ -69,8 +88,15 @@ def fit_expectation(rows: Sequence[ExpectationRow]) -> coach.ExpectationWeights:
         return default
     ### Judged on rows the fit did not see: every fifth row is held out (with enough of them),
     ### so the new weights must beat the defaults on new data, not on the data they were fitted to
-    test = usable[4::5] if len(usable) >= 5 * HOLDOUT_MIN else []
-    train = [r for i, r in enumerate(usable) if i % 5 != 4] if test else usable
+    ### E10.02 (split "time"): the latest matchdays instead, so no row of a player and matchday sits in
+    ### both, as the audit asked (residual risk 4)
+    if split == "time":
+        train, test = walk_forward_split(usable)
+        if len(test) < HOLDOUT_MIN:
+            train, test = usable, []
+    else:
+        test = usable[4::5] if len(usable) >= 5 * HOLDOUT_MIN else []
+        train = [r for i, r in enumerate(usable) if i % 5 != 4] if test else usable
     judge = test or usable
     features, targets = [], []
     for r in train:
@@ -143,6 +169,7 @@ def history_rows(
                 table=0.0,
                 home=home,
                 actual=int(ordered[index][1] or 0),
+                day=day,
             )
         )
     return rows

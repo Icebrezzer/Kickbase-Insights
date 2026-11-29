@@ -182,6 +182,8 @@ class AutomationSettings(BaseModel):
     sell_advice_hour: int = 20
     ### Server-wide kill switch of the autotrader. Off stops every bid and sale it would make
     trader: bool = True
+    ### E10.02: validate the learned expectation weights on the latest matchdays instead of every fifth row
+    learning_walk_forward: bool = False
     ### Kickbase user names or IDs who may import learned trader values, which all leagues share. Empty: nobody
     trader_admins: Annotated[list[str], NoDecode, BeforeValidator(_comma_separated)] = []
 

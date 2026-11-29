@@ -4,7 +4,7 @@
 
 ## Kurzfassung
 
-- Wellen 1–11 sind umgesetzt. Welle 6 (ChatGPT/Codex, E03.03–E03.09) ist seit `5eaf06b` in diesem Branch zusammengeführt und mit `c39f4fc` abgeschlossen.
+- Wellen 1–12 sind umgesetzt. Welle 6 (ChatGPT/Codex, E03.03–E03.09) ist seit `5eaf06b` in diesem Branch zusammengeführt und mit `c39f4fc` abgeschlossen.
 - **Ohne geänderte Einstellungen handelt der Trader wie 2.0.**
   - Jede neue Handelslogik steht hinter einem Feature Flag (Standard `off`) oder ist eine Option, die nur vorsichtiger macht.
   - Geprüft wurde das je Welle mit einem Vergleich der geplanten Aktionen zum selben Zeitpunkt, zuletzt vor und nach dem Merge von Welle 6.
@@ -30,6 +30,7 @@
 | 9 | E08.01 Regelwerk, E08.02/E08.03 Vorlagen, E04.07 Teil 2 (über Regeln) | `strategy_rules` | ✅ `6dc560a` |
 | 10 | E06.03 Kapitalrotation, E05.01 Spielerrollen, E05.05 Rollenwechsel; E06.01 auf Welle 12 verschoben | `capital_rotation`, `player_roles` | ✅ `35052ff` |
 | 11 | E09.01–E09.06 Schattenportfolios und Champion-Challenger | `shadow_portfolios` | ✅ `35052ff` |
+| 12 | E10.01–E10.07 adaptives Lernen, E06.01 variable Haltedauer | `learning_confidence`, `bounded_learning`, `variable_hold`; Server-Schalter Walk-Forward | nach Push |
 
 **Welle 6, Abschluss durch Claude (29.11.2026):**
 - Merge der vollständigen Commitfolge (`5eaf06b`).
@@ -56,11 +57,11 @@
 | Oberfläche | E02.09 Teil 2 (Regler statt JSON, Versionsvergleich), E04.11 Teil 2, E09.07, E10.08 | Flags, Spielerregeln, Konfiguration, Was-wäre-wenn und Kontostand zum Anpfiff sind seit Welle 8 bedienbar |
 | Finanzierung, Rest | E04.02 (P2, laut Daten derzeit ohne Nutzen), E04.09 Teil 2 | E04.07 Teil 2 ist seit Welle 9 über Regeln abgedeckt |
 | Kader | E05.04, E05.06, E05.07 | Upgrade-Watchlist, adaptive Ersatzbank, erweiterte Bewertung (Rollen seit Welle 10) |
-| Trading | E06.01 (mit E10), E06.04–E06.07 | Haltedauer aus Schattendaten, Ausstiegsstrategien, Rendite je Kapital und Zeit (Rotation seit Welle 10) |
+| Trading | E06.04–E06.07 | Haltedauer aus Schattendaten, Ausstiegsstrategien, Rendite je Kapital und Zeit (Rotation seit Welle 10) |
 | Auktionen | E07.03–E07.05 | Gegnerprofile, dynamische Aufschläge, Auktionszeitpunkte |
 | Strategie | E08.04, E08.05, E02.10; Regel-Editor in der Oberfläche | Regelwerk und Vorlagen stehen (Welle 9); Regeln heute als JSON in der Konfiguration |
 | Schattenportfolios | E09.07 | Dashboard; Kern, Kennzahlen und Vergleich seit Welle 11 per API |
-| Adaptives Lernen | E10.01–E10.08 | braucht ≥ 14 Tage gesammelte Daten |
+| Adaptives Lernen | E10.08 | Dashboard; Kern seit Welle 12, wirkt erst mit ≥ 14 Tagen Daten |
 | Abschluss-QS | E11.01–E11.08 | u. a. KI-29 beheben, PostgreSQL, Migration in CI |
 
 ## Offene Entscheidungen beim Auftraggeber

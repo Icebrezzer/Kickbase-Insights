@@ -287,6 +287,37 @@ async def trader_rule_templates(viewer: ViewerDep) -> dict:
             "templates": strategy_rules.TEMPLATES}
 
 
+@router.get("/automation/trader/learning")
+async def trader_learning(state: StateDep, league_id: LeagueIdDep, viewer: ViewerDep) -> dict:
+    """E10.01/E10.03/E10.06: how far each learned value is trusted, the proposals with their data and a
+    ready configuration patch (for the preview), the bounded mode and the latest model versions."""
+    from sync import learning_assist
+
+    trader = _automation(state).trader
+    row = await asyncio.to_thread(trader.automation.get_settings, viewer.user_id, league_id)
+    return await asyncio.to_thread(learning_assist.overview, trader, league_id, viewer.user_id, row.trader_flags)
+
+
+@router.post("/automation/trader/learning/accept")
+async def trader_learning_accept(state: StateDep, league_id: LeagueIdDep, viewer: ViewerDep, body: dict) -> dict:
+    """E10.04: a proposal becomes a new configuration version (created_by "learning"), only on the
+    version the user saw."""
+    from sync import learning_assist
+
+    trader = _automation(state).trader
+    expected = body.get("expected_version")
+    try:
+        row = await asyncio.to_thread(learning_assist.accept, trader, league_id, viewer.user_id, str(body.get("id")),
+                                      expected if isinstance(expected, int) else None)
+    except KeyError as error:
+        raise HTTPException(404, "Dieser Vorschlag liegt nicht mehr vor") from error
+    except ValueError as error:
+        raise HTTPException(422, {"errors": error.args[0]}) from error
+    except ConfigConflict as error:
+        raise HTTPException(409, str(error)) from error
+    return {"version": row.version, "created_by": row.created_by}
+
+
 @router.get("/automation/trader/portfolios")
 async def trader_portfolios(state: StateDep, league_id: LeagueIdDep, viewer: ViewerDep) -> dict:
     """E09.05/E09.06: the shadow portfolios of this league with their figures, the comparison with the

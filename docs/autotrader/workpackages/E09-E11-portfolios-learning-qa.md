@@ -44,6 +44,31 @@ Voraussetzung: E03 (Snapshots, Abrechnung) und E04 (Finanzplanung als reine Funk
 
 ## E10 – Adaptive Learning
 
+**Stand Welle 12 (29.11.2026): E10.01–E10.07 done; E10.08 (Dashboard) mit der Oberfläche Teil 2.**
+- **Kern:** `core/adaptive.py` (rein): Konfidenz, Gate, Verzerrungsprüfung der Mindestmarge, Vorschläge, begrenzter Schritt, Urteil, Haltedauer.
+- **Dienst:** `sync/learning_assist.py`: Übersicht, Annehmen, täglicher Lernschritt mit Überwachung.
+- **API:** `GET /api/automation/trader/learning`, `POST …/learning/accept`.
+- **Flags:**
+  - `learning_confidence` (E10.01): Gelernte Werte unter Mindeststichprobe (10) oder vor 14 Tagen Prognosedaten werden angezeigt, aber geplant wird mit den Startwerten.
+  - `bounded_learning` (E10.05/E10.07): Ein Schritt wirkt nur bei `live` **und** Live-Handel; sonst wird er nur protokolliert.
+- **E10.02:** Walk-Forward-Split für die Erwartungsgewichte. Es wird auf den jüngsten 20 % der Spieltage geprüft; kein Spieler-Spieltag steht in Training und Prüfung zugleich.
+  - Server-Schalter `KBI_AUTOMATION__LEARNING_WALK_FORWARD=true`, Standard aus. Die Gewichte gelten serverweit, daher kein Liga-Flag.
+  - Der Vorschlagswert „jede fünfte Zeile“ bleibt ohne Schalter bit-identisch.
+- **E10.03:** Vorschläge zu Verkaufsquote, Mindestrendite (verpasste Chancen, Papier-Gewinnkäufe, schwache Prognose). Jeder Vorschlag nennt alt → neu, Nutzen, Risiko, Stichprobe und ein Konfigurations-Patch für die Vorschau. Bei zwei Vorschlägen zur selben Einstellung gilt der vorsichtigere.
+- **E10.04:** Annehmen nur auf der gesehenen Version; die neue Version hat `created_by = "learning"`.
+- **E10.05:**
+  - Nur `profit.min_roi_pct`, `profit.max_total_share_pct` und `finance.max_utilization_pct`.
+  - Höchstens 10 % des alten Werts je Schritt (mindestens der kleinste Schritt) und 7 Tage Abkühlzeit.
+  - Nie Sicherheitsregeln, Flags oder die Verkaufsquote (S14, Test).
+- **E10.06:** Tabelle `modelstateversion`: jede Änderung eines Lernzustands, append-only (200 je Schlüssel). `model_version` im Debug.
+- **E10.07:**
+  - Vor jedem Schritt entsteht ein Referenzportfolio mit der alten Konfiguration (E09). Ohne freien Platz gibt es keinen Schritt.
+  - Nach 14 Tagen: Rücknahme auf die Vorversion, wenn die Referenz klar besser war (Bootstrap-Intervall), sonst bleibt der Schritt. Danach wird die Referenz gestoppt; Ereignis und Push.
+- **Tests:** `check_trader_adaptive.py` (245) und Smoke. Im Smoke laufen: Übersicht, 404, Gate und Haltedauer in shadow/live, kein Schritt ohne Referenzplatz, Live-Schritt in der DemoWorld mit Referenz, Beobachtung, Urteil, Annehmen eines Vorschlags und Versionen.
+- **Grenzen:**
+  - Das Urteil vergleicht das echte Konto mit der Referenz. Was der Nutzer in der Zeit selbst ändert, fließt mit ein.
+  - Mit dem Erwartungsgewicht-Schalter ändern sich die erwarteten Punkte aller Ligen; deshalb ist er aus.
+
 Modi (Schema `learning.mode`): `observe` · `assisted` (Standard) · `bounded_auto`.
 
 ### E10.00 – Prognose-Kalibrierung aus allen beobachteten Spielern (neu, aus §9.3)

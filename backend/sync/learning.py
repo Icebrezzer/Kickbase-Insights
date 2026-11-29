@@ -66,6 +66,24 @@ def achievement_mode(session: Session) -> str:
     return str(load_state(session, "achievement_mode").get("mode", "matchday"))
 
 
+### E10.06: versions kept per learned state
+VERSIONS_KEPT = 200
+
+
+def record_version(session: Session, key: str, before: dict | None, data: dict) -> None:
+    """E10.06: a new version of a learned state, only when it changed; the oldest beyond VERSIONS_KEPT go."""
+    from db.models import ModelStateVersion
+
+    if before == data:
+        return
+    session.add(ModelStateVersion(key=key, data=data))
+    ids = session.exec(select(ModelStateVersion.id).where(ModelStateVersion.key == key).order_by(ModelStateVersion.id.desc())).all()
+    for old in ids[VERSIONS_KEPT - 1:]:
+        stale = session.get(ModelStateVersion, old)
+        if stale is not None:
+            session.delete(stale)
+
+
 def sell_ratio(session: Session) -> float | None:
     value = load_state(session, "sell_ratio").get("ratio")
     return float(value) if value else None
@@ -79,6 +97,7 @@ class LearningService:
     def _save(self, key: str, data: dict) -> None:
         with Session(self.engine) as session:
             row = session.get(ModelState, key) or ModelState(key=key)
+            record_version(session, key, row.data, data)
             row.data = data
             row.updated_at = utcnow()
             session.add(row)
@@ -166,7 +185,7 @@ class LearningService:
                 )
                 if r.actual is not None
             ]
-            logged = [learning.ExpectationRow(r.form, r.average, r.chance, r.win, r.table, r.home, r.actual) for r in logged_rows]
+            logged = [learning.ExpectationRow(r.form, r.average, r.chance, r.win, r.table, r.home, r.actual, r.day, r.player_id) for r in logged_rows]
             logged_days: dict[str, set[int]] = {}
             for r in logged_rows:
                 logged_days.setdefault(r.player_id, set()).add(r.day)
@@ -191,7 +210,10 @@ class LearningService:
                 history.extend(learning.history_rows(
                     matches, opponents.get(teams_of.get(pid) or "", {}), placements, skip_days=logged_days.get(pid, set())
                 ))
-        weights = learning.fit_expectation(logged + history)
+        ### E10.02: walk-forward validation when the server switches it on (KBI_AUTOMATION__LEARNING_WALK_FORWARD)
+        settings = getattr(self, "settings", None) # Tests build the service without settings
+        split = "time" if settings is not None and settings.automation.learning_walk_forward else "holdout"
+        weights = learning.fit_expectation(logged + history, split)
         self._save(
             key,
             {
@@ -203,6 +225,7 @@ class LearningService:
                 "error": weights.error,
                 "default_error": weights.default_error,
                 "logged_rows": len(logged),
+                "validation": split,
                 "history_rows": len(history),
             },
         )

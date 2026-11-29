@@ -1086,6 +1086,79 @@ def main() -> None:
         client.put("/api/automation/trader/flags", json={"flags": {"shadow_portfolios": "off"}})
         trader._last_inputs.clear()
 
+        ### E10/E06.01: learning overview, proposals, the confidence gate and the holding time
+        from sync import learning_assist
+
+        learning_page = client.get("/api/automation/trader/learning").json()
+        check(set(learning_page["confidence"]) == {"extra", "min_margin", "gain_scale", "swap_edge"} and "proposals" in learning_page
+              and learning_page["auto"]["flag"] == "off", f"E10.01/E10.03: learning overview ({[p['id'] for p in learning_page['proposals']]})")
+        check(all(p["config"]["schema_version"] == 1 for p in learning_page["proposals"]), "every proposal carries a configuration patch for the preview")
+        check(client.post("/api/automation/trader/learning/accept", json={"id": "nope"}).status_code == 404, "E10.04: an unknown proposal: 404")
+        plan_learn_off, debug_learn_off = bench_round()
+        check(debug_learn_off["learning"]["gated"] is False and debug_learn_off["hold"]["chosen"] == {}, "flags off: nothing gated, no holding time chosen")
+        client.put("/api/automation/trader/flags", json={"flags": {"variable_hold": "shadow", "learning_confidence": "shadow"}})
+        plan_learn_shadow, debug_learn_shadow = bench_round()
+        check([(a.kind, a.player_id, a.price) for a in plan_learn_shadow] == [(a.kind, a.player_id, a.price) for a in plan_learn_off]
+              and not debug_learn_shadow["learning"]["gated"] and debug_learn_shadow["hold"]["flag"] == "shadow",
+              f"shadow: holding times logged, same decisions ({len(debug_learn_shadow['hold']['chosen'])} chosen, room {debug_learn_shadow['hold']['room']})")
+        check(all(1 <= h <= max(debug_learn_shadow["hold"]["room"], 1) for h in debug_learn_shadow["hold"]["chosen"].values()), "holding times within the room")
+        client.put("/api/automation/trader/flags", json={"flags": {"variable_hold": "live", "learning_confidence": "live"}, "confirm_live": True})
+        _, debug_learn_live = bench_round()
+        check(debug_learn_live["learning"]["gated"] and debug_learn_live["hold"]["applied"], "live flags: the gate and the holding time apply")
+        check(learning_assist.run(trader, league, state.automation.get_settings("1001", "4242"), far) is None, "bounded learning off: nothing happens")
+        client.put("/api/automation/trader/flags", json={"flags": {"bounded_learning": "shadow"}})
+        versions_before = configs.active("1001", "4242").version
+        learning_assist.run(trader, league, state.automation.get_settings("1001", "4242"), far)
+        check(configs.active("1001", "4242").version == versions_before, "E10.05: not live, the configuration stays")
+        check(learning_assist.run(trader, league, state.automation.get_settings("1001", "4242"), far) is None, "once a day")
+        ### E10.05/E10.07 live in the demo world: no place for a reference portfolio, no step; with one,
+        ### one bounded step and a reference; after the window the step is judged and the reference stopped
+        page = client.get("/api/automation/settings").json()
+        client.put("/api/automation/settings", json={**page, "trader": True, "traderLive": True})
+        client.put("/api/automation/trader/flags", json={"flags": {"bounded_learning": "live"}, "confirm_live": True})
+        trader._last_inputs[("4242", "1001")] = (squad_l, 200_000_000, market_l, None, far)
+        live_row = state.automation.get_settings("1001", "4242")
+        day1 = far + timedelta(days=1)
+        check(learning_assist.run(trader, league, live_row, day1) == "no_room" and configs.active("1001", "4242").version == versions_before,
+              "E10.07: without a place for the reference portfolio no step")
+        with Session(state.engine) as s:
+            for p in s.exec(select(ShadowPortfolio).where(ShadowPortfolio.kind == "shadow", ShadowPortfolio.active.is_(True))).all():
+                p.active = False
+                s.add(p)
+            s.commit()
+        roi_before = configs.options("1001", "4242")[1].min_roi
+        check(learning_assist.run(trader, league, live_row, day1 + timedelta(days=1)) == "step", "E10.05: one bounded step")
+        stepped = configs.active("1001", "4242")
+        roi_after = configs.options("1001", "4242")[1].min_roi
+        check(stepped.created_by == "learning" and 0 < abs(roi_after - roi_before) <= max(roi_before * 0.1, 0.5) + 1e-9,
+              f"a new version by the learning, within 10 % ({roi_before} -> {roi_after})")
+        with Session(state.engine) as s:
+            reference = s.exec(select(ShadowPortfolio).where(ShadowPortfolio.name.like("Referenz%"))).one()
+        check(reference.active and reference.config.get("profit", {}).get("min_roi_pct") == roi_before, "the reference keeps the old configuration")
+        check(learning_assist.run(trader, league, live_row, day1 + timedelta(days=3)) == "watch", "inside the window: watched")
+        judged = learning_assist.run(trader, league, live_row, day1 + timedelta(days=17))
+        with Session(state.engine) as s:
+            check(not s.get(ShadowPortfolio, reference.id).active, "after the window the reference is stopped")
+        check(judged in ("keep", "rollback") and (judged == "keep") == (configs.options("1001", "4242")[1].min_roi == roi_after),
+              f"the step is kept or rolled back ({judged})")
+        client.put("/api/automation/settings", json={**page, "trader": True, "traderLive": False})
+        trader._last_inputs.clear()
+        trader._pushes.clear()
+        ### E10.04: a proposal accepted by the user becomes a version by the learning
+        proposal = next(iter(client.get("/api/automation/trader/learning").json()["proposals"]), None)
+        if proposal is not None:
+            accepted = client.post("/api/automation/trader/learning/accept", json={"id": proposal["id"], "expected_version": configs.active("1001", "4242").version})
+            check(accepted.status_code == 200 and accepted.json()["created_by"] == "learning", f"E10.04: proposal {proposal['id']} accepted")
+            check(client.post("/api/automation/trader/learning/accept", json={"id": proposal["id"], "expected_version": 1}).status_code in (404, 409),
+                  "on an old version: refused")
+        client.put("/api/automation/trader/flags", json={"flags": {"variable_hold": "off", "learning_confidence": "off", "bounded_learning": "off"}})
+        client.post("/api/automation/trader/config/activate", json={"config": {"schema_version": 1, "profit": {"min_roi_pct": roi_before}},
+                                                                    "expected_version": configs.active("1001", "4242").version})
+        with Session(state.engine) as s:
+            from db.models import ModelStateVersion
+
+            check(len(s.exec(select(ModelStateVersion)).all()) > 0, "E10.06: learned states are versioned")
+
     print("\nAll manager tool checks passed.")
 
 

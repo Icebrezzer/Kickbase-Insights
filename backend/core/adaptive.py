@@ -1,0 +1,167 @@
+"""Adaptive learning (E10.01, E10.03, E10.05, E10.07): how far to trust what was learned, what to change
+in the strategy, and how a learning step is bounded and judged.
+
+Pure functions. The service (sync.learning_assist) gathers the data, shows the proposals, activates an
+accepted one as a new configuration version (created_by "learning") and watches it. Nothing here
+touches a safety rule or a flag (S14): proposals only name editable schema settings, and the bounded
+mode only the few in AUTO_PARAMETERS.
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import replace
+from statistics import median
+
+from core import trader as t
+
+MIN_DAYS = 14 # Learned values count only after this long (MASTERPLAN §9.3)
+MIN_NEAR = 10 # Settled rejected candidates before a proposal about the minimum return
+MIN_PROFIT = 10 # Settled paper profit trades
+MIN_DIRECTION = 30 # Forecast direction checks
+STEP_SHARE = 0.10 # E10.05: at most this share of the old value per automatic step
+COOLDOWN_DAYS = 7 # E10.05: between two automatic steps
+WATCH_DAYS = 14 # E10.07: observation window after an automatic step
+
+### E10.05: the only settings the bounded mode may change, and the smallest step of each
+AUTO_PARAMETERS: dict[str, float] = {
+    "profit.min_roi_pct": 0.5,
+    "profit.max_total_share_pct": 1,
+    "finance.max_utilization_pct": 1,
+}
+
+
+def _conf(n: float) -> float:
+    return round(n / (n + t.MIN_SAMPLES), 3) if n > 0 else 0.0
+
+
+def confidence(state: t.Learned, days: int | None) -> dict[str, dict]:
+    """E10.01: per learned value its sample, effective sample (paper trades weigh SHADOW_WEIGHT), a
+    confidence 0-1 and whether it is trusted (enough samples and MIN_DAYS of data)."""
+    auctions = state.won + state.lost
+    effective_auctions = auctions + t.SHADOW_WEIGHT * (state.shadow_won + state.shadow_lost)
+    long_enough = days is not None and days >= MIN_DAYS
+    out = {
+        "extra": {"value": [round(x, 3) for x in state.extra], "n": auctions, "effective_n": effective_auctions,
+                  "text": "Gebotsaufschlag je Preisklasse"},
+        "min_margin": {"value": state.min_margin, "n": auctions, "effective_n": effective_auctions,
+                       "text": "Mindestmarge eines Gewinnkaufs"},
+        "gain_scale": {"value": round(state.gain_scale, 3), "n": state.gain_samples, "effective_n": state.gain_samples,
+                       "text": "Vertrauen in die Marktwertprognose"},
+        "swap_edge": {"value": state.swap_edge, "n": state.regret_samples, "effective_n": state.regret_samples,
+                      "text": "Vorsprung für einen Platz-Tausch"},
+    }
+    for entry in out.values():
+        entry["confidence"] = _conf(entry["effective_n"])
+        entry["trusted"] = entry["effective_n"] >= t.MIN_SAMPLES and long_enough
+    return out
+
+
+def gated(state: t.Learned, days: int | None) -> t.Learned:
+    """E10.01 (flag learning_confidence): a value below its minimum sample or before MIN_DAYS is shown
+    but not used; the trader plans with its starting value instead. The forecast trust is gated already."""
+    trust = confidence(state, days)
+    return replace(
+        state,
+        extra=state.extra if trust["extra"]["trusted"] else (t.START_EXTRA,) * len(state.extra),
+        min_margin=state.min_margin if trust["min_margin"]["trusted"] else t.START_MARGIN,
+        swap_edge=state.swap_edge if trust["swap_edge"]["trusted"] else t.START_SWAP_EDGE,
+    )
+
+
+def margin_bias(state: t.Learned, opts: t.Options) -> dict | None:
+    """E10.01: the learned minimum margin was learned while sales were counted at 90 %. With a higher
+    sale ratio now it may be too high; then a reset is proposed (only an admin may import learned values)."""
+    if opts.sell_ratio > 90 and state.min_margin > t.START_MARGIN and state.shadow_won + state.won > 0:
+        return {"value": state.min_margin, "start": t.START_MARGIN,
+                "text": f"Die gelernte Mindestmarge ({state.min_margin:,} €) entstand mit einer Verkaufsquote von 90 %; "
+                        f"bei {opts.sell_ratio} % ist sie vermutlich zu hoch. Vorschlag: auf {t.START_MARGIN:,} € zurücksetzen."}
+    return None
+
+
+def proposals(opts: t.Options, state: t.Learned, inputs: dict) -> list[dict]:
+    """E10.03: proposed changes, each with the setting, old -> new, the expected benefit, the risk and
+    the data behind it. `inputs`: learned_sell_ratio, sales (instant sales seen), near (results of
+    rejected candidates followed on paper), profit (results of paper profit trades), forecast (h1 quality)."""
+    found: list[dict] = []
+    roi = opts.min_roi
+    near = [r for r in inputs.get("near") or [] if r is not None]
+    profit = [r for r in inputs.get("profit") or [] if r is not None]
+    forecast = inputs.get("forecast") or {}
+    ratio = inputs.get("learned_sell_ratio")
+    if ratio is not None and ratio >= 0.99 and opts.sell_ratio < 100 and (inputs.get("sales") or 0) >= 5:
+        found.append({
+            "id": "sell-ratio", "path": "finance.sell_ratio_pct", "before": opts.sell_ratio, "after": 100,
+            "benefit": f"Sofortverkäufe brachten {ratio:.0%} des Marktwerts; mit {opts.sell_ratio} % rechnet der Trader Gewinne kleiner als sie sind.",
+            "risk": "Fallen Verkaufserlöse künftig unter den Marktwert, wird ein Gewinn überschätzt.",
+            "basis": {"n": inputs.get("sales")},
+        })
+    if len(near) >= MIN_NEAR:
+        good = [r for r in near if r > 0]
+        if len(good) / len(near) >= 0.6 and median(near) > 0 and roi > 0:
+            after = max(0.0, round(roi - 1.0, 1))
+            found.append({
+                "id": "roi-lower", "path": "profit.min_roi_pct", "before": roi, "after": after,
+                "benefit": f"{len(good)} von {len(near)} abgelehnten Kandidaten hätten im Median {median(near):+,.0f} € gebracht.",
+                "risk": "Mehr Käufe mit kleinerem Puffer; ein schwächerer Markt trifft sie zuerst.",
+                "basis": {"n": len(near)},
+            })
+    if len(profit) >= MIN_PROFIT and median(profit) < 0:
+        found.append({
+            "id": "roi-higher-paper", "path": "profit.min_roi_pct", "before": roi, "after": round(roi + 2.0, 1),
+            "benefit": f"Die Gewinnkäufe auf Papier verloren im Median {median(profit):,.0f} € ({len(profit)} abgerechnet).",
+            "risk": "Weniger Gewinnkäufe.", "basis": {"n": len(profit)},
+        })
+    rate, n = forecast.get("hit_rate"), forecast.get("direction_n") or 0
+    if rate is not None and n >= MIN_DIRECTION and rate < 0.6:
+        found.append({
+            "id": "roi-higher-forecast", "path": "profit.min_roi_pct", "before": roi, "after": round(roi + 2.0, 1),
+            "benefit": f"Die Prognose traf die Richtung nur in {rate:.0%} von {n} Fällen; ein höherer Puffer schützt vor Fehlkäufen.",
+            "risk": "Weniger Gewinnkäufe.", "basis": {"n": n},
+        })
+    ### Two proposals on the same setting: the more cautious one (higher minimum return) wins
+    by_path: dict[str, dict] = {}
+    for p in found:
+        current = by_path.get(p["path"])
+        if current is None or (p["path"] == "profit.min_roi_pct" and p["after"] > current["after"]):
+            by_path[p["path"]] = p
+    out = list(by_path.values())
+    for p in out:
+        p["auto_allowed"] = p["path"] in AUTO_PARAMETERS
+    return out
+
+
+def bounded(path: str, before: float, after: float) -> float | None:
+    """E10.05: one automatic step towards `after`, at most STEP_SHARE of the old value (at least the
+    setting's smallest step). None for a setting the bounded mode may not change or no change."""
+    unit = AUTO_PARAMETERS.get(path)
+    if unit is None or after == before:
+        return None
+    limit = max(abs(before) * STEP_SHARE, unit)
+    step = max(-limit, min(limit, after - before))
+    value = before + step
+    ### On the setting's grid, never past the target
+    value = math.floor(value / unit) * unit if step > 0 else math.ceil(value / unit) * unit
+    value = min(value, after) if step > 0 else max(value, after)
+    if isinstance(before, int) and float(unit).is_integer():
+        value = int(value)
+    return None if value == before else round(value, 3)
+
+
+def judge(comparison: dict, days: int) -> str:
+    """E10.07: after an automatic step the real account (with the change) is compared with a reference
+    portfolio that kept the old configuration. "rollback" when the reference is clearly better after
+    the window, "keep" when the window passed without that, else "watch"."""
+    if days < WATCH_DAYS:
+        return "watch"
+    return "rollback" if comparison.get("verdict") == "besser als echt" else "keep"
+
+
+def choose_hold(projection: tuple[int, ...] | list[int], max_updates: int) -> tuple[int, int] | None:
+    """E06.01: the holding time (market value updates) with the best forecast gain per update, at most
+    `max_updates` (the updates left before the repay phase). None without a rising forecast."""
+    best: tuple[int, int] | None = None
+    for h, gain in enumerate(projection[:max(max_updates, 0)], start=1):
+        if gain > 0 and (best is None or gain / h > best[1] / best[0]):
+            best = (h, gain)
+    return best

@@ -39,7 +39,7 @@ from sqlalchemy import case, func, tuple_
 from sqlmodel import Session, delete, select
 
 from api.context import load_context
-from core import analytics, auctions, coach, finance, flags, learning, risk
+from core import adaptive, analytics, auctions, coach, finance, flags, learning, risk
 from core import reasons as rc
 from core import rules as strategy_rules
 from core import shadow_intelligence as si
@@ -63,8 +63,8 @@ from db.models import (
 )
 from kickbase import KickbaseAuthError, KickbaseClient, KickbaseError
 from kickbase import models as kb
-from sync import shadow_analysis, shadow_portfolios, shadow_retention
-from sync.learning import load_state
+from sync import learning_assist, shadow_analysis, shadow_portfolios, shadow_retention
+from sync.learning import load_state, record_version
 from sync.learning import sell_ratio as learned_sell_ratio
 from sync.strategy import StrategyStore
 
@@ -81,6 +81,7 @@ SHADOWS_PER_ROUND = 5
 SHADOW_KEEP = timedelta(days=120)
 ### Sales of profit positions ("turn" is the name before milestone 2); only these count for the stop-loss
 EXIT_PURPOSES = ("exit", "turn")
+HOLD_MAX = 5 # E06.01: the longest holding time the forecast is asked for, in market value updates
 EXIT_ORDER = ("SPORT", "ROTATE", "STOP", "TRAIL", "TURN", "TAKE", "TIME") # ROTATE: E06.03, only with its flag
 ### Debug rounds are kept this long
 DEBUG_KEEP = timedelta(days=21)
@@ -139,7 +140,7 @@ class TraderService:
         self._snapshots_pruned: dict[tuple[str, str], int] = {}
         ### E07.02: the check of the auction models per league and market value day
         self._auction_checks: dict[tuple[str, int], dict] = {}
-        self._hit_rates: dict[tuple[str, int], float | None] = {} # E08.01, per league and day
+        self._hit_rates: dict[tuple, float | int | None] = {} # E08.01/E10.01, per league and day
         ### E01.06: the inputs of the latest round per league and user, and the debug of simulated plans
         self._last_inputs: dict[tuple[str, str], tuple] = {}
         self._simulated: dict[int, dict] = {}
@@ -223,6 +224,11 @@ class TraderService:
             await asyncio.to_thread(shadow_portfolios.run, self, league, row, squad, budget.budget, market, now)
         except Exception:
             log.exception("Shadow portfolios failed for league %s", league.id)
+        ### E10.05/E10.07: a bounded learning step or the check of an earlier one, once a day, never fatal
+        try:
+            await asyncio.to_thread(learning_assist.run, self, league, row, now)
+        except Exception:
+            log.exception("Bounded learning failed for league %s", league.id)
         while self._pushes:
             user_id, title, message, tag = self._pushes.pop()
             await self._push(user_id, title, message, tag)
@@ -454,7 +460,9 @@ class TraderService:
 
     def _save_state(self, session: Session, state: t.Learned, key: str = STATE_KEY) -> None:
         row = session.get(ModelState, key) or ModelState(key=key)
-        row.data = state.dump()
+        data = state.dump()
+        record_version(session, key, row.data, data) # E10.06
+        row.data = data
         row.updated_at = utcnow()
         session.add(row)
 
@@ -661,6 +669,25 @@ class TraderService:
                     self._rule_notes(league.id, user_id, outcome.notes, now)
             rule_log = {"flag": rule_stage, "applied_to_round": applies_rules, "metrics": metrics, "rules": outcome.applied}
 
+        ### E10.01 (flag learning_confidence): learned values below their minimum sample, or before
+        ### 14 days of data, are shown but the trader plans with the starting values
+        def stage_of(name: str) -> tuple[str, bool]:
+            stage_now = flags.effective(flags.load(row.trader_flags), name, row.trader_live)
+            return stage_now, stage_now == flags.LIVE or (stage_now == flags.DRY_RUN and not row.trader_live)
+
+        learning_days = self._learning_days(league.id, now)
+        learned_raw = state
+        confidence_stage, confidence_applies = stage_of("learning_confidence")
+        if confidence_applies:
+            state = adaptive.gated(state, learning_days)
+        ### E06.01 (flag variable_hold): the holding time per candidate from its forecast, 1-5 updates,
+        ### never past the repay phase of the next matchday
+        hold_stage, hold_applies = stage_of("variable_hold")
+        upcoming_md = context.upcoming
+        hold_room = (min(HOLD_MAX, coach.updates_until(t.repay_from(upcoming_md.deadline), now))
+                     if upcoming_md is not None else HOLD_MAX)
+        holds: dict[str, int | None] = {}
+
         ### Only what really reached Kickbase counts: dry run entries ("planned") and failed calls
         ### never use up limits, never block a player and never make a profit or loss
         real = [h for h in history if h.status not in ("planned", "failed")]
@@ -687,10 +714,16 @@ class TraderService:
         def candidate(pid: str, position: int, status: int, team_id: str | None, average: int | None, value: int) -> t.Candidate:
             e = context.expectation(pid, position, status, team_id, average)
             points = histories.get(pid) or []
-            prediction = coach.forecast(points, self.automation.model, t.PROFIT_HOLD, context.match_points(pid))
-            raw_gain[pid] = prediction.projection[-1] if prediction else 0
+            horizon = HOLD_MAX if hold_stage != flags.OFF else t.PROFIT_HOLD
+            prediction = coach.forecast(points, self.automation.model, horizon, context.match_points(pid))
+            raw_gain[pid] = prediction.projection[t.PROFIT_HOLD - 1] if prediction else 0
             if prediction:
                 predicted[pid] = (value, prediction.next_change, raw_gain[pid])
+                if hold_stage != flags.OFF:
+                    pick = adaptive.choose_hold(prediction.projection, hold_room)
+                    holds[pid] = pick[0] if pick else None
+                    if pick and hold_applies:
+                        raw_gain[pid] = pick[1]
             return t.Candidate(
                 player_id=pid,
                 position=position,
@@ -1284,6 +1317,10 @@ class TraderService:
                 "conditional": conditional_log, "claimed_before": sorted(claimed_before),
             },
             "rotation": {"flag": stored_flags["capital_rotation"], "planned": rotation_log, "due": rotate_due},
+            "learning": {"flag": confidence_stage, "gated": confidence_applies, "days": learning_days,
+                         "model_version": t.MODEL_VERSION, "confidence": adaptive.confidence(learned_raw, learning_days)},
+            "hold": {"flag": hold_stage, "applied": hold_applies, "room": hold_room,
+                     "chosen": {pid: h for pid, h in holds.items() if h is not None}},
             ### E05.01: the roles of every squad player this round (display only)
             "roles": {
                 c.player_id: t.roles(c, bought[c.player_id].purpose if c.player_id in bought else None, own0, bench,
@@ -1415,6 +1452,13 @@ class TraderService:
                 self._snapshots_pruned[scope] = day
         except Exception:
             log.exception("Decision snapshots of league %s not stored", league_id)
+
+    def _learning_days(self, league_id: str, now: datetime) -> int | None:
+        """E10.01: on how many market value days the league's forecast was checked, once per day."""
+        key = ("days", league_id, analytics.market_value_day(now))
+        if key not in self._hit_rates:
+            self._hit_rates[key] = self.forecast_quality(league_id).get("days")
+        return self._hit_rates[key]
 
     def _hit_rate(self, league_id: str, now: datetime) -> float | None:
         """The forecast hit rate (E10.00) for the rules, once per league and day; None below 30 checks."""
