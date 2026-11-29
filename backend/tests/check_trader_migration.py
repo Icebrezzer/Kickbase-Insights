@@ -54,6 +54,7 @@ def main() -> None:
     from core import trader as t
     from db import create_db_engine, init_db
     from db.models import ModelState, ShadowTrade, TradeLog, TraderDebug, UserAutomation
+    from sync.trader import TraderService
 
     engine = create_db_engine(f"sqlite:///{path}")
     init_db(engine)
@@ -70,7 +71,8 @@ def main() -> None:
         learned = t.Learned.load(s.get(ModelState, "trader").data)
         assert (learned.extra, learned.min_margin, learned.won, learned.swap_edge) == ((0.2, 0.4, 0.6), 180000, 5, 90000), learned
         assert learned.forecast_pause == 0 and learned.direction_hits == 0, "new learned fields start at their defaults"
-        assert t.blend(learned, t.Learned()).extra == learned.extra, "the old values are the global base of every league"
+        isolated, _ = TraderService._load_states(s, "1001", "4242")
+        assert isolated == t.Learned(), "unattributed legacy global learning is retained but never loaded into a user's model"
         trades = s.exec(select(TradeLog)).all()
         assert {(r.kind, r.status) for r in trades} == {("bid", "won"), ("sell", "sold")}, "trades kept"
         shadow = s.exec(select(ShadowTrade)).one()

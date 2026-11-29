@@ -93,7 +93,7 @@ def _patch(proposal: dict) -> dict:
 
 def current(trader: TraderService, league_id: str, user_id: str) -> tuple[list[dict], dict]:
     version, opts = trader.configs.options(user_id, league_id)
-    state = trader.learned_for(league_id)
+    state = trader.learned_for(user_id, league_id)
     data = inputs(trader, league_id, user_id)
     found = adaptive.proposals(opts, state, data)
     for p in found:
@@ -104,14 +104,17 @@ def current(trader: TraderService, league_id: str, user_id: str) -> tuple[list[d
 def overview(trader: TraderService, league_id: str, user_id: str, trader_flags: object) -> dict:
     found, ctx = current(trader, league_id, user_id)
     days = trader.forecast_quality(league_id).get("days")
+    from sync.trader import _state_key as trader_state_key
+
     with Session(trader.engine) as session:
         auto = load_state(session, _state_key(league_id, user_id))
         versions = session.exec(select(ModelStateVersion).where(
-            ModelStateVersion.key.in_(["trader", f"trader:{league_id}"])).order_by(ModelStateVersion.id.desc()).limit(10)).all()
+            ModelStateVersion.key == trader_state_key(user_id, league_id)).order_by(ModelStateVersion.id)).all()
     stored = flags.load(trader_flags)
     return {
         "days": days, "min_days": adaptive.MIN_DAYS, "config_version": ctx["version"],
         "confidence": adaptive.confidence(ctx["state"], days),
+        "age_weighted_shadow": adaptive.age_weighted_shadow([(v.created_at, v.data) for v in versions], utcnow()),
         "margin_bias": adaptive.margin_bias(ctx["state"], ctx["opts"]),
         "proposals": found,
         ### W14.08: what the proposals rest on, per cause, and how many auctions from which source
@@ -121,7 +124,7 @@ def overview(trader: TraderService, league_id: str, user_id: str, trader_flags: 
                  "active": auto.get("active"), "pending": auto.get("pending"), "hold": auto.get("hold"), "log": (auto.get("log") or [])[-10:]},
         "flags": {name: stored[name] for name in ("learning_confidence", "variable_hold", FLAG)},
         "model_versions": [{"key": v.key, "at": v.created_at.isoformat(), "min_margin": v.data.get("min_margin"),
-                            "gain_ratio": v.data.get("gain_ratio"), "version": v.data.get("version")} for v in versions],
+                            "gain_ratio": v.data.get("gain_ratio"), "version": v.data.get("version")} for v in versions[-10:]],
     }
 
 

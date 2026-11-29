@@ -108,8 +108,8 @@ EXPORT_ABOUT = """Kickbase Insights autotrader export. Money in euro, times in U
 options: per league settings, limits in option_limits (min_play and min_avg_edge in percent, sell_window and
 starter_lock in minutes, lineup_share in percent of the money per bid, profit_share in percent of team value plus
 balance for all profit positions together, min_roi in percent net, credit_mode 0 none / 1 eleven / 2 also profit).
-Net profit = (value + gain) x conservative sell ratio - bid. learned: the global base model; learned_league:
-this league's own bid heights and auction counts; learned_effective: what this league trades with (blend).
+Net profit = (value + gain) x conservative sell ratio - bid. Learned values are isolated per user and league;
+learned, learned_league and learned_effective are compatibility views of that same isolated model.
 Bids use P(win) from the league's won auctions (rounds[].league_auctions, market[].p_win_at_low) when there
 are at least 8, maximizing P(win) x (worth - bid); else the learned extra. Fields of learned:
 extra = how far up the bid range (0 = low, 1 = high) per price class, min_margin = euro a profit buy must
@@ -123,6 +123,11 @@ shadows: paper trades, result = euro the paper trade made (buy) or the value cha
 To change parameters, upload JSON {"options": {...}, "learned": {...}} on the Automatik page (Import). Only
 the given keys change, everything is clamped to its limits."""
 STATE_KEY = "trader"
+
+
+def _state_key(user_id: str, league_id: str) -> str:
+    """W14.26: learned trader data is scoped to one user in one league."""
+    return f"{STATE_KEY}:{league_id}:{user_id}"
 
 
 @dataclass(frozen=True)
@@ -448,7 +453,7 @@ class TraderService:
                 session.commit()
                 return
             with self._learning():
-                base, local = self._load_states(session, league.id)
+                base, local = self._load_states(session, user_id, league.id)
                 for entry in rows:
                     if entry.player_id in listed:
                         if listed[entry.player_id].own_bid(user_id) is None:
@@ -473,7 +478,7 @@ class TraderService:
                             continue # The sync has not stored the transfer yet
                     entry.resolved_at = now
                     session.add(entry)
-                self._save_states(session, league.id, base, local)
+                self._save_states(session, user_id, league.id, base, local)
                 session.commit()
 
     @staticmethod
@@ -497,33 +502,33 @@ class TraderService:
         session.add(row)
 
     @staticmethod
-    def _load_states(session: Session, league_id: str) -> tuple[t.Learned, t.Learned]:
-        """The global base model and the league's own one (bid heights and auction counts)."""
-        return t.Learned.load(load_state(session, STATE_KEY)), t.Learned.load(load_state(session, f"{STATE_KEY}:{league_id}"))
+    def _load_states(session: Session, user_id: str, league_id: str) -> tuple[t.Learned, t.Learned]:
+        """Return the isolated model twice for compatibility with the old blend call sites."""
+        state = t.Learned.load(load_state(session, _state_key(user_id, league_id)))
+        return state, state
 
-    def _save_states(self, session: Session, league_id: str, base: t.Learned, local: t.Learned) -> None:
-        self._save_state(session, base)
-        self._save_state(session, local, f"{STATE_KEY}:{league_id}")
+    def _save_states(self, session: Session, user_id: str, league_id: str, base: t.Learned, local: t.Learned) -> None:
+        self._save_state(session, local, _state_key(user_id, league_id))
 
-    def learned_for(self, league_id: str) -> t.Learned:
-        """What one league trades with: global base, its own bid heights mixed in (`t.blend`)."""
+    def learned_for(self, user_id: str, league_id: str) -> t.Learned:
+        """The learned model for exactly one user and league."""
         with Session(self.engine) as session:
-            return t.blend(*self._load_states(session, league_id))
+            return self._load_states(session, user_id, league_id)[0]
 
     ### ==============================================================================================
     ### Shadow trades
     ### ==============================================================================================
 
     def _start_shadows(self, league_id: str, shadows: list[ShadowTrade], user_id: str = "") -> None:
-        """One open paper trade per player and kind in the league (whoever's trader started it), so the
-        same auction is never learned twice. Only the user whose trader started it sees it."""
+        """Keep one open paper trade per player and kind for this user; another user's samples stay separate."""
         if not shadows:
             return
         with Session(self.engine) as session:
             open_keys = set(
                 session.exec(
                     select(ShadowTrade.player_id, ShadowTrade.kind).where(
-                        ShadowTrade.league_id == league_id, ShadowTrade.status.in_(["watching", "holding"])
+                        ShadowTrade.league_id == league_id, ShadowTrade.user_id == user_id,
+                        ShadowTrade.status.in_(["watching", "holding"])
                     )
                 ).all()
             )
@@ -554,7 +559,7 @@ class TraderService:
                 ).all()
             )
             with self._learning(): # Read, learn and write without another round in between
-                base, local = self._load_states(session, league.id)
+                models = {uid: self._load_states(session, uid, league.id) for uid in {s.user_id for s in rows}}
                 ### Each paper trade with the sale ratio of the user whose trader started it (the default
                 ### for paper trades without an owner)
                 learned_ratio = learned_sell_ratio(session)
@@ -575,8 +580,8 @@ class TraderService:
                         ### What holding would have brought more, net of the sale ratio
                         s.result = int((s.value_after - s.market_value) * ratio)
                         if s.purpose != "rescue": # Forced sales say nothing about the swap edge
-                            base = t.after_regret(base, s.result)
-                            local = t.after_regret(local, s.result)
+                            base, local = models[s.user_id]
+                            models[s.user_id] = (t.after_regret(base, s.result), t.after_regret(local, s.result))
                         s.status = "done"
                     elif s.status == "watching":
                         if s.player_id in listed:
@@ -586,7 +591,8 @@ class TraderService:
                         sale = found.sale if found.state in (resolver.WON, resolver.LOST, resolver.TIE) else None
                         if sale is not None and sale.price != s.bid:
                             won = sale.price < s.bid
-                            base, local = _auction(base, local, s.market_value, won, s.bid, sale.price, t.SHADOW_WEIGHT)
+                            base, local = models[s.user_id]
+                            models[s.user_id] = _auction(base, local, s.market_value, won, s.bid, sale.price, t.SHADOW_WEIGHT)
                             s.winner_price = sale.price
                             if won:
                                 s.status, s.paid, s.won_day = "holding", s.bid, analytics.market_value_day(sale.date)
@@ -606,17 +612,20 @@ class TraderService:
                             continue
                         s.value_after = analytics.value_on_day(points, due) or points[-1][1]
                         s.result = int(s.value_after * ratio) - (s.paid or s.bid)
+                        base, local = models[s.user_id]
                         base = t.after_forecast(base, s.forecast_gain, s.value_after - s.market_value, t.SHADOW_WEIGHT)
                         local = t.after_forecast(local, s.forecast_gain, s.value_after - s.market_value, t.SHADOW_WEIGHT)
                         if s.purpose == "profit":
                             base = t.after_sale(base, s.result, t.SHADOW_WEIGHT)
                             local = t.after_sale(local, s.result, t.SHADOW_WEIGHT)
+                        models[s.user_id] = (base, local)
                         s.status = "done"
                     s.resolved_at = now if s.status in ("done", "lost", "expired") else None
                     session.add(s)
                 ### Shadow trades switched off: open ones are still closed for the statistics, nothing is learned
                 if learn:
-                    self._save_states(session, league.id, base, local)
+                    for user_id, (base, local) in models.items():
+                        self._save_states(session, user_id, league.id, base, local)
                 session.commit()
 
     ### ==============================================================================================
@@ -670,7 +679,7 @@ class TraderService:
             ### W14.09 (flag league_learning): the league's own margin, forecast trust and swap edge count too
             league_stage = flags.effective(flags.load(row.trader_flags), "league_learning", row.trader_live)
             league_local = league_stage == flags.LIVE or (league_stage == flags.DRY_RUN and not row.trader_live)
-            states = self._load_states(session, league.id)
+            states = self._load_states(session, user_id, league.id)
             state = t.blend(*states, local=league_local)
             shares = insight.winning_shares()
             won_auctions = insight.winning_auctions()
@@ -1739,9 +1748,8 @@ class TraderService:
                 session.add(entry)
             if bought is not None and bought.purpose == "profit" and profit is not None:
                 with self._learning():
-                    self._save_state(session, t.after_sale(t.Learned.load(load_state(session, STATE_KEY)), profit))
-                    league_key = f"{STATE_KEY}:{league.id}" # W14.09: the league's own model learns it too
-                    self._save_state(session, t.after_sale(t.Learned.load(load_state(session, league_key)), profit), league_key)
+                    key = _state_key(user_id, league.id)
+                    self._save_state(session, t.after_sale(t.Learned.load(load_state(session, key)), profit), key)
             session.commit()
         ### The sell ratio is learned from these events (sync.learning), only with booked proceeds
         if received is not None:
@@ -1769,7 +1777,7 @@ class TraderService:
         since = utcnow() - timedelta(days=days)
         with Session(self.engine) as session:
             row = session.get(UserAutomation, (user_id, league_id))
-            learned, league_learned = self._load_states(session, league_id)
+            learned, league_learned = self._load_states(session, user_id, league_id)
             trades = session.exec(
                 select(TradeLog).where(TradeLog.user_id == user_id, TradeLog.league_id == league_id, TradeLog.at >= since).order_by(TradeLog.at)
             ).all()
@@ -1816,7 +1824,7 @@ class TraderService:
             before_row = session.get(UserAutomation, (user_id, league_id))
             before = {
                 "options": t.Options.load(before_row.trader_options if before_row else None).__dict__,
-                "learned": t.Learned.load(load_state(session, STATE_KEY)).dump(),
+                "learned": t.Learned.load(load_state(session, _state_key(user_id, league_id))).dump(),
             }
         self.automation.record(
             user_id, league_id, "trader-import",
@@ -1831,8 +1839,9 @@ class TraderService:
                 imported = t.Options.load(row.trader_options)
             if learned is not None:
                 with self._learning():
-                    current = t.Learned.load(load_state(session, STATE_KEY)).dump()
-                    self._save_state(session, t.Learned.load({**current, **learned}))
+                    key = _state_key(user_id, league_id)
+                    current = t.Learned.load(load_state(session, key)).dump()
+                    self._save_state(session, t.Learned.load({**current, **learned}), key)
                     session.commit()
             session.commit()
         if options is not None:
@@ -2107,9 +2116,8 @@ class TraderService:
         return backtest.run(auctions, histories, matches, capital, ratio, folds)
 
     def reset_learning(self, user_id: str, league_id: str, scope: str) -> dict:
-        """Back to the starting values: `global` (the base model, all leagues) or `league` (this
-        league's bid heights). The values before go to the log, an import restores them."""
-        key = STATE_KEY if scope == "global" else f"{STATE_KEY}:{league_id}"
+        """Reset only this user's model in this league; `global` is retained as a legacy alias."""
+        key = _state_key(user_id, league_id)
         with self._learning(), Session(self.engine) as session:
             before = t.Learned.load(load_state(session, key)).dump()
             self._save_state(session, t.Learned(), key)
@@ -2190,7 +2198,7 @@ class TraderService:
             names = dict(
                 session.exec(select(Player.id, Player.last_name).where(Player.id.in_([s.player_id for s in shadows[:30]]))).all()
             )
-            state = t.blend(*self._load_states(session, league_id))
+            state = self._load_states(session, user_id, league_id)[0]
         trades = [t.Trade(r.at, r.kind, r.status, r.price, r.paid, r.profit, r.points_gain) for r in rows]
         trades += [t.Trade(s.resolved_at or s.at, "shadow", s.status, s.bid, s.paid, s.result) for s in shadows if s.kind == "buy"]
         weeks = t.weekly(trades)
@@ -2330,7 +2338,7 @@ def _reason_fields(found: list[str] | None, upgrade_code: str | None) -> dict:
 
 def _auction(base: t.Learned, local: t.Learned, value: int, won: bool, own: int, winner: int | None,
              weight: float = 1.0) -> tuple[t.Learned, t.Learned]:
-    """An auction teaches the global base and the league it happened in."""
+    """Update both compatibility views of the same user-and-league model."""
     return (t.after_auction(base, value, won, own, winner, weight), t.after_auction(local, value, won, own, winner, weight))
 
 

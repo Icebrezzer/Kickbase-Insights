@@ -586,9 +586,8 @@ async def trader_backtest(
 async def trader_reset(
     state: StateDep, league_id: LeagueIdDep, viewer: ViewerDep, scope: Annotated[str, Query(pattern="^(global|league)$")]
 ) -> dict:
-    """Resets the learned values to the starting ones: the global base or this league's bid heights.
-    Both are shared (by all leagues, by all members of the league), so only admins may. The old
-    values are in the log and can be imported back."""
+    """Resets this user's model for the selected league. `global` remains a legacy alias; other users
+    and leagues are never affected. The old values are in the log and can be imported back."""
     automation = _automation(state)
     if not state.settings.automation.may_tune_learning(viewer.user_id, viewer.name):
         raise HTTPException(403, "Gelernte Werte dürfen nur von KBI_AUTOMATION__TRADER_ADMINS zurückgesetzt werden.")

@@ -82,6 +82,9 @@ class Options:
     bench_strategy: int = 0
     ### Share of the released credit the trader may use (E04.07): 100 as before, less keeps a buffer
     credit_utilization: int = 100
+    ### W14.16: user-facing strategy parameters, effective only with strategy_parameters in dry_run/live
+    room_bid_extra: float = ROOM_EXTRA
+    turn_share_pct: float = 0.5
 
     @classmethod
     def load(cls, data: dict | None) -> Options:
@@ -103,7 +106,7 @@ class Options:
                 continue
             low, high = OPTION_LIMITS[f.name]
             number = min(max(number, low), high)
-            values[f.name] = number if f.name in ("min_gain", "min_roi") else int(number)
+            values[f.name] = number if f.name in ("min_gain", "min_roi", "room_bid_extra", "turn_share_pct") else int(number)
         return cls(**values)
 
 
@@ -176,6 +179,8 @@ OPTION_LIMITS: dict[str, tuple[float, float]] = {
     "sell_ratio": (50, 100),
     "bench_strategy": (0, 2),
     "credit_utilization": (0, 100),
+    "room_bid_extra": (0.0, 1.0),
+    "turn_share_pct": (0.0, 5.0),
 }
 
 
@@ -732,7 +737,7 @@ def exit_reason(p: Candidate, cost: int, peak: int | None, held_days: int, ratio
         return "STOP", f"Verlust {pnl / 1e3:+.0f} Tsd. € erreicht die Positionsgrenze"
     if opts.trailing_stop and peak is not None and int(peak * ratio) > cost and p.value <= peak * (1 - opts.trailing_stop / 100) and p.forecast <= 0:
         return "TRAIL", f"{(peak - p.value) / 1e3:.0f} Tsd. € unter dem Höchststand seit dem Kauf"
-    if p.forecast < 0 and (p.today < 0 or p.forecast <= -p.value * TURN_SHARE):
+    if p.forecast < 0 and (p.today < 0 or p.forecast <= -p.value * opts.turn_share_pct / 100):
         return "TURN", "Prognose dreht ins Minus"
     if pnl > 0 and further < min_margin:
         return "TAKE", f"Gewinn {pnl / 1e3:+.0f} Tsd. € gesichert, Halten bringt kaum mehr"
@@ -825,7 +830,7 @@ def best_bid(target: Candidate, worth: int, cap: int, markups: Sequence[float],
 
 
 ### ===============================================================================
-### Learning: a global base model, the bidding per league on top
+### Learning: pure model functions; persistence scope is per user and league in sync.trader
 ### ===============================================================================
 
 ### Version of the stored learning state; older states are read as they are (missing keys: defaults)
@@ -907,13 +912,9 @@ class Learned:
 
 
 def blend(base: Learned, league: Learned, local: bool = False) -> Learned:
-    """The model one league trades with: the global base for the forecast, the margin and the swap
-    edge; the bid heights mixed with the league's own, more of them the more auctions it had. A new
-    league starts with the global experience.
+    """Blend two supplied models for offline comparisons and legacy tests.
 
-    W14.09 (`local`, flag league_learning): the margin, the forecast trust and the swap edge are mixed
-    the same way, each by the league's own sample of it, and the forecast pause follows the league once
-    it has enough forecasts. Leagues with other markets then learn apart."""
+    Production persistence no longer supplies cross-user or cross-league models (S11)."""
     n = league.won + league.lost + SHADOW_WEIGHT * (league.shadow_won + league.shadow_lost)
     w = n / (n + LEAGUE_PRIOR)
     extra = tuple(round(w * mine + (1 - w) * theirs, 3) for mine, theirs in zip(league.extra, base.extra, strict=True))
