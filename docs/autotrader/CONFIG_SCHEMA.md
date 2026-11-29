@@ -52,6 +52,7 @@ Status: **Entwurf** (wird mit E02.01 verbindlich). Teil A beschreibt den Ist-Zus
              "weights": { "average": 0.6, "form": 0.4 }, "lookahead_matches": 3 },
   "bench": { "strategy": "full_cover", "max_price": 3000000, "max_total_budget": null },
   "auction": { "room_sale_window_min": 20, "room_bid_extra": 0.6, "bid_grid": 40, "min_auctions": 8 },
+  "exit": { "turn_share_pct": 0.5 },
   "learning": { "mode": "assisted", "shadow_enabled": true, "shadow_weight": 0.5, "min_samples": 10,
                 "auto_parameters": [] },
   "matchday": { "prepare_hours": 24, "final_minutes": 60, "starter_lock_min": 60, "rescue_override": false,
@@ -62,6 +63,11 @@ Status: **Entwurf** (wird mit E02.01 verbindlich). Teil A beschreibt den Ist-Zus
   "rules": []                        // E08.01: deklarative Regeln, siehe unten
 }
 ```
+
+Schema-Version 2 ergänzt zwei selektive Konstanten: `auction.room_bid_extra` (0–1, Standard 0,6) und
+`exit.turn_share_pct` (0–5 %, Standard 0,5 %). Änderungen erscheinen in Vorschau und unveränderlicher
+Konfigurationshistorie. Sie wirken erst mit Flag `strategy_parameters` in `dry_run` oder `live`; `off`
+und `shadow` verwenden exakt die bisherigen Codewerte. Sicherheits- und Ressourcenlimits bleiben fest.
 
 ### Validierungsregeln (E02.02)
 

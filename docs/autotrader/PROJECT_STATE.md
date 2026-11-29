@@ -1,6 +1,6 @@
 # Projektstatus Auto-Trader 3.0
 
-**Zuletzt aktualisiert:** 29.11.2026 · **Branch:** `codex/autotrader-3` · **Basis:** `4b85715` (`codex/autotrader-2-audit`)
+**Zuletzt aktualisiert:** 29.11.2026 · **Branch:** `codex/autotrader-3-audit-w14` · **geprüfte Basis:** `7c4ba5ce2c2aa3d5aeb1ed3f9e918bb76e502267`
 
 ## Kurzfassung
 
@@ -16,7 +16,8 @@
 
 ## Welle 14 (Audit-Stabilisierung, Branch `codex/autotrader-3-audit-w14`)
 
-- 14A (Finanzsicherheit) und W14.04 (Lern-Rollback) umgesetzt und gepusht, CI grün (`6446933`). 14C (W14.06–W14.10) und W14.21 (KI-29) gepusht. Rest von 14B und 14D gepusht. 14E gepusht. 14F (UI, Review, Abschlussregression, Bericht) lokal fertig, Suite 36/36 zweimal grün. Offen: W14.16-Umsetzung, Lastbegrenzung der Portfolios, E11.01. Abschlussbericht: `AUDIT_W14.md` Abschnitt 7. Befunde und Nachweise: `AUDIT_W14.md`; Pakete: `workpackages/W14-stabilization.md`.
+- Der W14-Abschlussstand bei `7c4ba5c` wurde auditiert; der finale UI-Audit-Artifact `903e372` (Phone/Tablet/Desktop) wurde gelesen. Lokal neu: W14.25 Dependency Gate (`2d7e98d`, `b1a8ed5`, `69ce061`), Scheduler-Budget (`2ed9382`), Standardisolation der Lernmodelle (`2894963`), Shadow-Bericht mit Altersgewichtung (`205314c`, `85207f1`) und zwei gezielt konfigurierbare Konstanten (`3940db3`). Alle Änderungen bleiben auf diesem Branch; kein Push, keine echten Kickbase-Schreibzugriffe.
+- Offen bis CI/Runtime-Abnahme: Backend-Repros, PostgreSQL-Job und reales Trader-p95 nach den Scheduler-Änderungen. E11.01 und die Ursache des im Tablet-Artefakt sichtbaren Planner-Streifens bleiben offen. Das README bekannte Planner-Kreisproblem wurde mangels neuem Screenshot-Repro nicht verändert.
 - Bis zu einem Image mit 14A/14B sollten `conditional_repayment`, `upgrade_financing`, `capital_rotation` und `bounded_learning` nicht über `shadow` hinaus geschaltet werden.
 
 ## Umgesetzte Pakete
@@ -47,15 +48,16 @@
 - **Gebotsvarianten aus den Aufschlags-Quartilen der Liga** statt ±10.000 € um das Standardgebot (`c39f4fc`). In der Demo spannen sie bis 12,3 Mio. €; ohne 8 Liga-Auktionen gilt das alte Verhalten.
 - Details: `WAVE6_HANDOVER.md` (Bericht von ChatGPT, Stand vor dem Merge) und `workpackages/E03-shadow-intelligence.md`.
 
-## Testlage (29.11.2026, lokal Windows/Python 3.12)
+## Testlage (Basisstand vs. Folgeprüfung, lokal Windows 29.11.2026)
 
 - Volle Suite 27/27 grün (neu: `check_trader_rules` 59, `check_trader_rotation` 56, `check_trader_portfolios` 35 Prüfungen; Planvergleich vor/nach Welle 9, 10 und 11 identisch):
   - Ruff;
   - alle CI-Skripte, darunter `check_trader_safety` (2.121), `check_trader_finance` (636), `check_trader_auctions` (33), `check_strategy_config`, `check_strategy_store`, `check_feature_flags`, `check_trader_reasons`, `check_trader_forecast_quality` und der Smoke-Test;
   - die 13 Welle-6-Tests (`unittest discover -p check_shadow*.py`) und der Aufbewahrungs-Benchmark (100.000 Zeilen, Batch in 61 ms);
   - der Migrationstest gegen `ebf50d3` und die Export-Analyse.
-- Frontend lokal **nicht** gebaut (kein Node); das übernimmt die CI.
-- Bekannt: KI-29, ein seltener Start-Wettlauf im Smoke-Test (Login und Sync legen gleichzeitig den Nutzer an).
+- Für die Folgeänderungen: Dependency-Policy-Repros grün; Frontend-Typecheck, Produktionsbuild und 6 API-Tests grün; `compileall` und `git diff --check` grün.
+- Backend-Repros/Ruff/PostgreSQL **nicht ausgeführt**: nur Python 3.10 ohne `sqlmodel`, Projekt verlangt Python ≥3.12; keine passende lokale Runtime gefunden. CI für die neuen Commits steht aus. UI-Audit-Artifact des Basisstands geprüft, aber nach den Änderungen noch nicht neu erzeugt.
+- Reales Trader-Runden-p95 nach asynchroner Portfolio-Queue nicht gemessen; Benchmark und Shadow-Zeitraum sind offen.
 
 ## Was noch offen ist
 
@@ -72,7 +74,7 @@
 
 ## Offene Entscheidungen beim Auftraggeber
 
-MASTERPLAN §7: Risikobereitschaft, globales Lernen, Release-Rhythmus und Tag-Pinning, SQLite oder PostgreSQL.
+MASTERPLAN §7: Risikobereitschaft, Release-Rhythmus und Tag-Pinning, SQLite oder PostgreSQL. Lerndaten bleiben bis zu einer ausdrücklichen, späteren Zustimmung je Nutzer und Liga isoliert.
 
 ## Für die nächste KI
 

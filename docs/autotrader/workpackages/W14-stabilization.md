@@ -15,21 +15,24 @@ Befunde, Ursachen, Lösungen und Nachweise: `../AUDIT_W14.md`. Branch `codex/aut
 | W14.06 Auction Resolver | 14C | P1 | done | `97b97b1` |
 | W14.07 Verpflichtungsregister Portfolios | 14C | P1 | done | `82ab9c3` |
 | W14.08 Lern-Pipeline mit ShadowAnalysis | 14C | P1 | done | `ea06413` |
-| W14.09 Liga-Lernmodell | 14C | P1 | done (Flag `league_learning`; Zustimmung zur globalen Nutzung offen) | `12285dd` |
+| W14.09 Liga-Lernmodell | 14C | P1 | done; globales Lernen später standardmäßig isoliert (W14.27) | `12285dd` |
 | W14.10 Haltedauer durchgängig | 14C | P1 | done | `ea4510f` |
 | W14.13 Empirische Stressabschläge | 14D | P2 | done | `97c55d0` |
 | W14.14 Auktionsmodell, Quellen | 14D | P2 | done (Ausweis der Quellen; Kalibrierung seit E07.02) | `0a25086` |
 | W14.15 Tilgungsplan | 14D | P2 | done (Nutzen an echten Daten offen) | `97c55d0` |
-| W14.16 Configuration Engine | 14D | P2 | Inventar erstellt, Umsetzung offen | – |
+| W14.16 Configuration Engine | 14D | P2 | zwei nutzerrelevante Werte in Schema v2 ergänzt; Flag `strategy_parameters` off; Backend-Test ausstehend | `3940db3` (+ Option-Grundlage in `2894963`) |
 | W14.21 KI-29 | 14E | P2 | done | `434ebb4` |
 | W14.17 Auktionsmodell-Performance | 14E | P2 | done | `61c7e68` |
 | W14.18 Planungs-Performance | 14E | P2 | done | `61c7e68` |
-| W14.19 Portfolio-Performance | 14E | P2 | done (Lastbegrenzung bei hoher Systemlast offen) | `e225250` |
+| W14.19 Portfolio-Performance | 14E | P2 | begrenzte asynchrone Queue und CI-Repro ergänzt; CI und reales Trader-p95 ausstehend | `2ed9382` |
 | W14.20 Datenbank und Aufbewahrung | 14E | P2 | done | `e225250` |
 | W14.22 Docker und Abhängigkeiten | 14E | P2 | done (Image-Build nach Push in CI) | `52f1bee` |
 | W14.21 Portfolio-Grenze parallel | 14F-Review | P2 | done | `fb6ece9` |
 | W14.23 UI/UX-Audit | 14F | P2 | done (lokal nicht gebaut; CI-Build und ui-audit nach Push) | `fb6ece9` |
 | W14.24 Abschlussregression | 14F | P0 | done: Suite 36/36 zweimal, Pläne identisch, Benchmark | – |
 | Abschlussbericht | 14F | – | `AUDIT_W14.md` Abschnitt 7 | – |
+| W14.25 Dependency Gate | Audit-Nachtrag | P1 | High/Critical blockierend; CVE-Allowlist mit Ablauf, Owner und Grund | `2d7e98d`, `b1a8ed5`, `69ce061` |
+| W14.27 Lernisolation | Audit-Nachtrag | P1 | Laden/Schreiben und Shadow-Beobachtungen strikt je Nutzer und Liga; DB-Test ergänzt, lokal blockiert | `2894963` |
+| W14.28 Altersgewichtung | Audit-Nachtrag | P2 | Halbwertszeit 30 Tage, Mindest-n 10, nur Shadow-Bericht; reine Logiktests mangels Python ≥3.12 nicht ausgeführt | `205314c`, `85207f1` |
 
 Der begrenzte Lernmodus (`bounded_learning`) ist nach 14C technisch freigabefähig. Er sollte aber erst nach ≥ 14 Tagen gesammelter Daten auf `live` gehen.
