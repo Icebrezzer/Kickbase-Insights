@@ -11,8 +11,8 @@ from sqlmodel import Session, SQLModel  # noqa: E402
 
 from core import trader as t  # noqa: E402
 from db import create_db_engine  # noqa: E402
-from sync.learning import load_state  # noqa: E402
-from sync.trader import _state_key  # noqa: E402
+from db.models import ModelState  # noqa: E402
+from sync.trader import TraderService, _state_key  # noqa: E402
 
 
 def main() -> None:
@@ -23,16 +23,19 @@ def main() -> None:
     assert key_a != key_b
     with Session(engine) as session:
         state_a = t.Learned(extra=(0.8, 0.8, 0.8), won=20).dump()
-        from db.models import ModelState
-
-        session.add(ModelState(key=key_a, data=state_a))
+        shared_legacy = t.Learned(extra=(0.3, 0.3, 0.3), won=100).dump()
+        session.add_all([ModelState(key=key_a, data=state_a), ModelState(key="trader", data=shared_legacy),
+                         ModelState(key="trader:league", data=shared_legacy)])
         session.commit()
     with Session(engine) as session:
-        seen_a = t.Learned.load(load_state(session, key_a))
-        seen_b = t.Learned.load(load_state(session, key_b))
+        seen_a = TraderService._load_states(session, "user-a", "league")[0]
+        seen_b = TraderService._load_states(session, "user-b", "league")[0]
     assert seen_a.extra == (0.8, 0.8, 0.8) and seen_a.won == 20
     assert seen_b == t.Learned(), "user A's model must not affect user B"
     assert _state_key("user-a", "league-2") != key_a, "league models must also be isolated"
+    with Session(engine) as session:
+        league_b = TraderService._load_states(session, "user-a", "league-2")[0]
+    assert league_b == t.Learned(), "one league's model must not affect another league"
     engine.dispose()
     print("W14 model isolation checks passed.")
 
