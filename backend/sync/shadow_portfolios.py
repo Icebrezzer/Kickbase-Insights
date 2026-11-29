@@ -169,8 +169,8 @@ def schedule(trader: TraderService, league: League, row: UserAutomation, squad: 
             submitted += 1
         except Exception:
             with _RUNNING_LOCK:
+                _RUN_SLOTS.release()
                 _RUNNING.discard(portfolio_id)
-            _RUN_SLOTS.release()
             log.exception("Could not schedule shadow portfolio %s", portfolio_id)
     return submitted
 
@@ -215,8 +215,8 @@ def _run_scheduled(trader: TraderService, league: League, row: UserAutomation, s
         log.exception("Shadow portfolio %s failed", portfolio_id)
     finally:
         with _RUNNING_LOCK:
+            _RUN_SLOTS.release()
             _RUNNING.discard(portfolio_id)
-        _RUN_SLOTS.release()
 
 
 def _settle(trader: TraderService, session: Session, league_id: str, portfolio: ShadowPortfolio,
