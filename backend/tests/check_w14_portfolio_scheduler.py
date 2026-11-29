@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+import tempfile
 import threading
 import time
 from collections import Counter
@@ -22,7 +23,8 @@ from sync import shadow_portfolios  # noqa: E402
 
 
 def main() -> None:
-    engine = create_db_engine("sqlite://")
+    database_dir = tempfile.TemporaryDirectory()
+    engine = create_db_engine(f"sqlite:///{Path(database_dir.name, 'scheduler.sqlite').as_posix()}")
     SQLModel.metadata.create_all(engine)
     now = datetime(2026, 11, 29, 12, tzinfo=UTC)
     trader = SimpleNamespace(engine=engine, _latest={})
@@ -63,6 +65,13 @@ def main() -> None:
     def wait_finished(target: int) -> None:
         with condition:
             assert condition.wait_for(lambda: finished >= target, timeout=3), f"workers finished {finished}, expected {target}"
+        deadline = time.monotonic() + 3
+        while time.monotonic() < deadline:
+            with shadow_portfolios._RUNNING_LOCK:
+                if not shadow_portfolios._RUNNING:
+                    return
+            time.sleep(0.01)
+        raise AssertionError("scheduler workers did not commit and release their slots")
 
     try:
         with patch.object(shadow_portfolios, "_run_one", side_effect=slow_run):
@@ -86,7 +95,14 @@ def main() -> None:
             assert sum(p.last_run_at is not None and p.last_run_at > now - timedelta(hours=2) for p in rows) == 5
     finally:
         release.set()
+        deadline = time.monotonic() + 3
+        while time.monotonic() < deadline:
+            with shadow_portfolios._RUNNING_LOCK:
+                if not shadow_portfolios._RUNNING:
+                    break
+            time.sleep(0.01)
         engine.dispose()
+        database_dir.cleanup()
     print("All W14 portfolio scheduler checks passed.")
 
 
