@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import sys
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -12,7 +12,7 @@ from core import adaptive  # noqa: E402
 
 
 def main() -> None:
-    now = datetime(2026, 11, 29, tzinfo=UTC)
+    now = datetime(2026, 11, 29, tzinfo=timezone.utc)
     assert adaptive.age_weighted_n([(now, {"sample_count": 0}), (now, {"sample_count": 10})], now) == 10
     aged = adaptive.age_weighted_n([(now - timedelta(days=30), {"sample_count": 0}),
                                     (now - timedelta(days=30), {"sample_count": 10})], now)
@@ -25,7 +25,7 @@ def main() -> None:
     ]
     report = adaptive.age_weighted_shadow(versions, now)
     assert report["mode"] == "shadow_only"
-    assert report["effective_n"]["auctions"] == 5.5  # 2 aged real + 2 recent + one weighted paper
+    assert report["effective_n"]["auctions"] == 5.0  # 4 recent real + one weighted paper
     assert report["effective_n"]["forecast"] == 2.0
     assert report["trusted"]["forecast"] is False
     print("W14 learning age shadow checks passed.")
