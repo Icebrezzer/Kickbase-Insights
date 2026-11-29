@@ -14,6 +14,7 @@ predicts the later auctions of the league better than v1 (time-split check, Brie
 
 from __future__ import annotations
 
+import bisect
 import random
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -92,6 +93,52 @@ def p_win_v1(rows: Sequence[Auction], value: int, share: float) -> float | None:
     if len(markups) < t.MIN_AUCTIONS:
         return None
     return sum(1 for m in markups if m < share - 1e-9) / len(markups)
+
+
+@dataclass(frozen=True)
+class Prepared:
+    """W14.17: the auctions of a league at one moment, sorted by markup with cumulative age weights, for
+    the league and per price class. p_win_v2 asks it once per bid of the grid: a binary search instead of
+    weighing every auction again."""
+    league: tuple[tuple[float, ...], tuple[float, ...]]
+    classes: dict[int, tuple[tuple[float, ...], tuple[float, ...]]]
+    count: int
+
+    def p_win(self, value: int, share: float) -> float | None:
+        if self.count < t.MIN_AUCTIONS:
+            return None
+        league, _ = _below(self.league, share)
+        in_class, w = _below(self.classes.get(coach.price_class(value), ((), ())), share)
+        mix = w / (w + CLASS_PRIOR)
+        return mix * in_class + (1 - mix) * league
+
+
+def _cumulative(pairs: list[tuple[float, float]]) -> tuple[tuple[float, ...], tuple[float, ...]]:
+    pairs.sort()
+    markups, sums, total = [], [], 0.0
+    for markup, weight in pairs:
+        total += weight
+        markups.append(markup)
+        sums.append(total)
+    return tuple(markups), tuple(sums)
+
+
+def _below(prepared: tuple[tuple[float, ...], tuple[float, ...]], share: float) -> tuple[float, float]:
+    markups, sums = prepared
+    if not sums:
+        return 0.0, 0.0
+    index = bisect.bisect_left(markups, share - 1e-9)
+    total = sums[-1]
+    return ((sums[index - 1] if index else 0.0) / total if total else 0.0), total
+
+
+def prepare(rows: Sequence[Auction], now: datetime) -> Prepared:
+    """W14.17: the age weights of every auction once per round."""
+    weighted = [(a.markup, 0.5 ** (max((now - a.date).total_seconds(), 0) / 86_400 / HALF_LIFE_DAYS), coach.price_class(a.value)) for a in rows]
+    classes: dict[int, list[tuple[float, float]]] = {}
+    for markup, weight, klass in weighted:
+        classes.setdefault(klass, []).append((markup, weight))
+    return Prepared(_cumulative([(m, w) for m, w, _ in weighted]), {k: _cumulative(v) for k, v in classes.items()}, len(rows))
 
 
 def p_win_v2(rows: Sequence[Auction], value: int, share: float, now: datetime) -> float | None:

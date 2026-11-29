@@ -20,6 +20,7 @@ forecast's reliability and how much more a swap target has to rise.
 from __future__ import annotations
 
 import contextlib
+import functools
 import math
 from collections import defaultdict
 from collections.abc import Callable, Iterable, Sequence
@@ -247,7 +248,15 @@ class Candidate:
 
 
 def best_of(squad: Sequence[Candidate]) -> coach.Eleven:
-    return coach.best_eleven([coach.LineupCandidate(p.player_id, p.position, p.expected, p.value) for p in squad])
+    """The best eleven of `squad`. W14.18: one planning round asks for the same squad many times (cover
+    checks, upgrades, liquidation); the answer depends only on these four values per player, in this
+    order, so it is cached on them (bounded; the Eleven is immutable)."""
+    return _best_of(tuple((p.player_id, p.position, p.expected, p.value) for p in squad))
+
+
+@functools.lru_cache(maxsize=4096)
+def _best_of(key: tuple[tuple[str, int, float, int], ...]) -> coach.Eleven:
+    return coach.best_eleven([coach.LineupCandidate(pid, position, expected, value) for pid, position, expected, value in key])
 
 
 ### How much bench the squad keeps (E05.02). FULL is the rule of 2.0 and the default everywhere:

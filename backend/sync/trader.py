@@ -841,11 +841,13 @@ class TraderService:
         bench_flag = flags.effective(stored_flags, "flexible_bench", row.trader_live)
         marginal_bids = applies("marginal_bid") # E07.04
         use_v2 = applies("auction_model_v2") and auction_check["v2_better"]
+        ### W14.17: the age weights once per round, not once per bid of the grid
+        prepared_auctions = auctions.prepare(won_auctions, now) if use_v2 else None
 
         def chance(c: t.Candidate) -> Callable[[int], float | None] | None:
             if not use_v2 or c.value <= 0:
                 return None
-            return lambda bid: auctions.p_win_v2(won_auctions, c.value, (bid - c.value) / c.value, now)
+            return lambda bid: prepared_auctions.p_win(c.value, (bid - c.value) / c.value)
         bench_wanted = t.bench_mode(opts.bench_strategy, stage)
         bench = bench_wanted if applies("flexible_bench") else t.BENCH_FULL
         team_value = sum(p.market_value or 0 for p in squad.players)

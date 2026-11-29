@@ -79,6 +79,10 @@ from db.models import (
 from kickbase.models import ScoutedPlayer
 from sync.learning import achievement_mode, bidder_model
 
+### W14.18: purchases per league and data state, shared by the trader rounds and the pages (oldest out first)
+_PURCHASES: dict[tuple, list] = {}
+_PURCHASES_KEPT = 16
+
 ### Overpay is read from the purchases of the last weeks once there are enough of them
 RECENT_DAYS = 45
 ### The balance correction never moves an estimate further than this
@@ -509,9 +513,26 @@ class Insights:
 
     def _purchases(self) -> list[analytics.Purchase]:
         if self._purchase_cache is None:
-            records = self._transfer_records()
-            histories = self._histories(list({t.player_id for t in records}))
-            self._purchase_cache = analytics.kickbase_purchases(records, lambda player_id: histories.get(player_id) or [])
+            ### W14.18: the purchases change only with new transfers or new market values; every trader round
+            ### and page used to rebuild them. Kept across instances on exactly those data states (bounded)
+            from sqlalchemy import func
+
+            try:
+                count, last = self.session.exec(select(func.count(), func.max(Transfer.date)).where(Transfer.league_id == self.league_id)).one()
+                synced = self.session.exec(select(func.max(MarketValueHistory.synced_at))).one()
+                key: tuple | None = (str(self.session.get_bind().url), self.league_id, self.season.started_at, count, last, synced)
+            except (TypeError, ValueError, AttributeError):
+                key = None # No readable data state (a test double): computed here, not shared
+            cached = _PURCHASES.get(key) if key is not None else None
+            if cached is None:
+                records = self._transfer_records()
+                histories = self._histories(list({t.player_id for t in records}))
+                cached = analytics.kickbase_purchases(records, lambda player_id: histories.get(player_id) or [])
+                if key is not None:
+                    _PURCHASES[key] = cached
+                while len(_PURCHASES) > _PURCHASES_KEPT:
+                    _PURCHASES.pop(next(iter(_PURCHASES)))
+            self._purchase_cache = cached
         return self._purchase_cache
 
     def _player_out(
