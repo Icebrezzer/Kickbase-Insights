@@ -1140,8 +1140,12 @@ def main() -> None:
         judged = learning_assist.run(trader, league, live_row, day1 + timedelta(days=17))
         with Session(state.engine) as s:
             check(not s.get(ShadowPortfolio, reference.id).active, "after the window the reference is stopped")
-        check(judged in ("keep", "rollback") and (judged == "keep") == (configs.options("1001", "4242")[1].min_roi == roi_after),
-              f"the step is kept or rolled back ({judged})")
+        ### W14.04: without enough comparable days (the demo world) the step is not judged, kept, and holds further steps
+        kept = configs.options("1001", "4242")[1].min_roi == roi_after
+        check(judged in ("keep", "rollback", "unassessable") and kept == (judged != "rollback"), f"the step is judged or marked not assessable ({judged})")
+        if judged == "unassessable":
+            check(client.get("/api/automation/trader/learning").json()["auto"]["hold"], "not assessable: further steps on hold")
+            check(client.post("/api/automation/trader/learning/release-hold").json()["released"], "the user releases the hold")
         client.put("/api/automation/settings", json={**page, "trader": True, "traderLive": False})
         trader._last_inputs.clear()
         trader._pushes.clear()

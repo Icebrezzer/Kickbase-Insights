@@ -154,6 +154,9 @@ def judge(comparison: dict, days: int) -> str:
     the window, "keep" when the window passed without that, else "watch"."""
     if days < WATCH_DAYS:
         return "watch"
+    ### W14.04: without enough comparable days the step is neither good nor bad
+    if str(comparison.get("verdict", "")).startswith("zu wenig Daten"):
+        return "unassessable"
     return "rollback" if comparison.get("verdict") == "besser als echt" else "keep"
 
 

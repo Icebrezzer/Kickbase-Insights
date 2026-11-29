@@ -318,6 +318,15 @@ async def trader_learning_accept(state: StateDep, league_id: LeagueIdDep, viewer
     return {"version": row.version, "created_by": row.created_by}
 
 
+@router.post("/automation/trader/learning/release-hold")
+async def trader_learning_release(state: StateDep, league_id: LeagueIdDep, viewer: ViewerDep) -> dict:
+    """W14.04: after an experiment that could not be judged, allow further bounded steps again."""
+    from sync import learning_assist
+
+    released = await asyncio.to_thread(learning_assist.release_hold, _automation(state).trader, league_id, viewer.user_id)
+    return {"released": released}
+
+
 @router.get("/automation/trader/portfolios")
 async def trader_portfolios(state: StateDep, league_id: LeagueIdDep, viewer: ViewerDep) -> dict:
     """E09.05/E09.06: the shadow portfolios of this league with their figures, the comparison with the

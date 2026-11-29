@@ -58,6 +58,8 @@ jobs:
         run: python tests/check_trader_stress.py
       - name: Wave 14A financial safety (max bid, collateral register, every auction outcome)
         run: python tests/check_w14_finance.py
+      - name: Wave 14B learning safety (rollback of one parameter, restarts, conflicts)
+        run: python tests/check_w14_learning.py
       - name: Security fuzzing and auction intelligence (E11.04, E07.03-E07.05)
         run: python tests/check_trader_fuzz.py
       - name: SQLite backup and restore (E11.06)
