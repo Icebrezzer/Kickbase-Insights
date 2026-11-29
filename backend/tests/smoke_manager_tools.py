@@ -601,8 +601,12 @@ def main() -> None:
         settings_now = client.get("/api/automation/settings").json()
         check(settings_now["traderOptions"]["sellRatio"] == 100 and settings_now["traderOptions"]["upgradeCrossPosition"] is True,
               "the settings page gets both options")
+        settings_now["traderOptions"].update(roomBidExtra=0.8, turnSharePct=1.2)
         saved = client.put("/api/automation/settings", json=settings_now)
-        check(saved.status_code == 200 and saved.json()["traderOptions"]["sellRatio"] == 100, "saving the settings page keeps them")
+        saved_options = saved.json()["traderOptions"]
+        check(saved.status_code == 200 and saved_options["sellRatio"] == 100 and
+              saved_options["roomBidExtra"] == 0.8 and saved_options["turnSharePct"] == 1.2,
+              "saving the settings page keeps all selected options")
         state.automation.trader._last_debug.clear()
         state.automation.trader._plan(league, state.automation.get_settings("1001", "4242"), squad_l, 5_000_000, market_l, utcnow())
         with Session(state.engine) as s:
@@ -654,7 +658,7 @@ def main() -> None:
         schema = client.get("/api/automation/trader/schema")
         settings_page = client.get("/api/automation/settings").json()["traderOptions"]
         by_option = {s["option"]: s for s in schema.json()["settings"] if s["option"]}
-        check(schema.status_code == 200 and schema.json()["schema_version"] == 1 and len(by_option) == len(settings_page),
+        check(schema.status_code == 200 and schema.json()["schema_version"] == 2 and len(by_option) == len(settings_page),
               f"configuration schema ({schema.status_code}, {len(by_option)} options, settings page {len(settings_page)})")
 
         ### E02.08: feature flags per league, off by default, strict, live only confirmed and with live trading

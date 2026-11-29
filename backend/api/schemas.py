@@ -650,6 +650,8 @@ class TraderOptionsIn(Schema):
     upgrade_cross_position: bool = False # A formation change is judged by the points (E05.08)
     bench_strategy: int = Field(0, ge=0, le=2) # 0 full, 1 minimal, 2 none between matchdays (flag flexible_bench)
     credit_utilization: int = Field(100, ge=0, le=100) # % of the released credit the trader may use
+    room_bid_extra: float = Field(0.6, ge=0, le=1, allow_inf_nan=False) # W14.16: factor, strategy_parameters only
+    turn_share_pct: float = Field(0.5, ge=0, le=5, allow_inf_nan=False) # W14.16: forecast turn threshold, strategy_parameters only
 
 
 class AutomationSettingsIn(Schema):

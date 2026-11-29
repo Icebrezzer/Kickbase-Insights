@@ -218,6 +218,7 @@ function SettingsCard({ initial }: { initial: AutomationSettings }) {
                   hint="Verdrängt ein Neuzugang einen Spieler anderer Position (neue Formation), zählen die erwarteten Punkte am nächsten Spieltag und in den nächsten 3 Spielen statt des Punkteschnitts des Verdrängten."
                 />
                 <OptionField label="Anteil des freien Budgets je Startelf-Gebot (%)" value={opts.lineupShare} min={10} max={100} onCommit={(lineupShare) => setOption({ lineupShare })} />
+                <OptionField label="Gebotsaufschlag nach Platzverkauf (Faktor)" hint="0,6 = bis zu 60 % zusätzlich. Wirkt nur mit strategy_parameters ab dry_run; off und shadow behalten den Code-Standard." value={opts.roomBidExtra} min={0} max={1} decimals onCommit={(roomBidExtra) => setOption({ roomBidExtra })} />
               </OptionGroup>
               <OptionGroup title="Gewinnhandel">
                 <OptionField label="Sofortverkauf bringt (% des Marktwerts)" hint="Kickbase zahlt beim Verkauf an Kickbase den vollen Marktwert (100). 90 ist die frühere vorsichtige Annahme. Gilt auch für Kredit und Rettung" value={opts.sellRatio} min={50} max={100} onCommit={(sellRatio) => setOption({ sellRatio })} />
@@ -227,6 +228,7 @@ function SettingsCard({ initial }: { initial: AutomationSettings }) {
                 <OptionField label="Verkauf bei Verlust je Position (%, 0 = aus)" hint="Netto nach Sofortverkauf, gemessen am Kaufpreis, solange die Prognose nicht steigt" value={opts.positionStop} min={0} max={100} onCommit={(positionStop) => setOption({ positionStop })} />
                 <OptionField label="Trailing-Stop unter dem Höchststand (%, 0 = aus)" hint="Sichert einen Gewinn, wenn der Marktwert vom Höchststand seit dem Kauf so weit fällt" value={opts.trailingStop} min={0} max={50} onCommit={(trailingStop) => setOption({ trailingStop })} />
                 <OptionField label="Höchstens halten ohne Aussicht (Tage, 0 = aus)" value={opts.maxHoldDays} min={0} max={60} onCommit={(maxHoldDays) => setOption({ maxHoldDays })} />
+                <OptionField label="Verkauf bei Prognoserückgang (%)" hint="Wird erst mit strategy_parameters ab dry_run wirksam; off und shadow behalten den Code-Standard." value={opts.turnSharePct} min={0} max={5} decimals onCommit={(turnSharePct) => setOption({ turnSharePct })} />
               </OptionGroup>
               <OptionGroup title="Sicherheit">
                 <OptionField label="Budget-Reserve, nie ausgegeben (€)" value={opts.reserve} min={0} max={500_000_000} money onCommit={(reserve) => setOption({ reserve })} />
@@ -402,12 +404,14 @@ const OPTION_LABELS: Record<string, string> = {
   creditUtilization: "Kreditauslastung %",
   snapshotDays: "Snapshot-Aufbewahrung",
   snapshotLimit: "Neue Snapshots pro Runde",
+  roomBidExtra: "Gebotsaufschlag nach Platzverkauf",
+  turnSharePct: "Verkauf bei Prognoserückgang",
 }
 
 /** A strategy profile as a starting point: shows what would change, applies only after a confirmation.
  *  The switches (shadow trades, emergency rule) stay as they are. */
 /** Profiles never change these: switches and facts about Kickbase, not strategy */
-const PROFILE_KEEPS: (keyof TraderOptions)[] = ["shadow", "rescueOverride", "sellRatio", "upgradeCrossPosition", "benchStrategy", "creditUtilization", "snapshotDays", "snapshotLimit"]
+const PROFILE_KEEPS: (keyof TraderOptions)[] = ["shadow", "rescueOverride", "sellRatio", "upgradeCrossPosition", "benchStrategy", "creditUtilization", "snapshotDays", "snapshotLimit", "roomBidExtra", "turnSharePct"]
 
 function ProfilePicker({ current, onApply }: { current: TraderOptions; onApply: (next: TraderOptions) => void }) {
   const profiles = useTraderProfiles()
@@ -458,6 +462,8 @@ function ProfilePicker({ current, onApply }: { current: TraderOptions; onApply: 
                     creditUtilization: current.creditUtilization,
                     snapshotLimit: current.snapshotLimit,
                     snapshotDays: current.snapshotDays,
+                    roomBidExtra: current.roomBidExtra,
+                    turnSharePct: current.turnSharePct,
                   })
                   setName("")
                 }}

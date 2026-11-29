@@ -527,6 +527,8 @@ export type TraderOptions = {
   upgradeCrossPosition: boolean
   benchStrategy: number
   creditUtilization: number
+  roomBidExtra: number
+  turnSharePct: number
 }
 
 export type Shadow = {
