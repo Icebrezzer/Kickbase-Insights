@@ -1019,6 +1019,73 @@ def main() -> None:
                 s.delete(entry)
             s.commit()
 
+        ### E09: shadow portfolios plan on paper, apart from every real table
+        from db.models import ShadowPortfolio, ShadowPosition, Transfer
+        from kickbase import models as kbm
+        from sync import shadow_portfolios
+
+        trader = state.automation.trader
+        empty = client.get("/api/automation/trader/portfolios").json()
+        check(empty["flag"] == "off" and empty["portfolios"] == [] and empty["limits"], "E09: no portfolios yet, limits named")
+        trader._last_inputs[("4242", "1001")] = (squad_l, 200_000_000, market_l, None, far)
+        check(client.post("/api/automation/trader/portfolios", json={"preset": "casino"}).status_code == 422, "unknown preset: 422")
+        check(client.post("/api/automation/trader/portfolios", json={"config": {"finance": {"reserve": -1}}}).status_code == 422, "invalid configuration: 422")
+        check(client.post("/api/automation/trader/portfolios", json={"flags": {"nope": "live"}}).status_code == 422, "invalid flags: 422")
+        made = [client.post("/api/automation/trader/portfolios", json={"preset": name}) for name in ("conservative", "max_controlled", "rotation")]
+        check(all(r.status_code == 200 for r in made), f"three portfolios from presets ({[r.status_code for r in made]})")
+        check(client.post("/api/automation/trader/portfolios", json={"preset": "balanced"}).status_code == 409, "a fourth one: 409 (resource limit)")
+        with Session(state.engine) as s:
+            start = s.exec(select(ShadowPosition).where(ShadowPosition.portfolio_id == made[0].json()["id"])).all()
+        check(len(start) == len(squad_l.players) and all(p.status == "owned" and p.purpose == "start" for p in start), "E09.01: the start is a copy of the squad")
+
+        def real_rows() -> tuple:
+            with Session(state.engine) as s:
+                return tuple(len(s.exec(select(model)).all()) for model in (TradeLog, TraderDebug, AutomationEvent))
+
+        settings_row = state.automation.get_settings("1001", "4242")
+        check(shadow_portfolios.run(trader, league, settings_row, squad_l, 200_000_000, market_l, far) == 0, "flag off: no portfolio plans")
+        client.put("/api/automation/trader/flags", json={"flags": {"shadow_portfolios": "shadow"}})
+        settings_row = state.automation.get_settings("1001", "4242")
+        before_real = real_rows()
+        check(shadow_portfolios.run(trader, league, settings_row, squad_l, 200_000_000, market_l, far) == 3, "flag on: every portfolio plans")
+        check(real_rows() == before_real, f"E09.01: no trade, debug or event row written ({before_real} -> {real_rows()})")
+        check(shadow_portfolios.run(trader, league, settings_row, squad_l, 200_000_000, market_l, far + timedelta(minutes=5)) == 0,
+              "at most once per interval")
+        with Session(state.engine) as s:
+            portfolios = s.exec(select(ShadowPortfolio).where(ShadowPortfolio.kind == "shadow")).all()
+            open_pos = s.exec(select(ShadowPosition).where(ShadowPosition.status == "open")).all()
+            champion = s.exec(select(ShadowPortfolio).where(ShadowPortfolio.kind == "real")).one()
+        check(champion.history and champion.history[-1]["net_worth"] == 200_000_000 + sum(p.market_value for p in squad_l.players),
+              "the real account is recorded as the champion")
+        print("    portfolios:", [(p.name, p.budget, p.history[-1]) for p in portfolios], "open:", [(o.portfolio_id, o.player_id, o.bid) for o in open_pos])
+        check(open_pos, "E09.02: the portfolios bid on paper")
+        ### Settlement: the listing is gone and the known transfer went below the virtual bid
+        won = open_pos[0]
+        with Session(state.engine) as s:
+            s.add(Transfer(id="shadow-test-transfer", league_id="4242", date=far + timedelta(minutes=30), player_id=won.player_id, price=max(won.bid - 10_000, 0)))
+            s.commit()
+        market_after = kbm.Market(day=market_l.day, players=[p for p in market_l.players if p.id != won.player_id])
+        budget_before = next(p.budget for p in portfolios if p.id == won.portfolio_id)
+        shadow_portfolios.run(trader, league, settings_row, squad_l, 200_000_000, market_after, far + timedelta(hours=2))
+        with Session(state.engine) as s:
+            settled = s.get(ShadowPosition, won.id)
+            after = s.get(ShadowPortfolio, won.portfolio_id)
+        check(settled.status == "owned" and settled.paid == won.bid, f"won on paper below the known transfer price ({settled.status})")
+        check(after.budget <= budget_before - won.bid, f"the virtual balance pays the bid ({budget_before:,} -> {after.budget:,})")
+        check(real_rows() == before_real, "still no real row written")
+        overview = client.get("/api/automation/trader/portfolios").json()
+        shadows = [p for p in overview["portfolios"] if p["kind"] == "shadow"]
+        check(overview["flag"] == "shadow" and len(shadows) == 3 and all(p["metrics"]["days"] >= 1 and p["comparison"] for p in shadows),
+              "E09.05/E09.06: figures and comparison per portfolio")
+        check(all(not p["comparison"]["ranked"] for p in shadows), "no ranking before the minimum period")
+        check(any(c["path"] == "finance.max_utilization_pct" for c in shadows[0]["config_changes"]), "the portfolio's own settings are shown")
+        check(client.post(f"/api/automation/trader/portfolios/{shadows[0]['id']}/stop").status_code == 200, "a portfolio can be stopped")
+        check(client.post("/api/automation/trader/portfolios/99999/stop").status_code == 404, "an unknown one: 404")
+        check(client.post(f"/api/automation/trader/portfolios/{champion.id}/stop").status_code == 404, "the real account cannot be stopped")
+        check(client.post("/api/automation/trader/portfolios", json={"preset": "balanced"}).status_code == 200, "a stopped one frees a place")
+        client.put("/api/automation/trader/flags", json={"flags": {"shadow_portfolios": "off"}})
+        trader._last_inputs.clear()
+
     print("\nAll manager tool checks passed.")
 
 

@@ -4,13 +4,13 @@
 
 ## Kurzfassung
 
-- Wellen 1–10 sind umgesetzt. Welle 6 (ChatGPT/Codex, E03.03–E03.09) ist seit `5eaf06b` in diesem Branch zusammengeführt und mit `c39f4fc` abgeschlossen.
+- Wellen 1–11 sind umgesetzt. Welle 6 (ChatGPT/Codex, E03.03–E03.09) ist seit `5eaf06b` in diesem Branch zusammengeführt und mit `c39f4fc` abgeschlossen.
 - **Ohne geänderte Einstellungen handelt der Trader wie 2.0.**
   - Jede neue Handelslogik steht hinter einem Feature Flag (Standard `off`) oder ist eine Option, die nur vorsichtiger macht.
   - Geprüft wurde das je Welle mit einem Vergleich der geplanten Aktionen zum selben Zeitpunkt, zuletzt vor und nach dem Merge von Welle 6.
 - **Vorschau-Image:** `ghcr.io/icebrezzer/kickbase-insights:codex-autotrader-3` (Branch-Tag, nicht `latest`). Für TrueNAS: eigene Instanz mit Datenbankkopie (`RELEASE_CHECKLIST.md`).
 - **Empfohlene Freigabe je Liga:**
-  1. Flags auf `shadow`: `decision_snapshots`, `flexible_bench`, `scenario_credit`, `conditional_repayment`, `upgrade_financing`, `auction_model_v2`, `early_repayment`, `strategy_rules` (nur mit eingetragenen Regeln sinnvoll), `capital_rotation`, `player_roles`.
+  1. Flags auf `shadow`: `decision_snapshots`, `flexible_bench`, `scenario_credit`, `conditional_repayment`, `upgrade_financing`, `auction_model_v2`, `early_repayment`, `strategy_rules` (nur mit eingetragenen Regeln sinnvoll), `capital_rotation`, `player_roles`, `shadow_portfolios` (dann Portfolios über die API anlegen).
   2. Nach ≥ 2 Spieltagen einen neuen Export ziehen und auswerten.
   3. Dann `dry_run`, dann `live` in **einer** Liga.
 
@@ -28,7 +28,8 @@
 | 7 | E05.03, E07.01, E07.02, E06.02 | `auction_model_v2`, Spielerregeln | ✅ `9727de6` |
 | 8 | E02.09 (Teil 1) Strategy Studio, E04.11 (Teil 1) Finanzübersicht | – (Oberfläche) | ✅ `efb33ca` |
 | 9 | E08.01 Regelwerk, E08.02/E08.03 Vorlagen, E04.07 Teil 2 (über Regeln) | `strategy_rules` | ✅ `6dc560a` |
-| 10 | E06.03 Kapitalrotation, E05.01 Spielerrollen, E05.05 Rollenwechsel; E06.01 auf Welle 12 verschoben | `capital_rotation`, `player_roles` | nach Push |
+| 10 | E06.03 Kapitalrotation, E05.01 Spielerrollen, E05.05 Rollenwechsel; E06.01 auf Welle 12 verschoben | `capital_rotation`, `player_roles` | nach Push (mit Welle 11) |
+| 11 | E09.01–E09.06 Schattenportfolios und Champion-Challenger | `shadow_portfolios` | nach Push |
 
 **Welle 6, Abschluss durch Claude (29.11.2026):**
 - Merge der vollständigen Commitfolge (`5eaf06b`).
@@ -40,7 +41,7 @@
 
 ## Testlage (29.11.2026, lokal Windows/Python 3.12)
 
-- Volle Suite 26/26 grün (neu: `check_trader_rules`, 59 Prüfungen, und `check_trader_rotation`, 56 Prüfungen; Planvergleich vor/nach Welle 9 und Welle 10 identisch):
+- Volle Suite 27/27 grün (neu: `check_trader_rules` 59, `check_trader_rotation` 56, `check_trader_portfolios` 35 Prüfungen; Planvergleich vor/nach Welle 9, 10 und 11 identisch):
   - Ruff;
   - alle CI-Skripte, darunter `check_trader_safety` (2.121), `check_trader_finance` (636), `check_trader_auctions` (33), `check_strategy_config`, `check_strategy_store`, `check_feature_flags`, `check_trader_reasons`, `check_trader_forecast_quality` und der Smoke-Test;
   - die 13 Welle-6-Tests (`unittest discover -p check_shadow*.py`) und der Aufbewahrungs-Benchmark (100.000 Zeilen, Batch in 61 ms);
@@ -58,7 +59,7 @@
 | Trading | E06.01 (mit E10), E06.04–E06.07 | Haltedauer aus Schattendaten, Ausstiegsstrategien, Rendite je Kapital und Zeit (Rotation seit Welle 10) |
 | Auktionen | E07.03–E07.05 | Gegnerprofile, dynamische Aufschläge, Auktionszeitpunkte |
 | Strategie | E08.04, E08.05, E02.10; Regel-Editor in der Oberfläche | Regelwerk und Vorlagen stehen (Welle 9); Regeln heute als JSON in der Konfiguration |
-| Schattenportfolios | E09.01–E09.07 | Champion-Challenger; baut auf E03 und E04 auf |
+| Schattenportfolios | E09.07 | Dashboard; Kern, Kennzahlen und Vergleich seit Welle 11 per API |
 | Adaptives Lernen | E10.01–E10.08 | braucht ≥ 14 Tage gesammelte Daten |
 | Abschluss-QS | E11.01–E11.08 | u. a. KI-29 beheben, PostgreSQL, Migration in CI |
 

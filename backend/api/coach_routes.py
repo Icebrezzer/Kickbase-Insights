@@ -287,6 +287,88 @@ async def trader_rule_templates(viewer: ViewerDep) -> dict:
             "templates": strategy_rules.TEMPLATES}
 
 
+@router.get("/automation/trader/portfolios")
+async def trader_portfolios(state: StateDep, league_id: LeagueIdDep, viewer: ViewerDep) -> dict:
+    """E09.05/E09.06: the shadow portfolios of this league with their figures, the comparison with the
+    real account (bootstrap interval, no ranking before the minimum period) and what a simulation cannot know."""
+    from sqlmodel import Session
+
+    from core.trader import sell_ratio
+    from sync import shadow_portfolios
+
+    trader = _automation(state).trader
+    opts = (await asyncio.to_thread(trader.configs.options, viewer.user_id, league_id))[1]
+    row = await asyncio.to_thread(trader.automation.get_settings, viewer.user_id, league_id)
+
+    def load() -> dict:
+        with Session(trader.engine) as session:
+            return shadow_portfolios.overview(session, viewer.user_id, league_id, sell_ratio(opts, None))
+
+    answer = await asyncio.to_thread(load)
+    return {**answer, "flag": feature_flags.load(row.trader_flags)["shadow_portfolios"]}
+
+
+@router.post("/automation/trader/portfolios")
+async def trader_portfolio_create(state: StateDep, league: LeagueDep, viewer: ViewerDep, body: dict) -> dict:
+    """E09.01/E09.04: a new shadow portfolio as a copy of the squad and balance of the latest round, with
+    a preset and/or a partial configuration on top of the active one, and flags of its own."""
+    from sqlmodel import Session
+
+    from core import portfolios as pf
+    from sync import shadow_portfolios
+
+    trader = _automation(state).trader
+    preset = pf.PRESETS.get(body.get("preset")) if body.get("preset") else {"config": {}, "flags": {}}
+    if preset is None:
+        raise HTTPException(422, {"errors": [{"path": "preset", "message": f"erlaubt: {', '.join(pf.PRESETS)}"}]})
+    name = str(body.get("name") or body.get("preset") or "Portfolio")[:60]
+    active = await asyncio.to_thread(trader.configs.active, viewer.user_id, league.id)
+    merged = strategy_config.validate({"schema_version": 1, **preset["config"]}, active.data)[0] or active.data
+    config, errors = strategy_config.validate({"schema_version": 1, **(body.get("config") or {})}, merged)
+    chosen, flag_errors = feature_flags.validate({**preset["flags"], **(body.get("flags") or {})})
+    if errors or flag_errors:
+        raise HTTPException(422, {"errors": [*errors, *flag_errors]})
+    inputs = trader._last_inputs.get((league.id, viewer.user_id))
+    if inputs is None:
+        raise HTTPException(409, "Seit dem Start lief noch keine Trader-Runde in dieser Liga – bitte die nächste Runde abwarten")
+    squad, budget, _, _, _ = inputs
+
+    def make() -> dict:
+        with Session(trader.engine) as session:
+            created = shadow_portfolios.create(session, viewer.user_id, league.id, name, config, chosen, squad, budget, utcnow())
+            session.commit()
+            return {"id": created.id, "name": created.name}
+
+    try:
+        return await asyncio.to_thread(make)
+    except ValueError as error:
+        raise HTTPException(409, str(error)) from error
+
+
+@router.post("/automation/trader/portfolios/{portfolio_id}/stop")
+async def trader_portfolio_stop(state: StateDep, league_id: LeagueIdDep, viewer: ViewerDep, portfolio_id: int) -> dict:
+    """Stops a shadow portfolio; its figures stay."""
+    from sqlmodel import Session
+
+    from db.models import ShadowPortfolio
+
+    trader = _automation(state).trader
+
+    def stop() -> bool:
+        with Session(trader.engine) as session:
+            row = session.get(ShadowPortfolio, portfolio_id)
+            if row is None or row.user_id != viewer.user_id or row.league_id != league_id or row.kind != "shadow":
+                return False
+            row.active = False
+            session.add(row)
+            session.commit()
+            return True
+
+    if not await asyncio.to_thread(stop):
+        raise HTTPException(404, "Portfolio nicht gefunden")
+    return {"stopped": portfolio_id}
+
+
 @router.get("/automation/trader/auction-stats")
 async def trader_auction_stats(state: StateDep, league: LeagueDep, viewer: ViewerDep) -> dict:
     """E07.01: the markups other managers paid to win auctions in this league, by price class, position,

@@ -63,7 +63,7 @@ from db.models import (
 )
 from kickbase import KickbaseAuthError, KickbaseClient, KickbaseError
 from kickbase import models as kb
-from sync import shadow_analysis, shadow_retention
+from sync import shadow_analysis, shadow_portfolios, shadow_retention
 from sync.learning import load_state
 from sync.learning import sell_ratio as learned_sell_ratio
 from sync.strategy import StrategyStore
@@ -218,6 +218,11 @@ class TraderService:
         sales = [_shadow_sale(a) for a in executed if a.kind == "sell"]
         if sales and opts.shadow:
             await asyncio.to_thread(self._start_shadows, league.id, sales, row.user_id)
+        ### E09: shadow portfolios plan on paper with the inputs of this round; no client, never fatal
+        try:
+            await asyncio.to_thread(shadow_portfolios.run, self, league, row, squad, budget.budget, market, now)
+        except Exception:
+            log.exception("Shadow portfolios failed for league %s", league.id)
         while self._pushes:
             user_id, title, message, tag = self._pushes.pop()
             await self._push(user_id, title, message, tag)
@@ -587,6 +592,7 @@ class TraderService:
         config: tuple[int, t.Options] | None = None,
         simulate: bool = False,
         rules: list[dict] | None = None,
+        history_override: list[TradeLog] | None = None,
     ) -> tuple[list[Action], list[ShadowTrade]]:
         from api.insights import Insights
         from api.routes import analysis_limits
@@ -622,7 +628,8 @@ class TraderService:
             won_auctions = insight.winning_auctions()
             ### The league's setting; a learned ratio only ever lowers it
             ratio = t.sell_ratio(opts, learned_sell_ratio(session))
-            history = self._trades(session, user_id, league.id)
+            ### Shadow portfolios (E09) plan with their virtual trades, never with the real ones
+            history = self._trades(session, user_id, league.id) if history_override is None else history_override
 
         ### E08.01: the strategy rules of this round. Metrics from what the round holds; with the flag
         ### strategy_rules they change the options of this round, in shadow they are only logged

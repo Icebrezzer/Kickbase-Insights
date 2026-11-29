@@ -4,25 +4,40 @@
 
 Voraussetzung: E03 (Snapshots, Abrechnung) und E04 (Finanzplanung als reine Funktion). Flag: `shadow_portfolios`. Ressourcengrenze: `simulation_intensity` (Anzahl Portfolios, Rundenfrequenz).
 
+**Stand Welle 11 (29.11.2026): E09.01–E09.06 done, E09.07 (Dashboard) offen.**
+- **Umsetzung:** `core/portfolios.py` (rein: Vorlagen, Kennzahlen, Vergleich), `sync/shadow_portfolios.py` (Anlegen, virtuelle Ausführung, Abrechnung, Übersicht), Tabellen `shadowportfolio` und `shadowposition` (additiv, ADR-010).
+- **Ablauf:** Nach jeder echten Runde plant jedes aktive Portfolio höchstens einmal je 60 Minuten. Es nutzt dieselbe Planung (`_plan`) und Risk Engine auf seinem virtuellen Stand: eigenes Konto, eigener Kader, eigene virtuelle Gebote, eigene Handelshistorie im Speicher, eigene virtuelle Nutzer-ID. Höchstens 3 aktive Portfolios je Liga.
+- **Trennung (S12, E09.01):**
+  - Kein Kickbase-Client erreichbar (Signaturtest).
+  - Kein Schreiben in `tradelog`, `traderdebug` oder Automatik-Ereignisse (Smoke zählt nach).
+  - Echte Sperren, Limits und Lernzustände werden nicht verändert; ein Fehler bricht die echte Runde nicht ab.
+
 ### E09.01 – Virtuelle Konten und Kader
-- **Priorität:** P2 · **Abhängig von:** E03.06, E04.06 · **Aufwand:** M
+- **Priorität:** P2 · **Status:** done (Welle 11) · **Abhängig von:** E03.06, E04.06 · **Aufwand:** M
+- **Ergebnis:** Start als Kopie von Kader und Kontostand der letzten Runde (`POST /api/automation/trader/portfolios`); das echte Konto wird als Champion täglich mitgeschrieben (Art `real`).
 - **Ziel:** Tabellen `shadowportfolio` (Konfigurationsversion, Startwerte) und `shadowposition`; Start als Kopie des echten Kaders/Kontos zu einem Zeitpunkt.
 - **Abnahmekriterien:** vollständige Trennung von echten Daten (eigene Tabellen, kein Schreibzugriff auf `tradelog`); Liga-/Nutzer-Isolation.
 
 ### E09.02 – Virtuelle Transferausführung
 - **Abhängig von:** E09.01 · **Aufwand:** M · **Ziel:** Dieselbe Planung (`_plan`-Kern) mit Portfolio-Zustand, Ausführung virtuell, Abrechnung über bekannte Transfers wie E03.04. **Kein Client-Objekt erreichbar** (S12, Test).
+- **Status:** done (Welle 11).
+- **Abrechnung:** Ein virtuelles Gebot ist gewonnen, wenn der bekannte Transfer unter dem Gebot lag; darüber ist es verloren, ohne Transfer nach 2 Tagen verfallen. Ein Verkauf bringt sofort Marktwert mal Verkaufsquote.
 
 ### E09.03 – Realistische Budget- und Kaderlimits
-- **Abhängig von:** E09.02 · **Aufwand:** S · **Ziel:** Risk Engine prüft virtuelle Aktionen wie echte (gleiche Codes).
+- **Abhängig von:** E09.02 · **Aufwand:** S · **Ziel:** Risk Engine prüft virtuelle Aktionen wie echte (gleiche Codes). **Status:** done – die virtuellen Aktionen laufen durch dieselbe `finish`/Risk-Engine-Prüfung wie echte.
 
 ### E09.04 – Alternative Finanzierungsmodelle
-- **Abhängig von:** E09.03 · **Aufwand:** S · **Ziel:** Portfolios mit unterschiedlichen `finance.*`-Werten (konservativ … maximale kontrollierte Kreditauslastung).
+- **Abhängig von:** E09.03 · **Aufwand:** S · **Ziel:** Portfolios mit unterschiedlichen `finance.*`-Werten (konservativ … maximale kontrollierte Kreditauslastung). **Status:** done – Vorlagen `conservative`, `balanced`, `max_controlled`, `rotation`; dazu eine eigene Teilkonfiguration und eigene Flags je Portfolio, streng geprüft.
 
 ### E09.05 – Champion-Challenger-Simulation
 - **Abhängig von:** E09.04 · **Aufwand:** M · **Ziel:** Kennzahlen (Nettovermögen, realisiert, Buchgewinn, erwartete Punkte, Kapitalbindung, max. Verlust, Deadline-Sicherheit, Zuschlagsquote, Umsatz, Rendite/€ und /Tag, Kaderqualität). Simulationsgrenzen ausgewiesen (Einfluss auf Auktionen und andere Manager unbekannt).
+- **Status:** done – `GET /api/automation/trader/portfolios` mit Nettovermögen, Veränderung (absolut, %, je Tag), realisiert, Buchgewinn, gebundenes Kapital, größter Rückgang, Tage im Minus, Zuschlagsquote, Umsatz und erwarteten Punkten der besten Elf. Die Grenzen der Simulation stehen in der Antwort (`limits`).
 
 ### E09.06 – Vergleich über mehrere Spieltage
 - **Abhängig von:** E09.05 · **Aufwand:** S · **Ziel:** Rollierende Fenster, Konfidenzintervalle (Bootstrap über Spieltage), keine Rangfolge ohne Mindestzeitraum.
+- **Status:** done (über Tage statt Spieltage) – tägliche Veränderung des Nettovermögens gegenüber dem echten Konto, 95-%-Bootstrap-Intervall des Mittels (reproduzierbar), Urteil erst ab 14 Tagen und nur, wenn das Intervall die Null ausschließt. Historie 180 Tage.
+- **Tests:** `check_trader_portfolios.py` (35) und Smoke (Anlegen, Grenzen, keine echten Zeilen, virtuelles Gebot, Abrechnung über Transfer, Übersicht, Stoppen). Planvergleich vor/nach Welle 11 identisch.
+- **Rollback:** Flag `shadow_portfolios` auf `off`; die Tabellen bleiben und stören nicht.
 
 ### E09.07 – Portfolio-Dashboard
 - **Abhängig von:** E09.06 · **Aufwand:** M · **Priorität:** P3

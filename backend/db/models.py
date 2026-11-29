@@ -612,3 +612,44 @@ class ShadowDaily(SQLModel, table=True):
     price_class: int = Field(primary_key=True)
     count: int = 0
     categories: dict = Field(default_factory=dict, sa_column=Column(JSON, nullable=False))
+
+
+### ===============================================================================
+### Shadow portfolios (E09): virtual money and squads, apart from every real table
+### ===============================================================================
+
+
+class ShadowPortfolio(SQLModel, table=True):
+    """A virtual account of one user in one league that plans like the trader with another strategy.
+    kind "real" only records the real account's daily figures, as the champion to compare with."""
+    id: int | None = Field(default=None, primary_key=True)
+    user_id: str = Field(index=True)
+    league_id: str = Field(index=True)
+    kind: str = "shadow" # shadow or real
+    name: str = ""
+    config: dict = Field(default_factory=dict, sa_column=Column(JSON, nullable=False)) # Strategy configuration (schema v1)
+    flags: dict = Field(default_factory=dict, sa_column=Column(JSON, nullable=False))
+    active: bool = True
+    budget: int = _money(0) # Virtual balance
+    start_budget: int = _money(0)
+    start_value: int = _money(0) # Team value at the start
+    started_at: datetime = Field(default_factory=utcnow, sa_type=UTCDateTime)
+    last_run_at: datetime | None = _ts()
+    history: list = Field(default_factory=list, sa_column=Column(JSON, nullable=False)) # One entry per market value day
+
+
+class ShadowPosition(SQLModel, table=True):
+    """A virtual bid or player of a shadow portfolio. Never written to tradelog (E09.01)."""
+    id: int | None = Field(default=None, primary_key=True)
+    portfolio_id: int = Field(index=True)
+    player_id: str
+    purpose: str = "" # lineup, profit, cover, start (in the squad at the start)
+    status: str = "open" # open (bid), owned, lost, expired, withdrawn, sold
+    bid: int = _money(0)
+    paid: int | None = _money()
+    proceeds: int | None = _money()
+    sold_for: str | None = None # Purpose of the virtual sale: exit, room, rescue
+    value: int = _money(0) # Market value when last seen
+    at: datetime = Field(default_factory=utcnow, sa_type=UTCDateTime) # Bid placed or player taken over
+    expires_at: datetime | None = _ts()
+    resolved_at: datetime | None = _ts()
