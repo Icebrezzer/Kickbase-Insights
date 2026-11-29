@@ -90,14 +90,17 @@
 ### E07.03 – Gegnerprofile
 - **Priorität:** P3 · **Abhängig von:** E07.01 · **Aufwand:** M
 - **Ziel:** Je Manager beobachtbare Kennzahlen (Kaufhäufigkeit, typischer Aufschlag) **nur** aus Transfers und `AuctionLog`; keine erfundenen Kontostände/Absichten. Mindeststichprobe je Profil.
+- **Status:** done (Welle 13) – `auctions.profiles`: je Manager Käufe, Anteil, letzte 30 Tage, letzter Kauf; ab 5 Käufen Median und oberes Quartil des Aufschlags und Preisklassen. Keine Kontostände, keine Absichten. In `GET …/auction-stats` (`opponents`), nur Anzeige.
 
 ### E07.04 – Dynamische Gebotsaufschläge
 - **Priorität:** P3 · **Abhängig von:** E07.02 · **Aufwand:** S
 - **Ziel:** Wert des Zuschlags (`worth`) nach sportlicher/finanzieller Bedeutung, Vermeidung unnötiger Aufschläge (Grenznutzen-Prüfung im Gebotsraster).
+- **Status:** done (Welle 13) · **Flag:** `marginal_bid` – im Gebotsraster gilt das niedrigste Gebot, dessen Erwartungswert höchstens 2 % unter dem besten liegt. Nie ein höheres Gebot als 2.0 (Zufallstest). Der Wert des Zuschlags (`worth`) war schon nach Zweck getrennt (Netto-Erlös, Preis je Punkt, Ersatzpreis).
 
 ### E07.05 – Auktionszeitpunkte bewerten
 - **Priorität:** P3 · **Abhängig von:** E07.01 · **Aufwand:** S
 - **Ziel:** Einfluss von Restlaufzeit und Tageszeit auf Aufschlag messen; Gebotszeitpunkt-Empfehlung nur, wenn statistisch belastbar.
+- **Status:** done (Welle 13) – `auctions.timing`: Median-Aufschlag je Tageszeit und Wochentag gegen den Rest, Bootstrap-Intervall 95 %. Eine Empfehlung gibt es nur, wenn das Intervall die Null ausschließt und beide Seiten mindestens 8 Auktionen haben. Die Restlaufzeit beim Bieten anderer zeigen die Transfers nicht; sie wird ausdrücklich nicht bewertet.
 
 ## E08 – Strategy Intelligence
 

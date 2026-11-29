@@ -766,8 +766,12 @@ def win_probability(bid: int, value: int, markups: Sequence[float]) -> float | N
     return sum(1 for m in markups if m < share - 1e-9) / len(markups) # Float noise must not turn a tie into a win
 
 
+### E07.04: a bid within this share of the best expected value counts as just as good; the lowest wins
+MARGINAL_TOLERANCE = 0.02
+
+
 def best_bid(target: Candidate, worth: int, cap: int, markups: Sequence[float],
-             p_win: Callable[[int], float | None] | None = None) -> tuple[int, float, int] | None:
+             p_win: Callable[[int], float | None] | None = None, marginal: bool = False) -> tuple[int, float, int] | None:
     """The bid with the highest expected value `P(win) x (worth - bid)` between the minimum bid and
     `cap`, as (bid, P(win), expected value). `worth` is what winning is worth: the net sale proceeds
     of a profit buy, the points gained times the price per point for the eleven. None when no bid has
@@ -778,13 +782,19 @@ def best_bid(target: Candidate, worth: int, cap: int, markups: Sequence[float],
         return None
     step = max(coach.BID_STEP, (high - low) // BID_GRID // coach.BID_STEP * coach.BID_STEP)
     best: tuple[int, float, int] | None = None
+    grid: list[tuple[int, float, int]] = []
     bid = math.ceil(low / coach.BID_STEP) * coach.BID_STEP
     while bid <= high:
         p = (p_win(bid) if p_win is not None else win_probability(bid, target.value, markups)) or 0.0
         ev = int(p * (worth - bid))
+        grid.append((bid, p, ev))
         if ev > 0 and (best is None or ev > best[2]):
             best = (bid, p, ev)
         bid += step
+    ### E07.04 (flag marginal_bid): a markup that adds less than the tolerance to the expected value is
+    ### not worth the money it ties up
+    if marginal and best is not None:
+        best = next(g for g in grid if g[2] > 0 and g[2] >= best[2] * (1 - MARGINAL_TOLERANCE))
     return best
 
 

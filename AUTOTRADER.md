@@ -1,6 +1,6 @@
 # Autotrader – komplette Logik
 
-Stand: 25.11.2026, Branch `codex/autotrader-2`, Meilensteine 1–6. Prüfbericht, Release-Notes, Update- und Rollback-Anleitung: [AUTOTRADER_RELEASE.md](AUTOTRADER_RELEASE.md).
+Stand: 29.11.2026, Branch `codex/autotrader-3`: Auto-Trader 2.0 (Meilensteine 1–6) und darauf Auto-Trader 3.0 (Wellen 1–13, §13). Prüfbericht 2.0: [AUTOTRADER_RELEASE.md](AUTOTRADER_RELEASE.md); Stand, Regeln und Pakete von 3.0: `docs/autotrader/`.
 
 Code:
 - `backend/core/trader.py`: reine Entscheidungen (Bewertung, Preis, Netto-Gewinn, Kredit, Phasen, Lernen).
@@ -76,7 +76,9 @@ danach: automatische Aufstellung
 |---|---|
 | Gebot: eigenes Gebot sichtbar oder Spieler im Kader | `open` (danach normal abgerechnet) |
 | Verkauf: Spieler nicht mehr im Kader | `sold`, Erlös **unbekannt** (`received_known = false`), kein Gewinn |
-| nach 10 Min. nichts davon | `failed` |
+| Gebot: Angebot weg, Transfer bekannt | `open`, danach aus dem Transfer abgerechnet (gewonnen oder verloren) |
+| Gebot: Angebot weg, kein Transfer | bleibt unklar und sperrt; nach 2 Tagen `expired` |
+| nach 10 Min. nur bei **positivem Beleg**: Angebot noch da ohne eigenes Gebot, Spieler noch im Kader | `failed` |
 
 Ein Spieler mit unklarem Aufruf ist für neue Aktionen gesperrt (`BLOCKED`). Nichts wird blind wiederholt.
 
@@ -584,4 +586,24 @@ Gegen die echte Kickbase-API lässt sich das ohne Live-Zugang nicht prüfen. Die
   - Faktor 1,5 bei wenig Daten,
   - Trailing-Stop 5 %, Positions-Stop 10 %, Zeitlimit 7 Tage.
 - Die Vorschau über 3 Spiele nimmt den heutigen Status als dauerhaft an und kennt keine Rotation.
-- Mehrere Backend-Instanzen: Das Lernen ist prozessübergreifend gesperrt, die Rundensperre je Nutzer und Liga aber nur je Prozess. Zwei Container auf derselben Datenbank könnten dieselbe Runde gleichzeitig planen. Daher: ein Container (Standard der docker-compose.yml).
+- Mehrere Backend-Instanzen: Seit Audit Nr. 33/34 führt nur ein Prozess je Datenbank die Automatik aus (Leader-Lease `automation-leader`: Dateisperre bei SQLite, Advisory Lock bei PostgreSQL); das Lernen ist zusätzlich prozessübergreifend gesperrt. Mehrere Replikate sind trotzdem nicht freigegeben (KI-25); Standard bleibt ein Container.
+
+## 13. Auto-Trader 3.0 (Wellen 1–13)
+
+Alles Neue steht hinter Feature Flags je Liga (`off`, `shadow`, `dry_run`, `live`; Standard `off`) oder ist eine Option, die nur vorsichtiger macht. Ohne Änderung handelt der Trader wie 2.0; geprüft je Welle mit einem Vergleich der geplanten Aktionen zum selben Zeitpunkt. Die Risk Engine prüft jede Aktion unabhängig, auch die virtuellen. Einzelheiten: `docs/autotrader/` (PROJECT_STATE, MASTERPLAN, SAFETY_RULES, Arbeitspakete).
+
+| Bereich | Was | Flag / Option |
+|---|---|---|
+| Diagnose | Gründe als stabile Codes, Maximalgebot gegen freigegebenes Geld, Prognosegüte, Was-wäre-wenn | – |
+| Konfiguration | versioniertes Schema v1, strenge Prüfung, Vorschau, Versionen, Rollback, Regelwerk („wenn Kennzahl, dann Einstellung“) | `strategy_rules` |
+| Verkaufsquote | Liga-Option statt fest 90 % (Kickbase zahlt beim Sofortverkauf 100 %) | Option `sell_ratio` |
+| Schatten-Intelligenz | Entscheidungs-Snapshots, alternative Gebote, gewichtete Auswertung | `decision_snapshots` |
+| Finanzierung | Szenarien, Kredit auf pessimistischen Erlösen, bedingte Finanzierung, Kreditauslastung, Kontostand zum Anpfiff, frühere Tilgung | `scenario_credit`, `conditional_repayment`, `upgrade_financing`, `early_repayment`, Option `credit_utilization` |
+| Kader | flexible Ersatzbank, Schutzregeln je Spieler, Rollen, Rollenwechsel | `flexible_bench`, `player_roles`, Spielerregeln |
+| Trading | Opportunitätskosten, Kapitalrotation, variable Haltedauer | `capital_rotation`, `variable_hold` |
+| Auktionen | Liga-Statistik, kalibrierte Zuschlagschance, Gegnerprofile, Auktionszeitpunkte, Gebot ohne unnötigen Aufschlag | `auction_model_v2`, `marginal_bid` |
+| Schattenportfolios | bis zu 3 virtuelle Konten je Liga, Champion-Challenger mit Bootstrap-Intervall | `shadow_portfolios` |
+| Lernen | Konfidenz und Gate, Vorschläge, Annehmen als Version, begrenzte autonome Schritte mit Referenz und Rücknahme, Versionen der Lernzustände, Walk-Forward-Prüfung | `learning_confidence`, `bounded_learning`, Server-Schalter `KBI_AUTOMATION__LEARNING_WALK_FORWARD` |
+| Qualität | Stresstests, Fuzzing, Backup/Restore, Upgrade-Test und PostgreSQL in CI | – |
+
+Bedienung: Automatik-Seite, Karte **Strategy Studio** (Flags, Spielerschutz, Konfiguration als Formular oder JSON, Regeln, Versionsvergleich, Finanzen, Schattenportfolios, Lernen).

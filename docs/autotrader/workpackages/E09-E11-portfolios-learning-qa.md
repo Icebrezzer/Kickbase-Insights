@@ -137,6 +137,30 @@ Modi (Schema `learning.mode`): `observe` · `assisted` (Standard) · `bounded_au
 
 QS läuft in jedem Paket; E11 ist die Abschlussprüfung bzw. sammelt Querschnittsaufgaben.
 
+**Stand Welle 13 (29.11.2026):**
+- **E11.01 – teilweise:** Historisch geprüft werden der Gewinnhandel (`check_trader_backtest`), die Schattenauswertung (E03.06) und ab jetzt die Schattenportfolios (E09, vorwärts). Ein Wiederabspielen aller Snapshots als Marktzustand für ganze Strategien ist **offen**; dafür fehlen noch gesammelte Snapshots.
+- **E11.02 – done:** `check_trader_stress.py` mit 527 Prüfungen über die Pflichtszenarien Finanzierung:
+  - Phasen;
+  - ausgeschöpftes Maximalgebot;
+  - Minus;
+  - mehrere gewonnene und verlorene Auktionen;
+  - verbrauchte Limits und gesperrte Spieler;
+  - fallende Werte;
+  - doppelt beanspruchte Erlöse;
+  - Zufallstest der Risk Engine.
+- **E11.03 – done für 3.0:** `benchmark_audit.py` am 29.11.: Planung im Median 106 ms (vorher 102–105 ms), 53 SQL-Abfragen (vorher 48), 177 Anfragen/s, p95 54 ms, 0 Fehler. Die zusätzlichen Abfragen kommen aus den Einzelaufrufen ohne festgelegte Konfiguration (Regeln, Lerntage); eine echte Runde pinnt sie.
+- **E11.04 – done:** `check_trader_fuzz.py` (21.727 Prüfungen):
+  - 3.000 zufällige Importe für Konfiguration, Regeln, Flags, Spielerregeln, Optionen und Lernwerte;
+  - Regeln ohne Codeausführung;
+  - der Export enthält keine Passwörter oder Tokens (Smoke).
+- **E11.05 – done:** Alle `check_*`-Skripte laufen in CI, dazu die Welle-6-Unittests und der Aufbewahrungs-Benchmark.
+- **E11.06 – done:**
+  - `check_trader_migration.py` läuft in CI gegen `ebf50d3` (KI-20).
+  - `check_db_paths.py` prüft SQLite-Backup und -Restore mit allen 3.0-Tabellen.
+  - Derselbe Test läuft im neuen CI-Job `postgres` (Service-Container PostgreSQL 16). Er blockiert das Image vorerst nicht (`continue-on-error`), bis er mehrmals grün lief.
+- **E11.07:** ui-audit (Chromium + WebKit) läuft in CI; die Oberfläche Teil 2 wird dort geprüft.
+- **E11.08 – done:** `AUTOTRADER.md` hat §13 Auto-Trader 3.0; §3.1 und §12 entsprechen dem Code (KI-21).
+
 | ID | Titel | Priorität | Abhängig | Abnahmekriterium (Kern) |
 |---|---|---|---|---|
 | E11.01 | Historisches Backtesting über den ganzen Trader | P3 | E09.05 | Backtest nutzt Snapshots (E03.01) als Marktzustand; Ergebnisse je Strategie reproduzierbar (fester Seed) |

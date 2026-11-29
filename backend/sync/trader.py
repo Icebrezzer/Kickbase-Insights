@@ -788,6 +788,7 @@ class TraderService:
             return stored_flags[name] != flags.OFF
 
         bench_flag = flags.effective(stored_flags, "flexible_bench", row.trader_live)
+        marginal_bids = applies("marginal_bid") # E07.04
         use_v2 = applies("auction_model_v2") and auction_check["v2_better"]
 
         def chance(c: t.Candidate) -> Callable[[int], float | None] | None:
@@ -1176,12 +1177,13 @@ class TraderService:
                 available = money_for(c, cash, purpose) - keep
                 cap = min(available, profit_room) if profit else int(available * opts.lineup_share / 100)
                 snapshot_caps.setdefault(c.player_id, min(cap, money_check["max_bid_free"]))
-            bid = _price(c, purpose, upgrade, extra, money_seen[c.player_id], opts, state, ratio, profit_room, shares, chance=chance(c)) if slots > 0 else None
+            bid = _price(c, purpose, upgrade, extra, money_seen[c.player_id], opts, state, ratio, profit_room, shares, chance=chance(c),
+                         marginal=marginal_bids) if slots > 0 else None
             ### E06.03: only when money or profit room stop a profit bid, a weaker position may pay for it;
             ### the rotation also frees that position's room
             if bid is None and profit and slots > 0 and backing is None and (rotation := rotation_for(c, extra)) is not None:
                 rotated = _price(c, purpose, upgrade, extra, money_seen[c.player_id] + rotation.value, opts, state, ratio,
-                                 profit_room + rotation.value, shares, chance=chance(c))
+                                 profit_room + rotation.value, shares, chance=chance(c), marginal=marginal_bids)
                 if rotated is not None:
                     backing, bid = rotation, rotated
                     money_seen[c.player_id] += rotation.value
@@ -1811,7 +1813,8 @@ class TraderService:
             membership = session.get(UserLeague, (user_id, league.id))
             max_squad, max_club = analysis_limits(self.settings, membership)
             rows = Insights(session, league, user_id, self.automation.model, max_squad, max_club).winning_auctions()
-        return {**auctions.stats(rows, utcnow()), "model_check": auctions.evaluate(rows)}
+        return {**auctions.stats(rows, utcnow()), "model_check": auctions.evaluate(rows),
+                "opponents": auctions.profiles(rows, utcnow()), "timing": auctions.timing(rows)}
 
     def rejection_stats(self, user_id: str, league_id: str) -> dict:
         """E01.03: why market players were not bought over 1, 7 and 21 days, once per player, day and
@@ -2137,7 +2140,7 @@ class TraderService:
 def _price(
     c: t.Candidate, purpose: str, upgrade: t.Upgrade | None, extra: float, money: int, opts: t.Options, state: t.Learned,
     ratio: float, profit_room: int, shares: list[tuple[int, float]] | None = None, use_ev: bool = True,
-    chance: Callable[[int], float | None] | None = None,
+    chance: Callable[[int], float | None] | None = None, marginal: bool = False,
 ) -> int | None:
     """The bid for `c`, never above the smallest limit (money, cover price, the net profit cap, the
     price per point), None when even the minimum bid breaks one.
@@ -2156,7 +2159,7 @@ def _price(
         worth = int(upgrade.replaced_value * ratio + opts.max_cost_per_point * max(upgrade.gain, 0.1))
         caps.append(worth)
     ### A bid a player was sold for wants a high chance, not the best value: there the height decides
-    chosen = t.best_bid(c, worth, min(caps), t.winning_markups(shares or [], c.value), chance) if use_ev else None
+    chosen = t.best_bid(c, worth, min(caps), t.winning_markups(shares or [], c.value), chance, marginal) if use_ev else None
     bid = chosen[0] if chosen else t.bid_for(c, extra, min(caps))
     if bid is None:
         return None

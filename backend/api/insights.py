@@ -679,7 +679,9 @@ class Insights:
         rival = [p for p in self._purchases() if p.transfer.buyer != self.viewer_id and p.market_value > 0]
         ids = list({p.transfer.player_id for p in rival})
         positions = dict(self.session.exec(select(Player.id, Player.position).where(Player.id.in_(ids))).all()) if ids else {}
-        return [auctions.Auction(p.transfer.date, p.market_value, p.overpay_share, positions.get(p.transfer.player_id)) for p in rival]
+        names = self._manager_names() if rival else {}
+        return [auctions.Auction(p.transfer.date, p.market_value, p.overpay_share, positions.get(p.transfer.player_id),
+                                 p.transfer.buyer, names.get(p.transfer.buyer or "")) for p in rival]
 
     def market(self, balances: bool = False) -> list[MarketPlayerOut]:
         """`balances` uses the estimated budgets of the others: who cannot pay is no rival, and the

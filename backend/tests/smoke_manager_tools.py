@@ -438,6 +438,7 @@ def main() -> None:
         export = client.get("/api/automation/trader/export?days=7")
         ej = export.json()
         check(export.status_code == 200 and ej["rounds"] and "decision" in ej["rounds"][-1]["data"]["market"][0], "export holds the decisions of the rounds")
+        check(not any(word in export.text.lower() for word in ("password", "token", "secret", DEMO_PASSWORD.lower())), "E11.04: no secrets in the export")
         tuned = {"options": {"min_gain": 4.5, "daily_bids": 999, "nope": 1}, "learned": {"swap_edge": 1, "extra": [0.2, 0.5, 2]}}
         refused = client.post("/api/automation/trader/import", json=tuned)
         check(refused.status_code == 403, f"without KBI_AUTOMATION__TRADER_ADMINS nobody changes the shared learning ({refused.status_code})")
@@ -1158,6 +1159,22 @@ def main() -> None:
             from db.models import ModelStateVersion
 
             check(len(s.exec(select(ModelStateVersion)).all()) > 0, "E10.06: learned states are versioned")
+
+        ### E07.03-E07.05: opponents and timing next to the auction statistics; marginal bids only with the flag
+        stats13 = client.get("/api/automation/trader/auction-stats").json()
+        check(isinstance(stats13["opponents"], list) and stats13["opponents"] and "daypart" in stats13["timing"] and stats13["timing"]["note"],
+              f"E07.03/E07.05: {len(stats13['opponents'])} opponents, timing {stats13['timing']['recommendations']}")
+        check(all("median" in o for o in stats13["opponents"] if o["profile"]), "profiles only with enough purchases")
+        plan_bid_off, _ = bench_round()
+        client.put("/api/automation/trader/flags", json={"flags": {"marginal_bid": "shadow"}})
+        plan_bid_shadow, _ = bench_round()
+        check([(a.kind, a.player_id, a.price) for a in plan_bid_shadow] == [(a.kind, a.player_id, a.price) for a in plan_bid_off], "E07.04 shadow: same bids")
+        client.put("/api/automation/trader/flags", json={"flags": {"marginal_bid": "live"}, "confirm_live": True})
+        plan_bid_live, _ = bench_round()
+        off_prices = {a.player_id: a.price for a in plan_bid_off if a.kind == "bid"}
+        check(all(a.price <= off_prices.get(a.player_id, a.price) for a in plan_bid_live if a.kind == "bid"),
+              f"E07.04 live: never a higher bid ({off_prices} -> {[(a.player_id, a.price) for a in plan_bid_live if a.kind == 'bid']})")
+        client.put("/api/automation/trader/flags", json={"flags": {"marginal_bid": "off"}})
 
     print("\nAll manager tool checks passed.")
 

@@ -14,6 +14,7 @@ predicts the later auctions of the league better than v1 (time-split check, Brie
 
 from __future__ import annotations
 
+import random
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -34,6 +35,8 @@ class Auction:
     value: int # Market value when it started
     markup: float # What the winner paid on top, as a share of the value
     position: int | None = None
+    buyer: str | None = None # Manager id (or name for old transfers) of the winner, for the profiles (E07.03)
+    buyer_name: str | None = None
 
 
 def _quantile(values: Sequence[float], share: float) -> float | None:
@@ -133,3 +136,79 @@ def evaluate(rows: Sequence[Auction], test_share: float = 0.3) -> dict:
     result["brier_v2"] = round(sum(scores["v2"]) / len(scores["v2"]), 5)
     result["v2_better"] = result["brier_v2"] < result["brier_v1"]
     return result
+
+
+### ===============================================================================
+### Opponents (E07.03) and timing (E07.05): only what the league's transfers show
+### ===============================================================================
+
+PROFILE_MIN = 5 # Purchases before a manager gets a profile
+SIGNIFICANCE_SAMPLES = 1000
+
+
+def profiles(rows: Sequence[Auction], now: datetime) -> list[dict]:
+    """E07.03: per rival manager what he did, from the won auctions only: how often he bought, how much
+    he paid on top (median, upper quartile), in which price classes, and when last. No balances and no
+    intentions are guessed. Below PROFILE_MIN purchases only the count is shown."""
+    by_buyer: dict[str, list[Auction]] = {}
+    for a in rows:
+        if a.buyer:
+            by_buyer.setdefault(a.buyer, []).append(a)
+    total = sum(len(v) for v in by_buyer.values()) or 1
+    out = []
+    for buyer, bought in by_buyer.items():
+        markups = sorted(a.markup for a in bought)
+        last = max(a.date for a in bought)
+        entry = {"buyer": buyer, "name": next((a.buyer_name for a in bought if a.buyer_name), None), "n": len(bought),
+                 "share": round(len(bought) / total, 3), "last": last.isoformat(),
+                 "recent_30_days": sum(1 for a in bought if a.date >= now - timedelta(days=30)), "profile": len(bought) >= PROFILE_MIN}
+        if entry["profile"]:
+            classes: dict[int, int] = {}
+            for a in bought:
+                classes[coach.price_class(a.value)] = classes.get(coach.price_class(a.value), 0) + 1
+            entry.update(median=round(_quantile(markups, 0.5) or 0, 4), p75=round(_quantile(markups, 0.75) or 0, 4),
+                         price_classes=classes)
+        out.append(entry)
+    return sorted(out, key=lambda e: -e["n"])
+
+
+def _median_gap_interval(inside: Sequence[float], outside: Sequence[float], seed: int) -> tuple[float, float, float]:
+    rng = random.Random(seed)
+    gaps = []
+    for _ in range(SIGNIFICANCE_SAMPLES):
+        a = sorted(rng.choice(inside) for _ in inside)
+        b = sorted(rng.choice(outside) for _ in outside)
+        gaps.append(a[len(a) // 2] - b[len(b) // 2])
+    gaps.sort()
+    point = sorted(inside)[len(inside) // 2] - sorted(outside)[len(outside) // 2]
+    return point, gaps[int(SIGNIFICANCE_SAMPLES * 0.025)], gaps[int(SIGNIFICANCE_SAMPLES * 0.975) - 1]
+
+
+def timing(rows: Sequence[Auction]) -> dict:
+    """E07.05: does the part of the day or the weekday an auction ends change what winners pay on top?
+    Per group the median markup against all other auctions, with a bootstrap interval (95 %); a group
+    is only called cheaper or dearer when the interval leaves out zero and both sides have THIN auctions.
+    The remaining time when others bid is not in the transfers, so it is not judged."""
+    tz = analytics.MARKET_VALUE_TIMEZONE
+    keys = {"daypart": lambda a: daypart(a.date),
+            "weekday": lambda a: ("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So")[a.date.astimezone(tz).weekday()]}
+    out: dict[str, dict] = {}
+    recommendations = []
+    for name, key in keys.items():
+        groups: dict[str, list[float]] = {}
+        for a in rows:
+            groups.setdefault(key(a), []).append(a.markup)
+        cells = {}
+        for index, (label, inside) in enumerate(sorted(groups.items())):
+            outside = [a.markup for a in rows if key(a) != label]
+            if len(inside) < THIN or len(outside) < THIN:
+                cells[label] = {"n": len(inside), "verdict": "zu wenig Daten"}
+                continue
+            point, low, high = _median_gap_interval(inside, outside, seed=index + 1)
+            verdict = "günstiger" if high < 0 else "teurer" if low > 0 else "kein klarer Unterschied"
+            cells[label] = {"n": len(inside), "gap": round(point, 4), "low": round(low, 4), "high": round(high, 4), "verdict": verdict}
+            if verdict == "günstiger":
+                recommendations.append(f"{label}: Gewinner zahlten {abs(point):.1%} weniger Aufschlag")
+        out[name] = cells
+    return {**out, "recommendations": recommendations,
+            "note": "Nur Endzeitpunkte der Auktionen sind bekannt; wann andere geboten haben, zeigen die Transfers nicht."}

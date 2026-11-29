@@ -21,6 +21,8 @@ jobs:
         working-directory: backend
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # The upgrade check needs the release before Auto-Trader 3.0
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
@@ -52,6 +54,17 @@ jobs:
         run: python tests/check_trader_portfolios.py
       - name: Autotrader adaptive learning (confidence, proposals, bounded steps, walk-forward, holding time)
         run: python tests/check_trader_adaptive.py
+      - name: Financial stress tests (E11.02)
+        run: python tests/check_trader_stress.py
+      - name: Security fuzzing and auction intelligence (E11.04, E07.03-E07.05)
+        run: python tests/check_trader_fuzz.py
+      - name: SQLite backup and restore (E11.06)
+        run: python tests/check_db_paths.py
+      - name: Upgrade from the release before Auto-Trader 3.0 (E11.06)
+        run: |
+          mkdir -p /tmp/old
+          git -C .. archive ebf50d3 backend | tar -x -C /tmp/old
+          python tests/check_trader_migration.py /tmp/old/backend
       - name: Autotrader reason codes (one cause per code)
         run: python tests/check_trader_reasons.py
       - name: Autotrader intelligence (lineup, priorities, exits)
@@ -80,6 +93,41 @@ jobs:
         run: python tests/smoke_manager_tools.py
       - name: Export analysis tool
         run: python -I ../tools/autotrader/check_analyze_export.py
+
+  ### E11.06: the same storage on PostgreSQL. Informative until it ran green a few times: it does not
+  ### block the image (KI-25)
+  postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    continue-on-error: true
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: kbi
+          POSTGRES_PASSWORD: kbi
+          POSTGRES_DB: kbi
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U kbi"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install
+        run: pip install .
+      - name: Auto-Trader 3.0 tables on PostgreSQL
+        env:
+          KBI_TEST_POSTGRES_URL: postgresql+psycopg://kbi:kbi@localhost:5432/kbi
+        run: python tests/check_db_paths.py
 
   frontend:
     runs-on: ubuntu-latest

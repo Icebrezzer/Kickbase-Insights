@@ -96,8 +96,8 @@ Beide Ligen nutzen dieselben, gegenüber dem Standard deutlich strengeren Einste
 | ID | Befund | Status |
 |---|---|---|
 | KI-19 | `smoke_manager_tools.py` war **tageszeitabhängig**: Die Rettungsprüfung lief bei „Deadline − 2 h“, die Phase `repay` beginnt aber erst nach dem letzten Marktwert-Update (22:15 Berlin). Die Demo-Deadline wandert mit der Uhr; am 27.11. lag „− 2 h“ in `prepare` → Test schlug lokal fehl, obwohl CI am 25.11. grün war | **behoben** (E00.03): Test nutzt `repay_from(deadline) + 1 min` und prüft die Phase |
-| KI-20 | `check_trader_migration.py` braucht den Backend-Ordner einer alten Version als Argument und läuft **nicht in CI** | offen (E11.06) |
-| KI-21 | `AUTOTRADER.md` §3.1 („nach 10 Min. → failed“) und §12 (Rundensperre nur je Prozess) sind durch Audit Nr. 33/34 veraltet | offen (E00-Folge, bei nächster Änderung an AUTOTRADER.md) |
+| KI-20 | `check_trader_migration.py` braucht den Backend-Ordner einer alten Version als Argument und läuft **nicht in CI** | behoben (Welle 13: CI gegen `ebf50d3`) |
+| KI-21 | `AUTOTRADER.md` §3.1 („nach 10 Min. → failed“) und §12 (Rundensperre nur je Prozess) sind durch Audit Nr. 33/34 veraltet | behoben (Welle 13, E11.08) |
 | KI-22 | `AUDIT-2026-11-25.md` sagt „nicht gepusht, [skip ci]“; der Branch ist inzwischen gepusht und CI lief für `4b85715` erfolgreich (25.11., 22:43 UTC) | Hinweis, kein Handlungsbedarf |
 | KI-23 | Lokale Prüfumgebung hat kein Node → Frontend-Build/-Tests nur in CI | Hinweis |
 | KI-24 | Jeder Push auf irgendeinen Branch baut und veröffentlicht ein Image (`type=ref,event=branch`, `type=sha`). Vorschau-Images entstehen damit automatisch; `latest` nur von `main` | Hinweis für Release-Strategie |
