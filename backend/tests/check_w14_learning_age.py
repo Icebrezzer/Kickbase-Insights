@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import sys
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -12,7 +12,7 @@ from core import adaptive  # noqa: E402
 
 
 def main() -> None:
-    now = datetime(2026, 11, 29, tzinfo=timezone.utc)
+    now = datetime(2026, 11, 29, tzinfo=UTC)
     assert adaptive.age_weighted_n([(now, {"sample_count": 0}), (now, {"sample_count": 10})], now) == 10
     aged = adaptive.age_weighted_n([(now - timedelta(days=30), {"sample_count": 0}),
                                     (now - timedelta(days=30), {"sample_count": 10})], now)
