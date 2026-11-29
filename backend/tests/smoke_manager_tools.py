@@ -761,10 +761,13 @@ def main() -> None:
         ### E01.06: what-if on the inputs of the latest round, nothing stored, sent or pushed
         from db.models import DecisionSnapshot as Snap
         from db.models import ForecastObservation as Observation
+        from db.models import ShadowAnalysis as AnalysisRow
+        from db.models import ShadowDaily as DailyRow
 
         def row_counts() -> tuple:
             with Session(state.engine) as s:
-                return tuple(len(s.exec(select(model)).all()) for model in (TraderDebug, TradeLog, AutomationEvent, Snap, Observation))
+                return tuple(len(s.exec(select(model)).all())
+                             for model in (TraderDebug, TradeLog, AutomationEvent, Snap, Observation, AnalysisRow, DailyRow))
 
         client.portal.call(state.automation.trader.round, league, state.automation.get_settings("1001", "4242"), kb_client, utcnow())
         before_rows, pushes_before = row_counts(), len(state.automation.trader._pushes)
@@ -795,7 +798,7 @@ def main() -> None:
               f"the options of a 2.0 export can be previewed ({old_export['changes']})")
 
         ### E03.01/E03.02: decision snapshots only with the flag, one per user and auction, same decisions
-        from db.models import DecisionSnapshot
+        from db.models import DecisionSnapshot, ShadowAnalysis
 
         def snapshots() -> list:
             with Session(state.engine) as s:
@@ -805,6 +808,7 @@ def main() -> None:
         from sqlmodel import delete as sql_delete
 
         with Session(state.engine) as s:
+            s.exec(sql_delete(ShadowAnalysis))
             s.exec(sql_delete(DecisionSnapshot))
             s.commit()
         settings_now = state.automation.get_settings("1001", "4242")
@@ -812,8 +816,14 @@ def main() -> None:
         check(not snapshots(), "flag off: no snapshot")
         client.put("/api/automation/trader/flags", json={"flags": {"decision_snapshots": "shadow"}})
         settings_now = state.automation.get_settings("1001", "4242")
-        plan_on, _ = state.automation.trader._plan(league, settings_now, squad_l, 200_000_000, market_l, utcnow())
+        from unittest.mock import patch
+
+        with patch("httpx.AsyncClient.send", side_effect=AssertionError("extra request")) as outgoing:
+            plan_on, _ = state.automation.trader._plan(league, settings_now, squad_l, 200_000_000, market_l, utcnow())
+            check(outgoing.call_count == 0, "shadow planning sends zero Kickbase requests")
         taken = snapshots()
+        report = client.get("/api/automation/trader/shadow-intelligence")
+        check(report.status_code == 200 and report.json()["observed"] == len(taken), "viewer sees sampled auctions")
         listed_ids = {p.id for p in market_l.players if p.seller is None or p.seller.id != "1001"}
         check(len(taken) > 5 and {r.player_id for r in taken} <= listed_ids, f"snapshots of the market decisions ({len(taken)})")
         check([(a.kind, a.player_id, a.price) for a in plan_on] == [(a.kind, a.player_id, a.price) for a in plan_off], "the flag changes no decision")

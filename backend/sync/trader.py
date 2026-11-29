@@ -35,11 +35,13 @@ from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
+from sqlalchemy import case, func, tuple_
 from sqlmodel import Session, delete, select
 
 from api.context import load_context
 from core import analytics, auctions, coach, finance, flags, learning, risk
 from core import reasons as rc
+from core import shadow_intelligence as si
 from core import trader as t
 from db import exclusive
 from db.models import (
@@ -60,6 +62,7 @@ from db.models import (
 )
 from kickbase import KickbaseAuthError, KickbaseClient, KickbaseError
 from kickbase import models as kb
+from sync import shadow_analysis, shadow_retention
 from sync.learning import load_state
 from sync.learning import sell_ratio as learned_sell_ratio
 from sync.strategy import StrategyStore
@@ -72,8 +75,6 @@ log = logging.getLogger(__name__)
 ### The instant sale ratio is the league option `sell_ratio` (t.sell_ratio): Kickbase pays the market value
 ### Forecast observations (E10.00) are kept this long, then only their statistics are gone too
 FORECAST_KEEP_DAYS = 120
-### Decision snapshots (E03.01) are kept this long
-SNAPSHOT_KEEP_DAYS = 120
 ### Paper purchases started per round and league, the most promising first
 SHADOWS_PER_ROUND = 5
 SHADOW_KEEP = timedelta(days=120)
@@ -134,7 +135,7 @@ class TraderService:
         ### open ones were settled: a round only writes players not seen today (E10.00)
         self._observed: dict[tuple[str, int], set[str]] = {}
         self._observations_settled: dict[str, int] = {}
-        self._snapshots_pruned: dict[str, int] = {}
+        self._snapshots_pruned: dict[tuple[str, str], int] = {}
         ### E07.02: the check of the auction models per league and market value day
         self._auction_checks: dict[tuple[str, int], dict] = {}
         ### E01.06: the inputs of the latest round per league and user, and the debug of simulated plans
@@ -791,7 +792,7 @@ class TraderService:
                 self._simulated[id(approved)] = debug
                 return approved, []
             if "market" in debug:
-                self._snapshot(league.id, row, debug, listed, snapshot_extra, now)
+                self._snapshot(league.id, row, debug, listed, snapshot_extra, now, opts)
             self._notify(league.id, user_id, debug, stage, deadline, now)
             self._log_debug(league.id, user_id, debug)
             return approved, [s for s in shadows if s.player_id not in {a.player_id for a in approved}]
@@ -1015,6 +1016,8 @@ class TraderService:
         spread = [c for rank in range(len(ranked_profit)) for group in by_class.values() if rank < len(group) for c in [group[rank]]]
         shadow_ids = {c.player_id for c in spread[:SHADOWS_PER_ROUND]}
         money_seen: dict[str, int] = {}
+        snapshot_caps = {}
+        snapshots_on = watched("decision_snapshots")
 
         shadows: list[ShadowTrade] = []
         sold_now = any(a.kind == "sell" for a in actions)
@@ -1059,6 +1062,12 @@ class TraderService:
                 keep += len(t.missing_cover(planned, bench)) * opts.cover_max_price
             backing = collateral_for(c, purpose, upgrade)
             money_seen[c.player_id] = money_for(c, free, purpose) - keep + (backing.value if backing else 0)
+            if snapshots_on:
+                # Only confirmed opening funds and unconditional credit; never include a planned sale.
+                cash = min(free, budget - opts.reserve - sum(open_bids.values()))
+                available = money_for(c, cash, purpose) - keep
+                cap = min(available, profit_room) if profit else int(available * opts.lineup_share / 100)
+                snapshot_caps.setdefault(c.player_id, min(cap, money_check["max_bid_free"]))
             bid = _price(c, purpose, upgrade, extra, money_seen[c.player_id], opts, state, ratio, profit_room, shares, chance=chance(c)) if slots > 0 else None
             sale = None
             if bid is None:
@@ -1155,7 +1164,12 @@ class TraderService:
         for _, purpose, c, _ in options:
             considered.setdefault(c.player_id, purpose)
         for c in market_candidates:
+            ev = None
+            if snapshots_on:
+                worth = t.expected_proceeds(c, ratio)
+                ev = t.best_bid(replace(c, price=max(c.price, c.bid_low)), worth, worth, t.winning_markups(shares, c.value))
             snapshot_extra[c.player_id] = {
+                "ev": ev[0] if ev else None, "cap": snapshot_caps.get(c.player_id),
                 "forecast_2": raw_gain.get(c.player_id), "purpose": considered.get(c.player_id),
                 "hypothetical_bid": t.bid_for(c, state.extra[coach.price_class(c.value)], None),
             }
@@ -1214,7 +1228,7 @@ class TraderService:
     SNAPSHOT_SKIP = (rc.OWN_PLAYER, rc.OWN_BID_OPEN, rc.NO_MARKET_DATA)
 
     def _snapshot(self, league_id: str, row: UserAutomation, debug: dict, listed: dict, extra: dict[str, dict],
-                  now: datetime) -> None:
+                  now: datetime, opts: t.Options) -> None:
         """E03.01/E03.02: every market decision of the round, once per user and auction, from what the
         round already holds (no Kickbase call). Later rounds only note a changed reason. Only while the
         flag decision_snapshots is not off; a failure never stops a trading round."""
@@ -1256,30 +1270,50 @@ class TraderService:
                 continue
             rows[(pid, auction_key(pid))] = {
                 **common, "listed_at": listing.listed_at, "value": listing.market_value, "price": listing.price,
+                "expires_at": now + timedelta(seconds=listing.expires_in) if listing.expires_in is not None else None,
                 "reason": found[0], "reasons": found[1:],
             }
-        if not rows:
-            return
         try:
             with Session(self.engine) as session:
+                shadow_analysis.record_closed_listings(session, row.user_id, league_id, listed)
+                shadow_analysis.settle_due(session, row.user_id, league_id, now)
                 stored = {
                     (r.player_id, r.auction): r for r in session.exec(select(DecisionSnapshot).where(
                         DecisionSnapshot.user_id == row.user_id, DecisionSnapshot.league_id == league_id,
-                        DecisionSnapshot.player_id.in_([pid for pid, _ in rows]))).all()
+                        tuple_(DecisionSnapshot.player_id, DecisionSnapshot.auction).in_(list(rows)))).all()
                 }
+                candidates = [si.Candidate(pid, auction, coach.price_class(v["value"]), v["reason"])
+                              for (pid, auction), v in rows.items() if (pid, auction) not in stored]
+                selected = set()
+                if candidates:
+                    snap = DecisionSnapshot
+                    bucket = case(*[(snap.value < high, i) for i, (_, high) in enumerate(coach.PRICE_CLASSES[:-1])],
+                                  else_=len(coach.PRICE_CLASSES) - 1)
+                    counts = {(b, reason): n for b, reason, n in session.exec(
+                        select(bucket, snap.reason, func.count()).where(snap.user_id == row.user_id,
+                            snap.league_id == league_id).group_by(bucket, snap.reason))}
+                    selected = {c.key for c in si.select_candidates(candidates, set(), counts,
+                                opts.snapshot_limit)}
                 for (pid, auction), values in rows.items():
+                    if (pid, auction) not in stored and (pid, auction) not in selected:
+                        continue
                     old = stored.get((pid, auction))
                     if old is None:
+                        session.add(shadow_analysis.freeze(row.user_id, league_id, pid, auction, values, listed.get(pid),
+                            extra.get(pid, {}), debug.get("deadline"), opts.trailing_stop, now))
                         session.add(DecisionSnapshot(user_id=row.user_id, league_id=league_id, player_id=pid, auction=auction,
                                                      first_seen=now, last_changed=now, last_reason=values["reason"], **values))
                     elif old.last_reason != values["reason"]:
                         old.last_reason, old.last_changed = values["reason"], now
                         session.add(old)
-                if self._snapshots_pruned.get(league_id) != day:
-                    session.exec(delete(DecisionSnapshot).where(
-                        DecisionSnapshot.league_id == league_id, DecisionSnapshot.first_seen < now - timedelta(days=SNAPSHOT_KEEP_DAYS)))
+                scope = (row.user_id, league_id)
+                removed = 0
+                if self._snapshots_pruned.get(scope) != day:
+                    cutoff = now - timedelta(days=opts.snapshot_days)
+                    removed = shadow_retention.archive_batch(session, *scope, cutoff)
                 session.commit()
-            self._snapshots_pruned[league_id] = day
+            if removed < shadow_retention.BATCH:
+                self._snapshots_pruned[scope] = day
         except Exception:
             log.exception("Decision snapshots of league %s not stored", league_id)
 
