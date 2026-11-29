@@ -1,4 +1,4 @@
-"""Strategy configuration schema, version 1 (E02.01).
+"""Strategy configuration schema, version 2 (E02.01, W14.16).
 
 One definition of every strategy setting: its place in the configuration (a dotted path, grouped as in
 docs/autotrader/CONFIG_SCHEMA.md), type, unit, bounds, default and a German explanation. The league

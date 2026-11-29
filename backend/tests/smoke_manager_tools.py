@@ -720,7 +720,7 @@ def main() -> None:
         check(all(a.config_version == changed.version for a in some), "every planned action carries the configuration version")
         ### The export has the active version
         exported = client.get("/api/automation/trader/export?days=1").json()["config"]
-        check(exported["version"] == changed.version and exported["data"]["schema_version"] == 1, "the export carries the active configuration")
+        check(exported["version"] == changed.version and exported["data"]["schema_version"] == 2, "the export carries the active configuration")
 
         ### E02.05: preview writes nothing, invalid changes nothing, activation only on the previewed version
         current = client.get("/api/automation/trader/config").json()
