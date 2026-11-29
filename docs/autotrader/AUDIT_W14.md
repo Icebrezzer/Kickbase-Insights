@@ -42,7 +42,9 @@ Den vollständigen Auditbericht vom 29.11.2026 habe ich nicht vorliegen. Die Bef
 | P2.04/P2.09 | W14.14 | **teilweise bestätigt, behoben** | Die Kalibrierung (Brier-Score auf zeitlicher Trennung) gab es seit E07.02. Auktionen ohne Käufer und unklare Ausgänge wurden aber nicht getrennt ausgewiesen. | Smoke |
 | P2.05 | W14.15 | **bestätigt, behoben** | Getilgt wurde nur als Gesamtkapazität, ohne Tagesplan. | `check_w14_finance.py`, Smoke |
 | P2.08 | W14.16 | Inventar erstellt, Umsetzung offen | Strategische Konstanten sind fest eingebaut. | Abschnitt „W14.16“ unten |
-| P2.10, P2.12 | W14.20, W14.22 | offen | Datenhaltung, Docker-Build | – |
+| – | W14.17/W14.18 | **gemessen, behoben** | ~75 % einer Planungsrunde gingen in das Neuaufbauen der Liga-Käufe; `p_win_v2` gewichtete je Gebotsstufe alle Auktionen neu. | `check_w14_perf.py`, Benchmark |
+| P2.10 | W14.19/W14.20 | **bestätigt, behoben** | Später hinzugefügte Indizes fehlten in bestehenden Datenbanken; gestoppte Portfolios wuchsen unbegrenzt. | `check_db_paths.py`, Retention-Benchmark 1 Mio. |
+| P2.12 | W14.22 | **bestätigt, behoben** | Nur Mindestversionen, Basis-Images ohne Digest, Commit nicht im Image. | CI-Image-Job (nach Push) |
 
 **Zusätzlich gefunden (W14.04):** Ohne vergleichbare Tage urteilte `adaptive.judge` „bleibt“. Fehlende Daten zählten also als Erfolg. Jetzt lautet das Urteil „nicht bewertbar“, und weitere Lernschritte ruhen, bis der Nutzer sie freigibt.
 
@@ -182,6 +184,40 @@ Es gibt jetzt eine Auktionsidentität: Spieler, Verkäufer (soweit gespeichert) 
   - nur strenger einstellbar: `POINTS_TOLERANCE` und `MIN_SAMPLES`.
 - **Offen:** Jede Option braucht Schema, Grenzen, Prüfung, Import, Vorschau, Historie und Oberfläche. Das wird ein eigenes Paket. Bis dahin bleiben die Werte im Code, sind dokumentiert und lassen sich über `constants` im Debug einsehen.
 
+### W14.17/W14.18 – Performance (gemessen, dann optimiert)
+
+- **Messung zuerst:** Das Profil der Planung zeigte, wo die Zeit hingeht.
+  - Etwa drei Viertel einer Runde gingen in `Insights.market()`. Darin baute `_purchases` die Käufe der Liga aus allen Transfers jedes Mal neu auf, und `balances` folgte.
+  - `best_of` und die Prognose fielen absolut kaum ins Gewicht.
+- **Änderungen:**
+  - Die Käufe werden rundenübergreifend geteilt, und zwar nur bei unverändertem Datenstand: Anzahl und letzter Transfer, letzte Marktwert-Synchronisierung, Saison. Höchstens 16 Einträge.
+  - `p_win_v2` arbeitet mit einmal je Runde vorbereiteten, sortierten Aufschlägen, kumulierten Gewichten und binärer Suche.
+  - `best_of` hat einen begrenzten Cache auf seine vier Eingabewerte je Spieler.
+- **Ergebnis** (`benchmark_audit`, gleicher Rechner):
+  - Planung im Median von 106–111 ms auf **65 ms**; SQL-Abfragen unverändert 53.
+  - `p_win_v2` mit 500 Auktionen und 1.000 Geboten: **874 ms → 2 ms**. Das wirkt nur mit dem Flag `auction_model_v2`.
+  - Ein wiederholter Kader in `best_of`: 10,9 ms → 0,6 ms je 200 Aufrufe.
+- **Gleiche Ergebnisse belegt:** Die Wahrscheinlichkeiten stimmen auf 1e-12 überein, die Elfen sind identisch, und die Käufe werden bei neuem Transfer oder neuer Synchronisierung neu berechnet (`check_w14_perf.py`). Die Pläne bleiben ohne Flags identisch.
+- **Nicht gemessen:** CPU- und RAM-Verbrauch des Containers über Stunden sowie der Dauerbetrieb mit mehreren Ligen. Das braucht das TrueNAS.
+
+### W14.19/W14.20 – Portfolios und Datenbank
+
+- Schattenportfolios profitieren von den geteilten Käufen, weil jede Portfolio-Runde dieselbe Planung nutzt. Jede Runde schreibt ihre Laufzeit (`runtime_ms`) in den Tagesverlauf.
+- Fehlende Indizes der Modelle werden beim Start angelegt, in SQLite und PostgreSQL. Neu ist der Index `tradelog(user_id, league_id, at)` für die Abfrage jeder Runde.
+- Portfolios, die seit 90 Tagen gestoppt sind, behalten Verlauf und Endkennzahlen; ihre Positionen werden archiviert. Aktive Portfolios und laufende Lernreferenzen bleiben unberührt.
+- **Aufbewahrung, gemessen:** ein Batch gegen 1.000.000 abgelaufene Snapshots in 33 ms (100.000: 27 ms). Eine solche Datenbank hat 371 MB, etwa 370 Byte je Snapshot mit Analyse.
+- **Bestehende Begrenzungen:** Snapshots 120 Tage (Welle 6), Prognose-Beobachtungen 120 Tage, Lernversionen 200 je Schlüssel, Portfolio-Verlauf 180 Tage, Debug nach `DEBUG_KEEP`.
+
+### W14.22 – Docker
+
+- Die getesteten Versionen stehen in `backend/constraints.txt`; Image und CI installieren damit.
+- Das Image schreibt jede installierte Version nach `/app/requirements.lock`.
+- Beide Basis-Images sind per Digest festgelegt.
+- Der Commit steht in `KBI_REVISION` und im OCI-Label `org.opencontainers.image.revision`, zusätzlich zum Tag `sha-<kurz>`.
+- `pip-audit` und `npm audit` laufen in der CI und melden bekannte Schwachstellen, blockieren aber nicht.
+- Nicht-Root-Nutzer und Healthcheck gab es schon.
+- **Rückkehr zu einer Version:** In TrueNAS das Tag `sha-<commit>` statt des Branch-Tags eintragen und vorher die Datenbank sichern.
+
 ### W14.21 – KI-29
 
 Nutzer, Ligen und Mitgliedschaften werden atomar angelegt (`ON CONFLICT DO NOTHING`, SQLite und PostgreSQL), bevor die Sitzung sie füllt.
@@ -194,10 +230,11 @@ Nutzer, Ligen und Mitgliedschaften werden atomar angelegt (`ON CONFLICT DO NOTHI
 | `check_w14_learning.py` (neu) | 19 | grün |
 | `check_w14_resolver.py` (neu) | 23 | grün |
 | `check_w14_pipeline.py` (neu) | 16 | grün |
+| `check_w14_perf.py` (neu) | 1.307 | grün |
 | `check_w14_finance.py` (erweitert um W14.13/W14.15) | 6.936 | grün |
 | `check_trader_portfolios.py` (erweitert um W14.11) | 41 | grün |
 | `check_trader_adaptive.py` (erweitert um W14.09/W14.10/W14.12) | 262 | grün |
-| `check_db_paths.py` (erweitert, Nebenläufigkeit) | 10 | grün; PostgreSQL nur in CI |
+| `check_db_paths.py` (Nebenläufigkeit, Indizes, Archiv) | 16 | grün; PostgreSQL nur in CI |
 | bestehende Suite | 35 Skripte | grün (zweimal hintereinander ohne KI-29) |
 | Smoke: Register und Maximalgebot mit allen Finanzierungs-Flags live, 4 Kontostände | – | grün |
 | Planvergleich vor/nach W14 (alle Flags aus) | 6 Planzeilen | identisch |
