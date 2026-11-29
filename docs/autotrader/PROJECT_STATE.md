@@ -30,9 +30,9 @@
 | 9 | E08.01 Regelwerk, E08.02/E08.03 Vorlagen, E04.07 Teil 2 (über Regeln) | `strategy_rules` | ✅ `6dc560a` |
 | 10 | E06.03 Kapitalrotation, E05.01 Spielerrollen, E05.05 Rollenwechsel; E06.01 auf Welle 12 verschoben | `capital_rotation`, `player_roles` | ✅ `35052ff` |
 | 11 | E09.01–E09.06 Schattenportfolios und Champion-Challenger | `shadow_portfolios` | ✅ `35052ff` |
-| 12 | E10.01–E10.07 adaptives Lernen, E06.01 variable Haltedauer | `learning_confidence`, `bounded_learning`, `variable_hold`; Server-Schalter Walk-Forward | nach Push |
-| 13 | E07.03–E07.05 Auktionen, E11.02–E11.08 Qualitätssicherung (E11.01 teilweise) | `marginal_bid` | nach Push |
-| UI 2 | E02.09 Teil 2, E04.11 Teil 2, E09.07, E10.08 | – (Oberfläche) | nach Push; lokal nicht gebaut |
+| 12 | E10.01–E10.07 adaptives Lernen, E06.01 variable Haltedauer | `learning_confidence`, `bounded_learning`, `variable_hold`; Server-Schalter Walk-Forward | ✅ `a66e862` |
+| 13 | E07.03–E07.05 Auktionen, E11.02–E11.08 Qualitätssicherung (E11.01 teilweise) | `marginal_bid` | ✅ `a66e862` (PostgreSQL-Job grün) |
+| UI 2 | E02.09 Teil 2, E04.11 Teil 2, E09.07, E10.08 | – (Oberfläche) | ✅ `a66e862` (Build, Tests, ui-audit) |
 
 **Welle 6, Abschluss durch Claude (29.11.2026):**
 - Merge der vollständigen Commitfolge (`5eaf06b`).
