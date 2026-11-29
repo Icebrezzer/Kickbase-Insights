@@ -10,14 +10,17 @@ Befunde, Ursachen, Lösungen und Nachweise: `../AUDIT_W14.md`. Branch `codex/aut
 | W14.03 Finanzierung je Auktionsausgang | 14A | P0 | done | `7600357` |
 | W14.05 Revalidierung | 14A | P1 | done | `94786ff` |
 | W14.04 Lern-Rollback | 14B | P0 | done | `7ea1411` |
-| W14.11 Champion-Challenger | 14B | P1 | teilweise (Flags eingefroren) | `7ea1411` |
-| W14.12 Lernkonfidenz | 14B | P2 | offen | – |
+| W14.11 Champion-Challenger | 14B | P1 | done | `7ea1411`, `4e2add5` |
+| W14.12 Lernkonfidenz | 14B | P2 | done (Altersgewichtung offen) | `9648cf1` |
 | W14.06 Auction Resolver | 14C | P1 | done | `97b97b1` |
 | W14.07 Verpflichtungsregister Portfolios | 14C | P1 | done | `82ab9c3` |
 | W14.08 Lern-Pipeline mit ShadowAnalysis | 14C | P1 | done | `ea06413` |
 | W14.09 Liga-Lernmodell | 14C | P1 | done (Flag `league_learning`; Zustimmung zur globalen Nutzung offen) | `12285dd` |
 | W14.10 Haltedauer durchgängig | 14C | P1 | done | `ea4510f` |
-| W14.13–W14.16 | 14D | P2 | offen | – |
+| W14.13 Empirische Stressabschläge | 14D | P2 | done | `97c55d0` |
+| W14.14 Auktionsmodell, Quellen | 14D | P2 | done (Ausweis der Quellen; Kalibrierung seit E07.02) | siehe Log |
+| W14.15 Tilgungsplan | 14D | P2 | done (Nutzen an echten Daten offen) | `97c55d0` |
+| W14.16 Configuration Engine | 14D | P2 | Inventar erstellt, Umsetzung offen | – |
 | W14.21 KI-29 | 14E | P2 | done (Portfolio-Grenze bei parallelen Anfragen offen) | `434ebb4` |
 | W14.17–W14.20, W14.22 | 14E | P2 | offen | – |
 | W14.23–W14.24 | 14F | P0/P2 | offen (W14.24 läuft je Paket mit) | – |

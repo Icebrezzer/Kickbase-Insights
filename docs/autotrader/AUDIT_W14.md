@@ -35,9 +35,14 @@ Den vollständigen Auditbericht vom 29.11.2026 habe ich nicht vorliegen. Die Bef
 | P1.02 | W14.10 | **bestätigt, behoben** | `profit_rank`, `hold_rank` (und damit die Rotation) teilten durch `PROFIT_HOLD`; der Zeitraum bis zur Tilgung zählte ab jetzt statt ab dem Auktionsende. | `check_trader_adaptive.py`, Smoke |
 | P1.01 | W14.09 | **bestätigt, behoben (hinter Flag)** | Nur die Gebotshöhen wurden je Liga gelernt; das Liga-Modell bekam die anderen Werte nicht einmal zu sehen. | `check_trader_adaptive.py`, Smoke |
 | P1.04 | W14.06 | **bestätigt, behoben** | `_transfer_after` nahm den ersten Transfer ab „Gebot − 1 h“, auch einen aus einer späteren Listung oder ohne Käufer. | `check_w14_resolver.py` |
-| P1.06/P1.07 | W14.11 | teilweise behoben | Die Referenz übernahm die Flags beim Lauf. Sie friert jetzt die Flags des Starts ein (W14.04). Spielerregeln, Modellzustand und erweiterte Kennzahlen sind offen. | – |
+| P1.06/P1.07, P2.06/P2.07 | W14.11 | **bestätigt, behoben** | Der Vergleich wertete nur das Vermögen, nahm Tage als unabhängig an und übernahm Flags und Spielerregeln beim Lauf. | `check_trader_portfolios.py` |
 | P2.11 | W14.21 | **bestätigt, behoben** | KI-29: Login und Sync legten denselben Nutzer gleichzeitig an („lesen, sonst einfügen“). In dieser Welle zweimal im Smoke-Test aufgetreten. | `check_db_paths.py`: 8 gleichzeitige Anlagen, in der CI auch auf PostgreSQL |
-| P2.01–P2.10, P2.12 | W14.12–W14.22 | offen | siehe Arbeitspakete | – |
+| P2.02/P2.03 | W14.12 | **bestätigt, behoben** | Die Konfidenz der Gebotshöhen galt für alle Preisklassen gemeinsam; widersprüchliche Vorschläge wurden nicht erkannt. | `check_trader_adaptive.py` |
+| P2.01 | W14.13 | **bestätigt, behoben** | Feste Stressabschläge von 2 % und 4 % je Update. | `check_w14_finance.py` |
+| P2.04/P2.09 | W14.14 | **teilweise bestätigt, behoben** | Die Kalibrierung (Brier-Score auf zeitlicher Trennung) gab es seit E07.02. Auktionen ohne Käufer und unklare Ausgänge wurden aber nicht getrennt ausgewiesen. | Smoke |
+| P2.05 | W14.15 | **bestätigt, behoben** | Getilgt wurde nur als Gesamtkapazität, ohne Tagesplan. | `check_w14_finance.py`, Smoke |
+| P2.08 | W14.16 | Inventar erstellt, Umsetzung offen | Strategische Konstanten sind fest eingebaut. | Abschnitt „W14.16“ unten |
+| P2.10, P2.12 | W14.20, W14.22 | offen | Datenhaltung, Docker-Build | – |
 
 **Zusätzlich gefunden (W14.04):** Ohne vergleichbare Tage urteilte `adaptive.judge` „bleibt“. Fehlende Daten zählten also als Erfolg. Jetzt lautet das Urteil „nicht bewertbar“, und weitere Lernschritte ruhen, bis der Nutzer sie freigibt.
 
@@ -125,6 +130,58 @@ Es gibt jetzt eine Auktionsidentität: Spieler, Verkäufer (soweit gespeichert) 
 - Eine neue Liga startet global.
 - **Offen:** eine Zustimmung zur globalen Nutzung von Lerndaten. Bisher lernt das globale Modell aus allen Ligen des Servers.
 
+### W14.11 – Champion-Challenger
+
+- Das Intervall kommt jetzt aus einem Block-Bootstrap über 3 Tage, weil benachbarte Tage voneinander abhängen.
+- „Besser als echt“ gilt nur, wenn der Challenger zusätzlich nicht mehr Tage mit Minus-Risiko hat und seine Elf höchstens 3 % weniger Punkte erwartet. Sonst lautet das Urteil „mehr Vermögen, aber …“.
+- Manuelle Transfers des echten Kontos im Zeitraum machen den Vergleich „nicht vergleichbar“. Er wird dann nie gewertet, und ein Lernschritt gilt als nicht bewertbar.
+- Ein Portfolio friert die Spielerregeln seines Starts ein.
+- Das gelernte Modell ist für beide Seiten dasselbe. Ein Lernexperiment misst damit genau seinen einen Parameter.
+- **Grenze:** Spieltagsprämien erscheinen im echten Konto, im virtuellen nicht. Sie verzerren den Vergleich zugunsten des echten Kontos, also konservativ.
+
+### W14.12 – Lernkonfidenz
+
+- Auktionen werden je Preisklasse gezählt (`class_n`, Papier-Auktionen zur Hälfte). Das Konfidenz-Gate setzt jede Klasse ohne eigene Stichprobe auf den Start-Aufschlag zurück.
+- Vorschläge, die eine Einstellung in entgegengesetzte Richtungen ziehen, werden als Widerspruch markiert und nie automatisch umgesetzt.
+- **Offen:** eine Altersgewichtung der Lernwerte. Der Lernzustand speichert keine Zeitpunkte.
+
+### W14.13 – Empirische Stressabschläge
+
+- Ab 100 Prognosefehlern je Richtung legt die Liga den Abschlag selbst fest: aus dem 5-%-Quantil über ein und zwei Updates.
+- Er liegt nie unter dem Startwert und höchstens bei 25 %.
+- Die Risk Engine prüft Sicherheiten weiter mit den Startwerten. Diese sind immer mindestens so großzügig wie die Planung und blockieren nichts zu Unrecht.
+
+### W14.15 – Tilgungsplan
+
+- Ein Minus im schlimmsten Fall bekommt einen Tagesplan bis zur Tilgungsphase, innerhalb der Verkaufslimits:
+  - fallende Spieler zuerst, steigende so spät wie sicher;
+  - je Verkauf frühester, empfohlener und spätester sicherer Tag;
+  - pessimistischer und erwarteter Erlös, Restschuld.
+- Deckt der Plan das Minus nicht, kommt die Push-Warnung „Spieltag gefährdet“ schon aus dem Plan.
+- **Nicht ausgeführt:** Ob der Plan in echten Ligen nützt, lässt sich erst mit gesammelten Daten bewerten.
+
+### W14.16 – Inventar fest eingebauter Parameter
+
+- **Bleiben fest (Sicherheit oder Kickbase):**
+  - `MIN_HOLD` und `KICKOFF_GRACE` (Kickbase-Regeln);
+  - `SAFETY_MARGIN` und `BUFFER_UPDATES` (Zeitpuffer der Tilgung);
+  - `RECONCILE_AFTER` und `UNSETTLED_GIVE_UP` (Transaktionsabgleich);
+  - `resolver.END_TOLERANCE` und `GRACE`;
+  - die Untergrenzen `STRESS_RISING/FALLING`;
+  - `STEP_SHARE`, `COOLDOWN_DAYS`, `WATCH_DAYS` und `MIN_DAYS` (Schutz des Lernens);
+  - `MAX_PORTFOLIOS` (Ressourcen);
+  - die Maximalgebotsregel.
+- **Kandidaten für die Konfiguration:**
+  - `TURN_SHARE` (Ausstieg);
+  - `ROOM_EXTRA` (Aufschlag beim Platz-Verkauf);
+  - `AVERAGE_WEIGHT`, `THIN_SAMPLES` und `THIN_FACTOR` (sportliche Bewertung);
+  - `MARGINAL_TOLERANCE` (E07.04);
+  - `LEAGUE_PRIOR` und `SHADOW_WEIGHT` (Lerngewichte);
+  - `RUN_EVERY_MINUTES` und `HISTORY_DAYS` (Simulationsintensität und Aufbewahrung);
+  - `HALF_LIFE_DAYS` (Auktionsalter);
+  - nur strenger einstellbar: `POINTS_TOLERANCE` und `MIN_SAMPLES`.
+- **Offen:** Jede Option braucht Schema, Grenzen, Prüfung, Import, Vorschau, Historie und Oberfläche. Das wird ein eigenes Paket. Bis dahin bleiben die Werte im Code, sind dokumentiert und lassen sich über `constants` im Debug einsehen.
+
 ### W14.21 – KI-29
 
 Nutzer, Ligen und Mitgliedschaften werden atomar angelegt (`ON CONFLICT DO NOTHING`, SQLite und PostgreSQL), bevor die Sitzung sie füllt.
@@ -137,6 +194,9 @@ Nutzer, Ligen und Mitgliedschaften werden atomar angelegt (`ON CONFLICT DO NOTHI
 | `check_w14_learning.py` (neu) | 19 | grün |
 | `check_w14_resolver.py` (neu) | 23 | grün |
 | `check_w14_pipeline.py` (neu) | 16 | grün |
+| `check_w14_finance.py` (erweitert um W14.13/W14.15) | 6.936 | grün |
+| `check_trader_portfolios.py` (erweitert um W14.11) | 41 | grün |
+| `check_trader_adaptive.py` (erweitert um W14.09/W14.10/W14.12) | 262 | grün |
 | `check_db_paths.py` (erweitert, Nebenläufigkeit) | 10 | grün; PostgreSQL nur in CI |
 | bestehende Suite | 35 Skripte | grün (zweimal hintereinander ohne KI-29) |
 | Smoke: Register und Maximalgebot mit allen Finanzierungs-Flags live, 4 Kontostände | – | grün |
