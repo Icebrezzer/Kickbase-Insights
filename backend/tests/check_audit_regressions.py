@@ -428,6 +428,16 @@ class ExecutionTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(await trader._revalidate(league, row, client, action))
         trader._plan.return_value = ([action], [])
         self.assertTrue(await trader._revalidate(league, row, client, action))
+        ### W14.05: the fresh action is what runs, with its own financing; another financing stops it
+        fresh = Action("bid", "lineup", "3", "Test", 10000, 10000, config_version=7)
+        trader._plan.return_value = ([fresh], [])
+        self.assertIs(await trader._revalidate(league, row, client, action), fresh)
+        from core.finance import Collateral
+
+        other = Action("bid", "lineup", "3", "Test", 10000, 10000, collateral=(Collateral("3", "9", "replaced", 1, None, None),))
+        trader._plan.return_value = ([other], [])
+        self.assertIsNone(await trader._revalidate(league, row, client, action))
+        trader._plan.return_value = ([action], [])
         trader._plan.return_value = ([Action("withdraw", "lineup", "old", "Old", 10000, 10000), action], [])
         self.assertFalse(await trader._revalidate(league, row, client, action))
         client.own_budget.return_value.budget = None

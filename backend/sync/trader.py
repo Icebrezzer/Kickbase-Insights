@@ -39,7 +39,7 @@ from sqlalchemy import case, func, tuple_
 from sqlmodel import Session, delete, select
 
 from api.context import load_context
-from core import adaptive, analytics, auctions, coach, finance, flags, learning, risk
+from core import adaptive, analytics, auctions, coach, finance, flags, learning, risk, strategy_config
 from core import reasons as rc
 from core import rules as strategy_rules
 from core import shadow_intelligence as si
@@ -180,9 +180,10 @@ class TraderService:
         saved = await self._saved_lineup(league, client)
         self._last_inputs[(league.id, row.user_id)] = (squad, budget.budget, market, saved, now)
         ### The configuration of this round: loaded once, a change meanwhile counts from the next round
-        config = await asyncio.to_thread(self.configs.options, row.user_id, league.id)
+        active_config = await asyncio.to_thread(self.configs.active, row.user_id, league.id)
+        config = (active_config.version, strategy_config.to_options(active_config.data))
         opts = config[1]
-        round_rules = (await asyncio.to_thread(self.configs.active, row.user_id, league.id)).data.get("rules") or []
+        round_rules = active_config.data.get("rules") or []
         await asyncio.to_thread(self._settle, league, row.user_id, squad, market, now)
         await asyncio.to_thread(self._settle_shadows, league, market, now, opts.shadow)
         actions, shadows = await asyncio.to_thread(self._plan, league, row, squad, budget.budget, market, now, saved, config, False, round_rules)
@@ -198,8 +199,11 @@ class TraderService:
             current = await asyncio.to_thread(self.automation.get_settings, row.user_id, league.id)
             if not (self.settings.automation.trader and current.trader and current.trader_live):
                 break
-            if not await self._revalidate(league, current, client, action, config, round_rules):
+            ### W14.05: what runs is the action as the fresh plan validated it (its collateral, its config version)
+            fresh_action = await self._revalidate(league, current, client, action, config, round_rules)
+            if fresh_action is None:
                 break
+            action = fresh_action
             current = await asyncio.to_thread(self.automation.get_settings, row.user_id, league.id)
             if not (self.settings.automation.trader and current.trader and current.trader_live):
                 break
@@ -235,21 +239,30 @@ class TraderService:
         return executed if row.trader_live and not pause else actions
 
     async def _revalidate(self, league: League, row: UserAutomation, client: KickbaseClient, action: Action,
-                          config: tuple[int, t.Options] | None = None, rules: list[dict] | None = None) -> bool:
-        """Re-plan on fresh account state; manual bids and elapsed deadlines can invalidate a plan."""
+                          config: tuple[int, t.Options] | None = None, rules: list[dict] | None = None) -> Action | None:
+        """Re-plan on fresh account state; manual bids and elapsed deadlines can invalidate a plan. Returns
+        the action as the fresh plan validated it, None when it changed in anything that matters: kind,
+        purpose, player, price, the auction a room sale is for, or the sales its financing counts on
+        (W14.05). A configuration activated since the round started also stops it (next round re-plans)."""
+        if config is not None:
+            current = await asyncio.to_thread(self.configs.active, row.user_id, league.id)
+            if current.version != config[0]:
+                return None
         squad, budget, market = await asyncio.gather(
             client.manager_squad(league.id, row.user_id), client.own_budget(league.id), client.market(league.id)
         )
         if budget.budget is None:
-            return False
+            return None
         saved = await self._saved_lineup(league, client)
         fresh, _ = await asyncio.to_thread(self._plan, league, row, squad, budget.budget, market, utcnow(), saved, config, False, rules)
         if not fresh:
-            return False
+            return None
         first = fresh[0] # Later actions may depend on withdrawals or sales not executed yet.
-        return (first.kind, first.purpose, first.player_id, first.price, first.for_player) == (
+        same = (first.kind, first.purpose, first.player_id, first.price, first.for_player) == (
             action.kind, action.purpose, action.player_id, action.price, action.for_player
         )
+        backing = lambda a: sorted((c.player_id, c.kind) for c in a.collateral)  # noqa: E731
+        return first if same and backing(first) == backing(action) else None
 
     async def _push(self, user_id: str, title: str, message: str, tag: str) -> None:
         """A failed push is no failed trade: it never changes the outcome or repeats an action."""
