@@ -1877,6 +1877,9 @@ class TraderService:
             "liquidation": d.get("liquidation"),
             "money_check": d.get("money_check"),
             "deadline_forecast": d.get("deadline_forecast"),
+            ### E04.11: scenarios, conditional financing, rotation and roles for the finance view
+            "finance": d.get("finance"), "rotation": d.get("rotation"), "roles": d.get("roles"),
+            "liquidation_full_day": d.get("liquidation_full_day"), "reserve": d.get("reserve"),
             "forecast_quality": self.forecast_quality(league_id),
             "rejections": self.rejection_stats(user_id, league_id),
             "reason_texts": rc.TEXT,

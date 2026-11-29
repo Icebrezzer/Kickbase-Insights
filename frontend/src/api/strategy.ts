@@ -64,3 +64,149 @@ export const useConfigActivate = () =>
 export const useConfigRollback = () =>
   useLeagueMutation<ConfigVersion, { version: number; expected_version: number }>("/automation/trader/config/rollback", "POST", AFTER_CONFIG)
 export const useWhatIf = () => useLeagueMutation<WhatIf, { config: unknown }>("/automation/trader/whatif", "POST", [])
+
+// ---------------------------------------------------------------------------
+// Part 2 (waves 9-13): schema form, rules, version diff, shadow portfolios, learning, auctions
+// ---------------------------------------------------------------------------
+
+export type SchemaSetting = {
+  path: string
+  kind: "int" | "float" | "bool" | "choice"
+  unit: string
+  text: string
+  default: number | boolean
+  fixed: boolean
+  min: number | null
+  max: number | null
+  choices: number[] | null
+  option: string | null
+}
+export type TraderSchema = { schema_version: number; settings: SchemaSetting[] }
+export type RuleCondition = { metric: string; op: string; value: number | string }
+export type RuleAction = { set: string; value: number | boolean } | { notify: string }
+export type StrategyRule = { id: string; when: RuleCondition[]; then: RuleAction[]; enabled?: boolean }
+export type RuleTemplates = { metrics: Record<string, string>; targets: string[]; operators: string[]; templates: Record<string, StrategyRule> }
+export type ConfigDiff = { from: ConfigVersion; to: ConfigVersion; changes: ConfigChange[] }
+
+export type PortfolioMetrics = {
+  days: number
+  net_worth?: number
+  change?: number
+  change_pct?: number | null
+  per_day?: number
+  realized?: number
+  book?: number
+  capital_tied?: number
+  max_drawdown?: number
+  days_in_minus?: number
+  win_rate?: number | null
+  turnover?: number
+  points?: number | null
+  points_mean?: number
+}
+export type PortfolioComparison = { days: number; mean_daily?: number; ci_low?: number; ci_high?: number; total?: number; ranked: boolean; verdict: string }
+export type Portfolio = {
+  id: number
+  kind: "shadow" | "real"
+  name: string
+  active: boolean
+  started_at: string
+  last_run_at: string | null
+  budget: number
+  config_changes: ConfigChange[]
+  flags: Record<string, string>
+  metrics: PortfolioMetrics
+  comparison: PortfolioComparison | null
+  open_bids: { player_id: string; bid: number; purpose: string }[]
+}
+export type PortfolioOverview = {
+  portfolios: Portfolio[]
+  limits: string[]
+  presets: Record<string, string>
+  max_portfolios: number
+  min_days: number
+  run_every_minutes: number
+  flag: FlagStage
+}
+
+export type LearnedConfidence = { value: unknown; n: number; effective_n: number; confidence: number; trusted: boolean; text: string }
+export type LearningProposal = {
+  id: string
+  path: string
+  before: number
+  after: number
+  benefit: string
+  risk: string
+  basis: { n?: number | null }
+  auto_allowed: boolean
+  config: Record<string, unknown>
+}
+export type LearningOverview = {
+  days: number | null
+  min_days: number
+  config_version: number
+  confidence: Record<string, LearnedConfidence>
+  margin_bias: { value: number; start: number; text: string } | null
+  proposals: LearningProposal[]
+  auto: {
+    flag: FlagStage
+    parameters: string[]
+    step_share: number
+    cooldown_days: number
+    watch_days: number
+    active: { path: string; before: number; after: number; at: string; from_version: number; to_version: number } | null
+    log: { at: string; text: string }[]
+  }
+  flags: Record<string, FlagStage>
+  model_versions: { key: string; at: string; min_margin: number | null; gain_ratio: number | null; version: number | null }[]
+}
+
+export type Opponent = {
+  buyer: string
+  name: string | null
+  n: number
+  share: number
+  last: string
+  recent_30_days: number
+  profile: boolean
+  median?: number
+  p75?: number
+}
+export type TimingCell = { n: number; verdict: string; gap?: number; low?: number; high?: number }
+export type AuctionStats = {
+  all: { n: number; median: number | null }
+  opponents: Opponent[]
+  timing: { daypart: Record<string, TimingCell>; weekday: Record<string, TimingCell>; recommendations: string[]; note: string }
+}
+
+export const useTraderSchema = () => useLeague<TraderSchema>("trader-schema", "/automation/trader/schema")
+export const useRuleTemplates = () => useLeague<RuleTemplates>("rule-templates", "/automation/trader/rule-templates")
+export function useConfigDiff(from: number | null, to: number | null) {
+  const leagueId = useLeagueId()
+  return useQuery({
+    queryKey: ["trader-config-diff", leagueId, from, to],
+    queryFn: () => api<ConfigDiff>(withLeague(`/automation/trader/config/diff?from_version=${from}&to_version=${to}`, leagueId)),
+    enabled: leagueId !== null && from !== null && to !== null && from !== to,
+  })
+}
+
+export const usePortfolios = () => useLeague<PortfolioOverview>("trader-portfolios", "/automation/trader/portfolios")
+export const useCreatePortfolio = () =>
+  useLeagueMutation<{ id: number; name: string }, { preset: string; name?: string }>("/automation/trader/portfolios", "POST", ["trader-portfolios"])
+export function useStopPortfolio() {
+  const leagueId = useLeagueId()
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (id: number) => api<{ stopped: number }>(withLeague(`/automation/trader/portfolios/${id}/stop`, leagueId), json("POST", {})),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["trader-portfolios"] }),
+  })
+}
+
+export const useLearning = () => useLeague<LearningOverview>("trader-learning", "/automation/trader/learning")
+export const useAcceptProposal = () =>
+  useLeagueMutation<{ version: number; created_by: string }, { id: string; expected_version: number }>(
+    "/automation/trader/learning/accept",
+    "POST",
+    [...AFTER_CONFIG, "trader-learning"],
+  )
+export const useAuctionStats = () => useLeague<AuctionStats>("trader-auction-stats", "/automation/trader/auction-stats")

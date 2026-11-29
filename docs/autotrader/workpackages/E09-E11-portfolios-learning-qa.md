@@ -41,6 +41,7 @@ Voraussetzung: E03 (Snapshots, Abrechnung) und E04 (Finanzplanung als reine Funk
 
 ### E09.07 – Portfolio-Dashboard
 - **Abhängig von:** E09.06 · **Aufwand:** M · **Priorität:** P3
+- **Status:** umgesetzt (Oberfläche Teil 2): Bereich „Schattenportfolios“ mit Anlegen aus Vorlage (Grenze 3), Kennzahlen, Vergleich mit dem echten Konto samt 95-%-Intervall, Strategie-Änderungen, Stoppen und den Grenzen der Simulation.
 
 ## E10 – Adaptive Learning
 
@@ -132,6 +133,7 @@ Modi (Schema `learning.mode`): `observe` · `assisted` (Standard) · `bounded_au
 
 ### E10.08 – Learning-Dashboard
 - **Priorität:** P3 · **Abhängig von:** E10.03 · **Aufwand:** M
+- **Status:** umgesetzt (Oberfläche Teil 2): Bereich „Lernen“ mit Konfidenz je Wert (genutzt/zu wenig), Verzerrungshinweis der Mindestmarge, Vorschlägen mit Vorschau und Übernehmen (nur nach gültiger Vorschau), Stand und Protokoll des begrenzten Lernmodus und den letzten Versionen der Lernzustände.
 
 ## E11 – Übergreifende Qualitätssicherung
 

@@ -133,3 +133,13 @@ Reihenfolge (ADR-008): E02.01 → E02.02 → **E02.08** → E02.03 → E02.04 �
 - **Priorität:** P3 · **Abhängig von:** E02.06 · **Aufwand:** M
 - **Ziel:** Standardmodus (Profile + wenige Regler) und Expertenmodus (alle Schemafelder, aus Schema generiert, mit Erklärung, Grenzen), Import/Export, Historie, Diff, Rollback, Flag-Schalter je Liga.
 - **Abnahmekriterien:** 375 px ohne Überlauf; riskante Änderungen (Flags → `live`, `credit_mode 2`, Auslastung > 80 %) mit Bestätigung.
+### E02.09 – Expertenoberfläche (Teil 2, Oberfläche Teil 2)
+- **Status:** umgesetzt; Abnahme über CI-Build, Frontend-Tests und ui-audit (lokal kein Node, KI-23).
+- **Ergebnis:** Der Bereich „Konfiguration“ des Strategy Studio bearbeitet denselben Entwurf auf drei Wegen:
+  - **Formular:** alle editierbaren Einstellungen aus `GET …/schema`, mit Einheit, Grenzen und Standardwert; feste Sicherheitsregeln erscheinen nicht.
+  - **Regeln:** Liste mit an/aus und Entfernen, Vorlagen aus `GET …/rule-templates`.
+  - **JSON:** wie bisher.
+  - Danach gelten wie bisher Prüfen, Was-wäre-wenn und Übernehmen.
+  - Neu ist auch **Versionen vergleichen** (`GET …/config/diff`).
+- **Neue Bereiche:** Finanzen (E04.11), Schattenportfolios (E09.07), Lernen (E10.08), Gegner und Auktionszeitpunkte (E07.03/E07.05). Code: `components/StrategyPanels.tsx`, Daten in `api/strategy.ts`.
+

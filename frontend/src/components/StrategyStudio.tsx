@@ -3,7 +3,7 @@
  * versioned configuration with a strict preview, a what-if on the latest round, and a rollback.
  */
 
-import { type ReactNode, useState } from "react"
+import { useState } from "react"
 import { useCoach } from "@/api/hooks"
 import {
   type ConfigPreview,
@@ -19,6 +19,16 @@ import {
   useTraderFlags,
   useWhatIf,
 } from "@/api/strategy"
+import {
+  AuctionIntelSection,
+  ConfigForm,
+  FinanceSection,
+  LearningSection,
+  PortfoliosSection,
+  RulesEditor,
+  Section,
+  VersionDiff,
+} from "@/components/StrategyPanels"
 import { Badge, Button, Card, CardHeader } from "@/components/ui"
 import { cn } from "@/lib/cn"
 import { compactMoney, dateTime } from "@/lib/format"
@@ -47,24 +57,18 @@ export function StrategyStudio() {
     <Card>
       <CardHeader
         title="Strategy Studio"
-        description="Neue Funktionen je Liga freischalten, Spieler schützen und die Strategie mit Vorschau ändern."
+        description="Neue Funktionen je Liga freischalten, Spieler schützen, die Strategie mit Vorschau ändern und sehen, was Finanzen, Schattenportfolios und Lernen sagen."
       />
       <div className="space-y-3 p-4 sm:p-5">
         <FlagsSection />
         <PlayerRulesSection />
         <ConfigSection />
+        <FinanceSection />
+        <PortfoliosSection />
+        <LearningSection />
+        <AuctionIntelSection />
       </div>
     </Card>
-  )
-}
-
-function Section({ title, hint, children }: { title: string; hint: string; children: ReactNode }) {
-  return (
-    <details className="rounded-xl border border-line px-3 py-2">
-      <summary className="cursor-pointer text-sm font-medium">{title}</summary>
-      <p className="mt-1 text-xs text-muted">{hint}</p>
-      <div className="mt-2 text-sm">{children}</div>
-    </details>
   )
 }
 
@@ -159,6 +163,7 @@ function ConfigSection() {
   const [checked, setChecked] = useState<{ text: string; result: ConfigPreview } | null>(null)
   const [simulated, setSimulated] = useState<WhatIf | null>(null)
   const [parseError, setParseError] = useState<string | null>(null)
+  const [mode, setMode] = useState<"form" | "rules" | "json">("form")
   const active = config.data?.active
 
   const parse = (): unknown | undefined => {
@@ -188,14 +193,31 @@ function ConfigSection() {
           Aktive Version laden
         </Button>
       </div>
-      <textarea
-        aria-label="Konfiguration als JSON"
-        value={text}
-        onChange={(event) => setText(event.target.value)}
-        placeholder='{"schema_version": 1, "finance": {"reserve": 0}}'
-        spellCheck={false}
-        className="mt-2 h-40 w-full rounded-xl border border-line bg-surface p-2 font-mono text-xs"
-      />
+      <div className="mt-2 flex flex-wrap gap-1">
+        {([
+          ["form", "Formular"],
+          ["rules", "Regeln"],
+          ["json", "JSON"],
+        ] as const).map(([value, label]) => (
+          <Button key={value} size="sm" variant={mode === value ? "primary" : "ghost"} aria-pressed={mode === value} onClick={() => setMode(value)}>
+            {label}
+          </Button>
+        ))}
+      </div>
+      <div className="mt-2">
+        {mode === "form" && <ConfigForm text={text} setText={setText} />}
+        {mode === "rules" && <RulesEditor text={text} setText={setText} />}
+        {mode === "json" && (
+          <textarea
+            aria-label="Konfiguration als JSON"
+            value={text}
+            onChange={(event) => setText(event.target.value)}
+            placeholder='{"schema_version": 1, "finance": {"reserve": 0}}'
+            spellCheck={false}
+            className="h-40 w-full rounded-xl border border-line bg-surface p-2 font-mono text-xs"
+          />
+        )}
+      </div>
       {parseError && <p className="text-down">{parseError}</p>}
       {error && <p className="text-down">{error.message}</p>}
       <div className="mt-2 flex flex-wrap gap-2">
@@ -281,6 +303,7 @@ function ConfigSection() {
         </div>
       )}
 
+      {config.data && <VersionDiff history={config.data.history} />}
       {config.data && config.data.history.length > 1 && (
         <div className="mt-3">
           <p className="mb-1 text-xs font-medium text-muted">Versionen</p>

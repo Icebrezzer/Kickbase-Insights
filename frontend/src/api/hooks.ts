@@ -398,6 +398,22 @@ export type TraderDashboard = {
   reason_texts?: Record<string, string>
   /** E04.08: the balance at kick-off */
   deadline_forecast?: { worst: number; expected: number; capacity: number | null; after_sales: number | null; status: "ok" | "needs_sales" | "short" }
+  /** E04.11: scenarios, conditional financing, rotation (E06.03) and roles (E05.01) of the latest round */
+  repay_from?: string | null
+  reserve?: number
+  liquidation_full_day?: number
+  finance?: {
+    scenarios: Record<string, number>
+    credit_from: string
+    conditional: Record<string, { kind: string; player_id: string; value: number; sell_until: string; applied: boolean }>
+    claimed_before: string[]
+  } | null
+  rotation?: {
+    flag: string
+    planned: Record<string, { held: string; advantage: number; p_win: number; value: number; applied: boolean; bid?: number }>
+    due: Record<string, string>
+  } | null
+  roles?: Record<string, string[]> | null
   /** E10.00: forecast quality on every observed player */
   forecast_quality?: { observations: number; days: number; h1?: { n: number; hit_rate: number | null; mae_pct: number | null } }
   stats: {

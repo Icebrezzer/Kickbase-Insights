@@ -32,6 +32,7 @@
 | 11 | E09.01–E09.06 Schattenportfolios und Champion-Challenger | `shadow_portfolios` | ✅ `35052ff` |
 | 12 | E10.01–E10.07 adaptives Lernen, E06.01 variable Haltedauer | `learning_confidence`, `bounded_learning`, `variable_hold`; Server-Schalter Walk-Forward | nach Push |
 | 13 | E07.03–E07.05 Auktionen, E11.02–E11.08 Qualitätssicherung (E11.01 teilweise) | `marginal_bid` | nach Push |
+| UI 2 | E02.09 Teil 2, E04.11 Teil 2, E09.07, E10.08 | – (Oberfläche) | nach Push; lokal nicht gebaut |
 
 **Welle 6, Abschluss durch Claude (29.11.2026):**
 - Merge der vollständigen Commitfolge (`5eaf06b`).
@@ -55,14 +56,14 @@
 
 | Bereich | Offene Pakete | Kern |
 |---|---|---|
-| Oberfläche | E02.09 Teil 2 (Regler statt JSON, Versionsvergleich), E04.11 Teil 2, E09.07, E10.08 | Flags, Spielerregeln, Konfiguration, Was-wäre-wenn und Kontostand zum Anpfiff sind seit Welle 8 bedienbar |
+| Oberfläche | – (Teil 2 umgesetzt, Abnahme über CI und ui-audit) | Formular, Regeln, Versionsvergleich, Finanzen, Schattenportfolios, Lernen, Gegner und Zeitpunkte |
 | Finanzierung, Rest | E04.02 (P2, laut Daten derzeit ohne Nutzen), E04.09 Teil 2 | E04.07 Teil 2 ist seit Welle 9 über Regeln abgedeckt |
 | Kader | E05.04, E05.06, E05.07 | Upgrade-Watchlist, adaptive Ersatzbank, erweiterte Bewertung (Rollen seit Welle 10) |
 | Trading | E06.04–E06.07 | Haltedauer aus Schattendaten, Ausstiegsstrategien, Rendite je Kapital und Zeit (Rotation seit Welle 10) |
 | Qualität | E11.01 (Snapshot-Backtest ganzer Strategien) | braucht gesammelte Snapshots |
 | Strategie | E08.04, E08.05, E02.10; Regel-Editor in der Oberfläche | Regelwerk und Vorlagen stehen (Welle 9); Regeln heute als JSON in der Konfiguration |
-| Schattenportfolios | E09.07 | Dashboard; Kern, Kennzahlen und Vergleich seit Welle 11 per API |
-| Adaptives Lernen | E10.08 | Dashboard; Kern seit Welle 12, wirkt erst mit ≥ 14 Tagen Daten |
+
+| Adaptives Lernen | – | wirkt erst mit ≥ 14 Tagen Daten |
 | Abschluss-QS | E11.01–E11.08 | u. a. KI-29 beheben, PostgreSQL, Migration in CI |
 
 ## Offene Entscheidungen beim Auftraggeber
