@@ -72,6 +72,38 @@ def write(engine) -> None:
         pass
 
 
+def concurrent_logins(engine, label: str) -> None:
+    """W14.21 (KI-29): login and background sync store the same user and leagues at the same moment."""
+    import threading
+    from types import SimpleNamespace
+
+    from auth.accounts import Accounts as AccountService
+    from db.models import League, User, UserLeague
+
+    user = kb.LoginUser(id="race", name="Race")
+    leagues = [kb.LeagueInfo(id=f"race-{i}", name=f"Liga {i}") for i in range(3)]
+    errors: list[Exception] = []
+    start = threading.Barrier(8)
+
+    def store() -> None:
+        try:
+            start.wait()
+            AccountService._ensure_rows(SimpleNamespace(engine=engine), user, leagues)
+        except Exception as error:  # noqa: BLE001
+            errors.append(error)
+
+    threads = [threading.Thread(target=store) for _ in range(8)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    ok(not errors, f"{label}: eight simultaneous stores, no error ({errors[:1]})")
+    with Session(engine) as s:
+        ok(len(s.exec(select(User).where(User.id == "race")).all()) == 1, f"{label}: the user once")
+        ok(len(s.exec(select(UserLeague).where(UserLeague.user_id == "race")).all()) == 3, f"{label}: each membership once")
+        ok(len(s.exec(select(League).where(League.id.like("race-%"))).all()) == 3, f"{label}: each league once")
+
+
 def read(engine, label: str) -> None:
     init_db(engine) # A second start on the same data changes nothing
     with Session(engine) as s:
@@ -100,6 +132,7 @@ def main() -> None:
             live.backup(backup)
         restored = create_db_engine(f"sqlite:///{copy}")
         read(restored, "SQLite restored")
+        concurrent_logins(restored, "SQLite")
         restored.dispose()
 
     url = os.environ.get("KBI_TEST_POSTGRES_URL")
@@ -110,6 +143,7 @@ def main() -> None:
         init_db(engine)
         write(engine)
         read(engine, "PostgreSQL")
+        concurrent_logins(engine, "PostgreSQL")
         engine.dispose()
     print(f"All {passed} database path checks passed.")
 

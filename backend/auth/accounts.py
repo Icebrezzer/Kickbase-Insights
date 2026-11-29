@@ -201,11 +201,29 @@ class Accounts:
                 usable.append(league)
         return usable
 
+    def _ensure_rows(self, user: kb.LoginUser, leagues: list[kb.LeagueInfo]) -> None:
+        """W14.21 (KI-29): the user, the leagues and the memberships exist before anyone reads them. Login and
+        the background sync may store the same user at the same moment: "read, else insert" let both
+        insert, and the second failed on the primary key. An insert that does nothing on a conflict is
+        atomic in SQLite and PostgreSQL; the rows are filled in afterwards as before."""
+        if self.engine.dialect.name == "postgresql":
+            from sqlalchemy.dialects.postgresql import insert
+        else:
+            from sqlalchemy.dialects.sqlite import insert
+        with self.engine.begin() as connection:
+            connection.execute(insert(User.__table__).values(id=user.id, name=user.name or "").on_conflict_do_nothing(index_elements=["id"]))
+            for info in leagues:
+                connection.execute(insert(League.__table__).values(id=info.id, name=info.name or "", competition_id=competition_id_of(info))
+                                   .on_conflict_do_nothing(index_elements=["id"]))
+                connection.execute(insert(UserLeague.__table__).values(user_id=user.id, league_id=info.id, inactive=False)
+                                   .on_conflict_do_nothing(index_elements=["user_id", "league_id"]))
+
     def _store_login(
         self, login: kb.LoginResponse, email: str, leagues: list[kb.LeagueInfo], cookie: str
     ) -> Viewer:
         assert login.token_expiry is not None
         now = utcnow()
+        self._ensure_rows(login.user, leagues)
         with Session(self.engine) as session:
             self._upsert_user(session, login.user, email, now)
             self._replace_memberships(session, login.user.id, leagues)
@@ -337,6 +355,7 @@ class Accounts:
         self.service_league_ids = {league.id for league in synced}
 
     def _store_service(self, user: kb.LoginUser, leagues: list[kb.LeagueInfo]) -> None:
+        self._ensure_rows(user, leagues)
         with Session(self.engine) as session:
             self._upsert_user(session, user, None, utcnow())
             self._replace_memberships(session, user.id, leagues)
