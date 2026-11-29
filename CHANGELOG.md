@@ -5,6 +5,7 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Au
 ## [Unveröffentlicht] – Auto-Trader 3.0
 
 ### Behoben
+- Welle 14C (Audit): Ein zentraler Auction Resolver ersetzt das Zuordnen „erster Transfer nach dem Gebot“; mehrdeutige oder unvollständige Transfers lehren nichts mehr. Offene virtuelle Gebote der Schattenportfolios bleiben reserviert, bis sie aufgelöst sind. Die Haltedauer läuft durchgängig durch Rangfolge und Rotation. Lernvorschläge stützen sich auf Shadow Intelligence 2.0, je Auktion einmal. Ein ligaeigenes Lernmodell steht hinter dem Flag `league_learning`. KI-29 (Start-Wettlauf beim Anlegen des Nutzers) ist behoben.
 - Welle 14A/14B (Audit, Branch `codex/autotrader-3-audit-w14`): Die Risk Engine hält das Kickbase-Maximalgebot unabhängig ein. Bedingte Sicherheiten unterliegen Kreditmodus, Phase und Kreditauslastung, finanzieren nur ihr eigenes Gebot und werden nie zugleich für den Kredit verkauft; jede braucht einen Verkauf vor der Tilgungsphase. Ausgeführt wird die zuletzt validierte Aktion. Ein Lern-Rollback setzt nur den gelernten Parameter zurück, nie über eine manuelle Änderung, und ist neustartfest. Details: `docs/autotrader/AUDIT_W14.md`.
 
 ### Hinzugefügt

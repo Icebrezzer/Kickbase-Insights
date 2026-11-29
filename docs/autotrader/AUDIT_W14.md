@@ -30,13 +30,14 @@ Den vollständigen Auditbericht vom 29.11.2026 habe ich nicht vorliegen. Die Bef
 | P0.03 | W14.03 | **bestätigt, behoben** | Der Überschuss einer Sicherheit finanzierte ein anderes Gebot. Ging die eigene Auktion verloren, blieb das andere Gebot unfinanziert (Minus zum Anpfiff). Die Zahl der nötigen Verkäufe vor der Tilgungsphase wurde nicht geprüft. | R6, R7, Prüfung aller Gewinn/Verlust-Kombinationen (2.000 Zufallsfälle) |
 | P0.04 | W14.04 | **bestätigt, behoben** | Die Rücknahme aktivierte die ganze alte Version, manuelle Änderungen gingen verloren. Ein fehlgeschlagener Rollback wurde als erfolgreich gemeldet. Ein Absturz zwischen den Schreibschritten hinterließ verwaiste Referenzen. | `check_w14_learning.py` (11 Szenarien) |
 | P1.08 | W14.05 | **bestätigt, behoben** | Die Revalidierung verglich nur Art, Zweck, Spieler und Preis und führte dann die ursprüngliche Aktion mit veralteter Finanzierung aus. Optionen und Regeln wurden getrennt geladen. | `check_audit_regressions.py` |
-| P1.03 | W14.07 | bestätigt (Code gelesen), offen | Offene virtuelle Gebote zählen nur, solange die Listung sichtbar ist. | – |
-| P1.05 | W14.08 | bestätigt (Code gelesen), offen | Die Lernvorschläge nutzen nur `ShadowTrade`. | – |
-| P1.02 | W14.10 | bestätigt (Code gelesen), offen | `profit_rank`, Snapshots und Portfolios rechnen mit `PROFIT_HOLD`. | – |
-| P1.01 | W14.09 | plausibel, offen | `blend` übernimmt Mindestmarge, Prognosevertrauen und Tauschschwelle global. | – |
-| P1.04 | W14.06 | plausibel, offen | `_transfer_after` nimmt den ersten Transfer ab „Gebot − 1 h“, auch einen aus einer späteren Listung. | – |
+| P1.03 | W14.07 | **bestätigt, behoben** | Offene virtuelle Gebote zählten nur, solange die Listung sichtbar war. | Smoke: dieselbe Planung mit reserviertem Gebot plant kein Gebot mehr |
+| P1.05 | W14.08 | **bestätigt, behoben** | Die Lernvorschläge nutzten nur `ShadowTrade`. | `check_w14_pipeline.py` |
+| P1.02 | W14.10 | **bestätigt, behoben** | `profit_rank`, `hold_rank` (und damit die Rotation) teilten durch `PROFIT_HOLD`; der Zeitraum bis zur Tilgung zählte ab jetzt statt ab dem Auktionsende. | `check_trader_adaptive.py`, Smoke |
+| P1.01 | W14.09 | **bestätigt, behoben (hinter Flag)** | Nur die Gebotshöhen wurden je Liga gelernt; das Liga-Modell bekam die anderen Werte nicht einmal zu sehen. | `check_trader_adaptive.py`, Smoke |
+| P1.04 | W14.06 | **bestätigt, behoben** | `_transfer_after` nahm den ersten Transfer ab „Gebot − 1 h“, auch einen aus einer späteren Listung oder ohne Käufer. | `check_w14_resolver.py` |
 | P1.06/P1.07 | W14.11 | teilweise behoben | Die Referenz übernahm die Flags beim Lauf. Sie friert jetzt die Flags des Starts ein (W14.04). Spielerregeln, Modellzustand und erweiterte Kennzahlen sind offen. | – |
-| P2.01–P2.12 | W14.12–W14.22 | offen | siehe Arbeitspakete | – |
+| P2.11 | W14.21 | **bestätigt, behoben** | KI-29: Login und Sync legten denselben Nutzer gleichzeitig an („lesen, sonst einfügen“). In dieser Welle zweimal im Smoke-Test aufgetreten. | `check_db_paths.py`: 8 gleichzeitige Anlagen, in der CI auch auf PostgreSQL |
+| P2.01–P2.10, P2.12 | W14.12–W14.22 | offen | siehe Arbeitspakete | – |
 
 **Zusätzlich gefunden (W14.04):** Ohne vergleichbare Tage urteilte `adaptive.judge` „bleibt“. Fehlende Daten zählten also als Erfolg. Jetzt lautet das Urteil „nicht bewertbar“, und weitere Lernschritte ruhen, bis der Nutzer sie freigibt.
 
@@ -80,13 +81,64 @@ Jede Sicherheit braucht außerdem einen Verkauf vor der Tilgungsphase (`COLLATER
 - Wird der Lernmodus ausgeschaltet, endet ein laufendes Experiment ohne Urteil und ohne Rücknahme.
 - „Nicht bewertbar“ (Referenz fehlt oder gestoppt, zu wenig vergleichbare Tage) setzt eine Sperre für weitere Lernschritte. Freigabe: `POST /api/automation/trader/learning/release-hold`.
 
+### W14.07 – Verpflichtungen der Schattenportfolios
+
+- Gebote, deren Listung verschwunden ist, bleiben bis zur Auflösung reserviert: Sie gelten als ausgegeben und belegen einen Kader- und einen Vereinsplatz.
+- Die Planung bekommt sie als `reserved_bids` und zieht sie nie zurück.
+- Ein Gleichstand gilt als „unbekannt“.
+- Ein Verkauf hat einen eigenen Zeitpunkt (`sold_at`) und überschreibt nicht mehr den Kaufzeitpunkt. Ein Gebot speichert seine Sicherheit.
+- Fehlende Spielerdaten werden je Tag gezählt.
+- Ein Portfolio plant mit seinen eigenen, eingefrorenen Regeln.
+- Die neuen Spalten sind additiv; das Upgrade einer Datenbank aus Welle 11 ist geprüft.
+
+### W14.06 – Auction Resolver (`core/resolver.py`)
+
+Es gibt jetzt eine Auktionsidentität: Spieler, Verkäufer (soweit gespeichert) und Auktionsende oder Gebotsfenster. Dazu gehören neun Ergebnisse: gewonnen, verloren, Gleichstand, kein Käufer, abgelaufen, zurückgezogen, mehrdeutig, Daten fehlen, offen.
+
+- Echte Gebote, Papier-Trades und Portfolios nutzen ihn.
+- Zwei passende Transfers bedeuten „mehrdeutig“. Ein Transfer ohne Käufer oder positiven Preis bedeutet „Daten fehlen“. Aus beidem wird nichts gelernt, und kein Gewinnerpreis wird erfunden.
+- Eindeutige Fälle werden wie bisher aufgelöst.
+- Shadow Intelligence 2.0 nutzte diese Regeln (exaktes Ende ±1 s, Verkäufer, Käufer, Preis) schon. Sie behält ihren eigenen Abgleich, weil sie zusätzlich auf Überschneidungen prüft.
+- **Grenze:** Die Toleranz von ±1 s beim bekannten Auktionsende stammt aus Welle 6. An echten Daten ist sie noch nicht gemessen; bei Abweichungen bleibt eine Auktion „offen“ und wird danach „abgelaufen“ (konservativ).
+
+### W14.10 – Haltedauer
+
+- Jeder Kandidat trägt seine Haltedauer. `profit_rank` und `hold_rank` (damit auch die Rotation) rechnen je Update mit ihr.
+- Der Zeitraum bis zur Tilgung zählt ab dem Auktionsende.
+- Debug und Snapshots zeigen die Haltedauer.
+- Papier-Trades und Prognose-Beobachtungen behalten den festen Horizont, gegen den sie abgerechnet werden.
+
+### W14.08 – Lern-Pipeline
+
+- Je Auktion gibt es genau eine Beobachtung.
+  - Vorrang hat Shadow Intelligence 2.0 (analysierter Snapshot).
+  - Ein alter Papier-Trade zählt nur, wenn kein analysierter Snapshot denselben Spieler und dieselbe Listung abdeckt.
+- Echte Ausgänge zählen 1, hypothetische 0,5.
+- Nur finanzierbare Chancen zählen; unbekannte Ausgänge nie. Andere Ligen werden nicht vermischt.
+- Die Vorschläge nennen ihre Datengrundlage je Ursache: Anzahl, effektive Anzahl und Quellen. Sie sagen ausdrücklich, dass es sich um einen Zusammenhang handelt, nicht um eine Ursache.
+- Neu ist ein Kredit-Hinweis bei vielen am Geld gescheiterten Kandidaten. Er wird nie automatisch umgesetzt.
+
+### W14.09 – Lernmodell je Liga (Flag `league_learning`)
+
+- Das Liga-Modell lernt jetzt alles, was das globale lernt.
+- Mit Flag mischt die Planung Mindestmarge, Prognosevertrauen und Tauschschwelle nach der eigenen Stichprobe der Liga ein. Bei genügend eigenen Prognosen folgt die Prognosepause der Liga.
+- Eine neue Liga startet global.
+- **Offen:** eine Zustimmung zur globalen Nutzung von Lerndaten. Bisher lernt das globale Modell aus allen Ligen des Servers.
+
+### W14.21 – KI-29
+
+Nutzer, Ligen und Mitgliedschaften werden atomar angelegt (`ON CONFLICT DO NOTHING`, SQLite und PostgreSQL), bevor die Sitzung sie füllt.
+
 ## 4. Tests
 
 | Test | Prüfungen | Ergebnis |
 |---|---|---|
 | `check_w14_finance.py` (neu) | 6.920 | grün |
 | `check_w14_learning.py` (neu) | 19 | grün |
-| bestehende Suite | 33 Skripte | grün |
+| `check_w14_resolver.py` (neu) | 23 | grün |
+| `check_w14_pipeline.py` (neu) | 16 | grün |
+| `check_db_paths.py` (erweitert, Nebenläufigkeit) | 10 | grün; PostgreSQL nur in CI |
+| bestehende Suite | 35 Skripte | grün (zweimal hintereinander ohne KI-29) |
 | Smoke: Register und Maximalgebot mit allen Finanzierungs-Flags live, 4 Kontostände | – | grün |
 | Planvergleich vor/nach W14 (alle Flags aus) | 6 Planzeilen | identisch |
 
