@@ -719,6 +719,12 @@ class TraderService:
         upcoming_md = context.upcoming
         hold_room = (min(HOLD_MAX, coach.updates_until(t.repay_from(upcoming_md.deadline), now))
                      if upcoming_md is not None else HOLD_MAX)
+
+        def room_from(start: datetime | None) -> int:
+            """W14.10: updates a player bought at `start` (an auction's end) can be held before the repay phase."""
+            if upcoming_md is None:
+                return HOLD_MAX
+            return min(HOLD_MAX, coach.updates_until(t.repay_from(upcoming_md.deadline), max(start or now, now)))
         holds: dict[str, int | None] = {}
 
         ### Only what really reached Kickbase counts: dry run entries ("planned") and failed calls
@@ -742,6 +748,7 @@ class TraderService:
         )
         scale = state.gain_scale
         raw_gain: dict[str, int] = {}
+        paper_gain: dict[str, int] = {} # W14.10: over PROFIT_HOLD, what paper trades are settled against
         predicted: dict[str, tuple[int, int, int]] = {} # Value, forecast after 1 and 2 updates, unscaled
 
         def candidate(pid: str, position: int, status: int, team_id: str | None, average: int | None, value: int) -> t.Candidate:
@@ -750,13 +757,16 @@ class TraderService:
             horizon = HOLD_MAX if hold_stage != flags.OFF else t.PROFIT_HOLD
             prediction = coach.forecast(points, self.automation.model, horizon, context.match_points(pid))
             raw_gain[pid] = prediction.projection[t.PROFIT_HOLD - 1] if prediction else 0
+            ### Paper trades and forecast observations keep the fixed horizon their settlement checks
+            paper_gain[pid] = raw_gain[pid]
+            hold = t.PROFIT_HOLD
             if prediction:
                 predicted[pid] = (value, prediction.next_change, raw_gain[pid])
                 if hold_stage != flags.OFF:
-                    pick = adaptive.choose_hold(prediction.projection, hold_room)
+                    pick = adaptive.choose_hold(prediction.projection, room_from(expiries.get(pid)))
                     holds[pid] = pick[0] if pick else None
                     if pick and hold_applies:
-                        raw_gain[pid] = pick[1]
+                        raw_gain[pid], hold = pick[1], pick[0]
             return t.Candidate(
                 player_id=pid,
                 position=position,
@@ -768,6 +778,7 @@ class TraderService:
                 today=(analytics.market_value_deltas(points).get("today") or 0) if points else 0,
                 forecast=prediction.next_change if prediction else 0,
                 gain=int(raw_gain[pid] * scale),
+                hold=hold,
                 value=value,
                 team_id=team_id,
                 ahead=context.expectation_ahead(pid, position, status, team_id, average),
@@ -1207,7 +1218,7 @@ class TraderService:
                     rule_bid = t.bid_for(c, extra, t.max_profit_bid(c, ratio, state.min_margin, opts.min_roi / 100))
                     qualified = rule_bid is not None and t.is_profit_buy(c, rule_bid, state.min_margin, ratio, opts.min_roi / 100)
                     shadows.append(
-                        _shadow_buy(c, rule_bid if qualified else paper, raw_gain.get(c.player_id, 0),
+                        _shadow_buy(c, rule_bid if qualified else paper, paper_gain.get(c.player_id, 0),
                                     "profit" if qualified else "near", c.player_id in free_agents)
                     )
             label = {"lineup": "Startelf", "profit": "Gewinnhandel", "cover": "Ersatz"}[purpose]
@@ -1300,7 +1311,7 @@ class TraderService:
             elif purpose == "cover":
                 reason = f"Ersatz für Position {c.position}"
             else:
-                reason = f"Prognose {c.gain / 1e3:+.0f} Tsd. in {t.PROFIT_HOLD} Tagen"
+                reason = f"Prognose {c.gain / 1e3:+.0f} Tsd. in {c.hold} Tagen"
             if backing is not None:
                 reason += f", finanziert über den späteren Verkauf von {names.get(backing.player_id, backing.player_id)} (≥ {backing.value / 1e6:.1f} Mio.)"
                 claimed.add(backing.player_id)
@@ -1325,7 +1336,7 @@ class TraderService:
             return {
                 "id": c.player_id, "name": names.get(c.player_id), "pos": c.position, "expected": round(c.expected, 1),
                 "average": c.average, "form": c.form, "play": c.play, "fit": c.fit, "today": c.today, "forecast": c.forecast,
-                "gain": c.gain, "value": c.value, "price": c.price, "bid_low": c.bid_low, "bid_high": c.bid_high,
+                "gain": c.gain, "hold": c.hold, "value": c.value, "price": c.price, "bid_low": c.bid_low, "bid_high": c.bid_high,
                 "expires_at": c.expires_at.isoformat() if c.expires_at else None, "in_best": c.in_best, "locked": c.locked,
                 "net_at_low": t.expected_profit(c, low, ratio) if (low := t.bid_for(c, 0.0, None)) else None,
                 "ahead": c.ahead, "samples": c.samples, "quality": t.quality(c),
@@ -1363,7 +1374,8 @@ class TraderService:
                               "aggressive": int(c.value * (1 + ordered[min(len(ordered) * 3 // 4, len(ordered) - 1)]))}
             snapshot_extra[c.player_id] = {
                 **spread, "ev": ev[0] if ev else None, "cap": snapshot_caps.get(c.player_id),
-                "forecast_2": raw_gain.get(c.player_id), "purpose": considered.get(c.player_id),
+                "forecast_2": paper_gain.get(c.player_id), "forecast_hold": raw_gain.get(c.player_id), "hold": c.hold,
+                "purpose": considered.get(c.player_id),
                 "hypothetical_bid": t.bid_for(c, state.extra[coach.price_class(c.value)], None),
             }
         return finish(actions, shadows, {

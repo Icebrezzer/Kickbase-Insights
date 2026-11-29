@@ -102,6 +102,14 @@ def main() -> None:
     ok(adaptive.choose_hold((100, 300, 900, 1000, 1100), 2) == (2, 300), "never past the repay phase")
     ok(adaptive.choose_hold((-100, -50), 5) is None and adaptive.choose_hold((100, 200), 0) is None, "no rising forecast or no time: none")
 
+    ### W14.10: rates per update use the candidate's own holding time
+    c2 = t.Candidate('h', 3, 5, 5, 5, 1.0, True, 0, 100_000, 400_000, 5_000_000)
+    c1 = replace(c2, hold=1, gain=300_000)
+    ok(c2.hold == t.PROFIT_HOLD, 'without a choice the fixed holding time')
+    ok(t.profit_rank(c1, 5_000_000, 1.0) == t.expected_profit(c1, 5_000_000, 1.0) / 5_000_000 / 1, 'profit per update over one update')
+    ok(t.profit_rank(c2, 5_000_000, 1.0) == t.expected_profit(c2, 5_000_000, 1.0) / 5_000_000 / 2, 'and over two')
+    ok(t.hold_rank(c1, 1.0) == 300_000 / 5_000_000 and t.hold_rank(c2, 1.0) == 400_000 / 5_000_000 / 2, 'holding rates per update too')
+
     ### E10.02: walk-forward validation
     rng = random.Random(3)
     rows = [ln.ExpectationRow(rng.random() * 8, rng.random() * 8, 1.0, None, 0.0, None, rng.randint(0, 15), day, f"p{p}")

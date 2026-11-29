@@ -1134,6 +1134,11 @@ def main() -> None:
         client.put("/api/automation/trader/flags", json={"flags": {"variable_hold": "live", "learning_confidence": "live"}, "confirm_live": True})
         _, debug_learn_live = bench_round()
         check(debug_learn_live["learning"]["gated"] and debug_learn_live["hold"]["applied"], "live flags: the gate and the holding time apply")
+        hold_of = {m["id"]: m.get("hold") for m in debug_learn_live.get("market", [])}
+        chosen_now = debug_learn_live["hold"]["chosen"]
+        check(chosen_now and all(hold_of[pid] == h for pid, h in chosen_now.items() if pid in hold_of),
+              f"W14.10: every market candidate carries its chosen holding time ({len(chosen_now)})")
+        check(all(m.get("hold") == 2 for m in debug_learn_off.get("market", [])), "flag off: the fixed holding time everywhere")
         check(learning_assist.run(trader, league, state.automation.get_settings("1001", "4242"), far) is None, "bounded learning off: nothing happens")
         client.put("/api/automation/trader/flags", json={"flags": {"bounded_learning": "shadow"}})
         versions_before = configs.active("1001", "4242").version

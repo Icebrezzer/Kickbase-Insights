@@ -238,6 +238,8 @@ class Candidate:
     bid_low: int = 0
     bid_high: int = 0
     expires_at: datetime | None = None
+    ### W14.10: the holding time `gain` is forecast for, in market value updates (variable_hold, else PROFIT_HOLD)
+    hold: int = PROFIT_HOLD
 
     def regular(self, min_play: float) -> bool:
         """Without data a squad player counts as one: nobody is sold for missing numbers."""
@@ -583,7 +585,7 @@ def hold_rank(position: Candidate, ratio: float) -> float:
     """E06.02: what keeping a position is expected to earn per euro tied up and market value update, on the
     scale of profit_rank. The euro tied up is what a sale brings now; holding earns the forecast gain."""
     tied = max(int(position.value * ratio), 1)
-    return int(position.gain * ratio) / tied / PROFIT_HOLD
+    return int(position.gain * ratio) / tied / max(position.hold, 1)
 
 
 def opportunity(positions: dict[str, Candidate], candidates: list[tuple[str, float]], ratio: float) -> dict:
@@ -604,7 +606,7 @@ def opportunity(positions: dict[str, Candidate], candidates: list[tuple[str, flo
 def profit_rank(target: Candidate, bid: int, ratio: float) -> float:
     """Net return per euro and market value update: a cheap player with a good return beats an
     expensive one that only makes more in absolute terms."""
-    return expected_profit(target, bid, ratio) / max(bid, 1) / PROFIT_HOLD
+    return expected_profit(target, bid, ratio) / max(bid, 1) / max(target.hold, 1)
 
 
 @dataclass(frozen=True)
