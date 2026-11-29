@@ -81,7 +81,7 @@ LiquidityPlan(budget, open_bids, squad, deadline, now, sales_used_today, config)
   - Der freigegebene Kredit wird anteilig gekürzt und auf den Gebotsschritt abgerundet. Die Kürzung steht im Budgetvergleich als eigener Grund `UTILIZATION`.
   - Die Option kann den Kredit nur verkleinern und braucht deshalb kein Flag.
   - Tests: Unit-Test (Kürzung, Summenidentität, Grenzen) und Smoke (Weg über die Konfiguration).
-- **Offen (Teil 2):** eine Auslastung abhängig von Zeit bis zur Deadline, Prognosegüte und Updates. Sie gehört zum Regelwerk (E08.01), statt fest im Code zu stehen.
+- **Teil 2 (Welle 9):** über das Regelwerk E08.01 statt fest im Code. Vorlagen `credit_near_deadline` (≤ 48 Std. bis Deadline: höchstens 50 %) und `minus_near_deadline` (im Minus und ≤ 72 Std.: kein Kredit); mit `forecast_hit_rate` lässt sich die Auslastung auch an die Prognosegüte binden. **Status:** done (über Regeln, Flag `strategy_rules`).
 - **Ziel:** `max_utilization_pct` plus Abhängigkeit von Zeit bis Deadline, verbleibenden Updates, Prognosegüte (über Regelwerk E08.01 oder feste Kurve im Schema).
 
 ### E04.08 – Deadline-Liquiditätsprognose

@@ -86,16 +86,27 @@
 ## E08 – Strategy Intelligence
 
 ### E08.01 – Deklaratives Regelwerk
-- **Priorität:** P2 · **Abhängig von:** E02.04 · **Aufwand:** M · **Flag:** `rules`
-- **Ziel:** `core/rules.py`: Bedingungen aus fester Metrikliste (Stunden bis Deadline, Kontostand, Teamwert, Prognosegüte, Tage ohne Kaufvorschlag, verletzte Starter, Saisonphase) mit `>=,<=,==`; Aktionen nur „setze Schemafeld in Grenzen“ oder „löse Diagnose aus“. Auswertung einmal je Runde, Ergebnis + angewandte Regeln im Debug.
-- **Sicherheit:** S13 – kein `eval`, keine Ausdrücke; Test: Regel mit unbekannter Metrik/Ziel wird beim Import abgelehnt.
+- **Priorität:** P2 · **Status:** done (Welle 9) · **Abhängig von:** E02.04 · **Aufwand:** M · **Flag:** `strategy_rules`
+- **Ergebnis:**
+  - `core/rules.py`: Regeln stehen in der versionierten Konfiguration unter `rules` (höchstens 20). Eine Regel hat `id`, `when` (alle Bedingungen müssen gelten), `then` und optional `enabled`.
+  - Kennzahlen (feste Liste): `hours_to_deadline`, `balance`, `team_value`, `matchday`, `season_progress`, `phase`, `forecast_hit_rate` (erst ab 30 Richtungsprüfungen, sonst unbekannt), `hours_since_last_bid`, `unfit_players`. Operatoren `>= <= > < ==`; `phase` nur mit `==`.
+  - Aktionen: `{set, value}` auf eine editierbare Schema-Einstellung innerhalb ihrer Grenzen oder `{notify}` (Push, je Regel einmal am Tag). Geschützt und nie Ziel: Verkaufsquote, Rettungsregel, Lern-Buchhaltung (`rules.PROTECTED`).
+  - Eine unbekannte Kennzahl in der Runde (keine Deadline, zu wenig Prognosedaten) macht die Bedingung falsch. Spätere Regeln gewinnen.
+  - Planung: Die Runde pinnt Konfiguration **und** Regeln. Mit Flag `live` (oder `dry_run` im Probelauf) ändern die Regeln die Optionen dieser Runde; `shadow` protokolliert nur (`debug.rules`: Kennzahlen, greifende Regeln). Die Risk Engine prüft danach unverändert.
+  - Was-wäre-wenn plant mit den vorgeschlagenen Regeln. Eine Konfiguration ohne `rules` behält die aktiven Regeln; `"rules": []` entfernt sie. Die Vorschau zeigt geänderte Regeln.
+  - API `GET /api/automation/trader/rule-templates`: Kennzahlen, Ziele, Operatoren, Vorlagen.
+- **Sicherheit:** S13 – kein `eval`, keine Ausdrücke, unbekannte Schlüssel lehnen die ganze Konfiguration ab. `apply` überspringt geschützte Ziele auch bei ungeprüften Daten.
+- **Tests:** `check_trader_rules.py` (59: Prüfung, Bedingungen, Anwenden, Vorlagen, Konfiguration); Smoke: Flag aus = gleicher Plan, `shadow` nur Protokoll, `live` nimmt per Regel die Tagesgebote weg, Push einmal, Was-wäre-wenn, Entfernen. Planvergleich vor/nach Welle 9 identisch.
+- **Rollback:** Flag `strategy_rules` auf `off` (sofort) oder `"rules": []` als neue Version.
 
 ### E08.02 – Saisonabhängige Strategie
-- **Priorität:** P3 · **Abhängig von:** E08.01 · **Aufwand:** S
-- **Ziel:** Saisonphase aus Spieltag/verbleibenden Spieltagen; Gewichtstabelle (Übergabe §14) als Standardregeln, konfigurierbar.
+- **Priorität:** P3 · **Status:** done (Vorlagen, Welle 9) · **Abhängig von:** E08.01 · **Aufwand:** S
+- **Ergebnis:** Vorlagen `season_start` (Saisonfortschritt ≤ 15 %: Gewinnanteil 70 %, Startelf-Mindestgewinn 4), `season_middle` (40 %) und `season_end` (> 85 %: 10 %, Mindestgewinn 1). Die Gewichtstabelle der Übergabe wird so über Gewinnanteil und Startelf-Anspruch abgebildet. Vorlagen wirken nie von selbst; der Nutzer kopiert sie in die Konfiguration.
+- **Offen:** eine echte Nutzenfunktion mit Gewichten gehört zu E06.07/E08.04.
 
 ### E08.03 – Mannschaftswertabhängige Strategie
-- **Priorität:** P3 · **Abhängig von:** E08.01 · **Aufwand:** S
+- **Priorität:** P3 · **Status:** done (Vorlage, Welle 9) · **Abhängig von:** E08.01 · **Aufwand:** S
+- **Ergebnis:** Vorlage `low_team_value` (Teamwert < 100 Mio.: Gewinnanteil 70 %), dazu `injuries` (≥ 2 nicht fitte Spieler: teurere Ersatzbank erlaubt), `forecast_weak` (Trefferquote < 60 %: Mindestrendite 5 %) und `no_bids_48h` (Push-Diagnose).
 
 ### E08.04 – Dynamische Zielgewichtung
 - **Priorität:** P3 · **Abhängig von:** E08.02, E06.07 · **Aufwand:** M

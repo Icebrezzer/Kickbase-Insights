@@ -4,13 +4,13 @@
 
 ## Kurzfassung
 
-- Wellen 1–7 sind umgesetzt. Welle 6 (ChatGPT/Codex, E03.03–E03.09) ist seit `5eaf06b` in diesem Branch zusammengeführt und mit `c39f4fc` abgeschlossen.
+- Wellen 1–9 sind umgesetzt. Welle 6 (ChatGPT/Codex, E03.03–E03.09) ist seit `5eaf06b` in diesem Branch zusammengeführt und mit `c39f4fc` abgeschlossen.
 - **Ohne geänderte Einstellungen handelt der Trader wie 2.0.**
   - Jede neue Handelslogik steht hinter einem Feature Flag (Standard `off`) oder ist eine Option, die nur vorsichtiger macht.
   - Geprüft wurde das je Welle mit einem Vergleich der geplanten Aktionen zum selben Zeitpunkt, zuletzt vor und nach dem Merge von Welle 6.
 - **Vorschau-Image:** `ghcr.io/icebrezzer/kickbase-insights:codex-autotrader-3` (Branch-Tag, nicht `latest`). Für TrueNAS: eigene Instanz mit Datenbankkopie (`RELEASE_CHECKLIST.md`).
 - **Empfohlene Freigabe je Liga:**
-  1. Flags auf `shadow`: `decision_snapshots`, `flexible_bench`, `scenario_credit`, `conditional_repayment`, `upgrade_financing`, `auction_model_v2`, `early_repayment`.
+  1. Flags auf `shadow`: `decision_snapshots`, `flexible_bench`, `scenario_credit`, `conditional_repayment`, `upgrade_financing`, `auction_model_v2`, `early_repayment`, `strategy_rules` (nur mit eingetragenen Regeln sinnvoll).
   2. Nach ≥ 2 Spieltagen einen neuen Export ziehen und auswerten.
   3. Dann `dry_run`, dann `live` in **einer** Liga.
 
@@ -26,7 +26,8 @@
 | 5 | E04.08, E04.09 (Teil 1), E04.07 (Teil 1), E02.06, E02.07, E01.06 | `early_repayment`, Option `credit_utilization` | ✅ `bd247a1` |
 | 6 | E03.03–E03.09 (ChatGPT/Codex), zusammengeführt und abgeschlossen von Claude | `decision_snapshots`, Optionen `snapshot_days`, `snapshot_limit` | ✅ `2b9b11d` |
 | 7 | E05.03, E07.01, E07.02, E06.02 | `auction_model_v2`, Spielerregeln | ✅ `9727de6` |
-| 8 | E02.09 (Teil 1) Strategy Studio, E04.11 (Teil 1) Finanzübersicht | – (Oberfläche) | nach Push |
+| 8 | E02.09 (Teil 1) Strategy Studio, E04.11 (Teil 1) Finanzübersicht | – (Oberfläche) | gepusht `efb33ca`, CI lief bei Redaktionsschluss |
+| 9 | E08.01 Regelwerk, E08.02/E08.03 Vorlagen, E04.07 Teil 2 (über Regeln) | `strategy_rules` | nach Push |
 
 **Welle 6, Abschluss durch Claude (29.11.2026):**
 - Merge der vollständigen Commitfolge (`5eaf06b`).
@@ -38,7 +39,7 @@
 
 ## Testlage (29.11.2026, lokal Windows/Python 3.12)
 
-- Volle Suite 24/24 grün:
+- Volle Suite 25/25 grün (neu: `check_trader_rules`, 59 Prüfungen; Planvergleich vor/nach Welle 9 identisch):
   - Ruff;
   - alle CI-Skripte, darunter `check_trader_safety` (2.121), `check_trader_finance` (636), `check_trader_auctions` (33), `check_strategy_config`, `check_strategy_store`, `check_feature_flags`, `check_trader_reasons`, `check_trader_forecast_quality` und der Smoke-Test;
   - die 13 Welle-6-Tests (`unittest discover -p check_shadow*.py`) und der Aufbewahrungs-Benchmark (100.000 Zeilen, Batch in 61 ms);
@@ -51,11 +52,11 @@
 | Bereich | Offene Pakete | Kern |
 |---|---|---|
 | Oberfläche | E02.09 Teil 2 (Regler statt JSON, Versionsvergleich), E04.11 Teil 2, E09.07, E10.08 | Flags, Spielerregeln, Konfiguration, Was-wäre-wenn und Kontostand zum Anpfiff sind seit Welle 8 bedienbar |
-| Finanzierung, Rest | E04.02 (P2, laut Daten derzeit ohne Nutzen), E04.07 Teil 2, E04.09 Teil 2 | Teile 2 brauchen das Regelwerk E08.01 |
+| Finanzierung, Rest | E04.02 (P2, laut Daten derzeit ohne Nutzen), E04.09 Teil 2 | E04.07 Teil 2 ist seit Welle 9 über Regeln abgedeckt |
 | Kader | E05.01, E05.04–E05.07 | Rollen, adaptive Ersatzbank, erweiterte Bewertung |
 | Trading | E06.01, E06.03–E06.07 | Haltedauer, Kapitalrotation (nutzt E06.02), Ausstiegsstrategien |
 | Auktionen | E07.03–E07.05 | Gegnerprofile, dynamische Aufschläge, Auktionszeitpunkte |
-| Strategie | E08.01–E08.05, E02.10 | Regelwerk zuerst |
+| Strategie | E08.04, E08.05, E02.10; Regel-Editor in der Oberfläche | Regelwerk und Vorlagen stehen (Welle 9); Regeln heute als JSON in der Konfiguration |
 | Schattenportfolios | E09.01–E09.07 | Champion-Challenger; baut auf E03 und E04 auf |
 | Adaptives Lernen | E10.01–E10.08 | braucht ≥ 14 Tage gesammelte Daten |
 | Abschluss-QS | E11.01–E11.08 | u. a. KI-29 beheben, PostgreSQL, Migration in CI |

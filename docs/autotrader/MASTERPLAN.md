@@ -101,7 +101,9 @@ Zeile hängt von Spalte ab (●). Vollständige Abhängigkeiten stehen in jedem 
 | W5 | E04.08, E04.09 (Teil 1), E04.07 (Teil 1), E02.06, E02.07, E01.06 ✅ | nein ohne Einschalten | Branch `codex/autotrader-3` |
 | W6 | E03.03–E03.09 Lernen aus verpassten Chancen | Snapshots abrechnen (Flag `decision_snapshots`) | **ChatGPT/Codex**, am 29.11.2026 von Claude in `codex/autotrader-3` zusammengeführt (`5eaf06b`) und abgeschlossen |
 | W7 | E05.03 Schutzregeln je Spieler, E07.01 Auktionsstatistiken, E07.02 kalibrierte Zuschlagschance, E06.02 Opportunitätskosten | je Flag bzw. nur strenger | Claude auf `codex/autotrader-3`; berührt E03 nicht |
-| W8+ | E08 (Regelwerk zuerst), E06 Rest, E07 Rest, E05 Rest, E09, E10, E11, Oberflächen (E02.09, E04.11) | je Flag | nach Abstimmung |
+| W8 | E02.09 Teil 1 Strategy Studio, E04.11 Teil 1 | Oberfläche | Claude, `efb33ca` |
+| W9 | E08.01 Regelwerk, E08.02/E08.03 Vorlagen, E04.07 Teil 2 | Flag `strategy_rules` | Claude |
+| W10+ | E06 Rest (Kapitalrotation), E05 Rest, E09, E10, E07 Rest, E11, Oberflächen Teil 2 | je Flag | nach Abstimmung |
 
 Einzelne fertige Pakete dürfen sofort veröffentlicht werden; Wellen sind Orientierung, keine Sperre. Details: `RELEASE_CHECKLIST.md`.
 

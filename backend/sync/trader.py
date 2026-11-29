@@ -41,6 +41,7 @@ from sqlmodel import Session, delete, select
 from api.context import load_context
 from core import analytics, auctions, coach, finance, flags, learning, risk
 from core import reasons as rc
+from core import rules as strategy_rules
 from core import shadow_intelligence as si
 from core import trader as t
 from db import exclusive
@@ -138,6 +139,7 @@ class TraderService:
         self._snapshots_pruned: dict[tuple[str, str], int] = {}
         ### E07.02: the check of the auction models per league and market value day
         self._auction_checks: dict[tuple[str, int], dict] = {}
+        self._hit_rates: dict[tuple[str, int], float | None] = {} # E08.01, per league and day
         ### E01.06: the inputs of the latest round per league and user, and the debug of simulated plans
         self._last_inputs: dict[tuple[str, str], tuple] = {}
         self._simulated: dict[int, dict] = {}
@@ -179,9 +181,10 @@ class TraderService:
         ### The configuration of this round: loaded once, a change meanwhile counts from the next round
         config = await asyncio.to_thread(self.configs.options, row.user_id, league.id)
         opts = config[1]
+        round_rules = (await asyncio.to_thread(self.configs.active, row.user_id, league.id)).data.get("rules") or []
         await asyncio.to_thread(self._settle, league, row.user_id, squad, market, now)
         await asyncio.to_thread(self._settle_shadows, league, market, now, opts.shadow)
-        actions, shadows = await asyncio.to_thread(self._plan, league, row, squad, budget.budget, market, now, saved, config)
+        actions, shadows = await asyncio.to_thread(self._plan, league, row, squad, budget.budget, market, now, saved, config, False, round_rules)
         if opts.shadow:
             await asyncio.to_thread(self._start_shadows, league.id, shadows, row.user_id)
         pause = await asyncio.to_thread(self._error_pause, league.id, row.user_id, now) if row.trader_live else None
@@ -194,7 +197,7 @@ class TraderService:
             current = await asyncio.to_thread(self.automation.get_settings, row.user_id, league.id)
             if not (self.settings.automation.trader and current.trader and current.trader_live):
                 break
-            if not await self._revalidate(league, current, client, action, config):
+            if not await self._revalidate(league, current, client, action, config, round_rules):
                 break
             current = await asyncio.to_thread(self.automation.get_settings, row.user_id, league.id)
             if not (self.settings.automation.trader and current.trader and current.trader_live):
@@ -221,7 +224,7 @@ class TraderService:
         return executed if row.trader_live and not pause else actions
 
     async def _revalidate(self, league: League, row: UserAutomation, client: KickbaseClient, action: Action,
-                          config: tuple[int, t.Options] | None = None) -> bool:
+                          config: tuple[int, t.Options] | None = None, rules: list[dict] | None = None) -> bool:
         """Re-plan on fresh account state; manual bids and elapsed deadlines can invalidate a plan."""
         squad, budget, market = await asyncio.gather(
             client.manager_squad(league.id, row.user_id), client.own_budget(league.id), client.market(league.id)
@@ -229,7 +232,7 @@ class TraderService:
         if budget.budget is None:
             return False
         saved = await self._saved_lineup(league, client)
-        fresh, _ = await asyncio.to_thread(self._plan, league, row, squad, budget.budget, market, utcnow(), saved, config)
+        fresh, _ = await asyncio.to_thread(self._plan, league, row, squad, budget.budget, market, utcnow(), saved, config, False, rules)
         if not fresh:
             return False
         first = fresh[0] # Later actions may depend on withdrawals or sales not executed yet.
@@ -583,6 +586,7 @@ class TraderService:
         saved: list[str] | None = None,
         config: tuple[int, t.Options] | None = None,
         simulate: bool = False,
+        rules: list[dict] | None = None,
     ) -> tuple[list[Action], list[ShadowTrade]]:
         from api.insights import Insights
         from api.routes import analysis_limits
@@ -619,6 +623,36 @@ class TraderService:
             ### The league's setting; a learned ratio only ever lowers it
             ratio = t.sell_ratio(opts, learned_sell_ratio(session))
             history = self._trades(session, user_id, league.id)
+
+        ### E08.01: the strategy rules of this round. Metrics from what the round holds; with the flag
+        ### strategy_rules they change the options of this round, in shadow they are only logged
+        if rules is None:
+            rules = (self.configs.active(user_id, league.id).data.get("rules") or []) if config is None else []
+        rule_log = None
+        rule_stage = flags.effective(flags.load(row.trader_flags), "strategy_rules", row.trader_live)
+        if rules and rule_stage != flags.OFF:
+            upcoming_day = context.upcoming
+            real_bids = [h.at for h in history if h.kind == "bid" and h.status not in ("planned", "failed")]
+            metrics = {
+                "hours_to_deadline": (upcoming_day.deadline - now).total_seconds() / 3600 if upcoming_day else None,
+                "balance": budget,
+                "team_value": sum(p.market_value or 0 for p in squad.players),
+                "matchday": upcoming_day.day if upcoming_day else None,
+                "season_progress": round(upcoming_day.day / 34, 3) if upcoming_day else None,
+                "phase": t.phase(now, upcoming_day.deadline if upcoming_day else None),
+                "forecast_hit_rate": self._hit_rate(league.id, now),
+                ### No bid in the trade history (60 days): counts as long ago
+                "hours_since_last_bid": (now - max(real_bids)).total_seconds() / 3600 if real_bids else 10_000,
+                "unfit_players": sum(1 for p in squad.players if p.status not in coach.STATUS_AVAILABILITY),
+            }
+            outcome = strategy_rules.apply(rules, metrics, opts)
+            applies_rules = rule_stage == flags.LIVE or (rule_stage == flags.DRY_RUN and not row.trader_live)
+            if applies_rules:
+                opts = outcome.options
+                min_play = opts.min_play / 100
+                if not simulate:
+                    self._rule_notes(league.id, user_id, outcome.notes, now)
+            rule_log = {"flag": rule_stage, "applied_to_round": applies_rules, "metrics": metrics, "rules": outcome.applied}
 
         ### Only what really reached Kickbase counts: dry run entries ("planned") and failed calls
         ### never use up limits, never block a player and never make a profit or loss
@@ -1187,6 +1221,7 @@ class TraderService:
             ### for comparison the one of the whole daily limit before it
             "liquidation": liquidation, "liquidation_full_day": t.liquidation_value(own0, ratio, opts.daily_sales, bench),
             "deadline_forecast": deadline_forecast,
+            "rules": rule_log,
             "opportunity": t.opportunity(
                 {pid: c for pid, (c, _) in positions.items()},
                 [(c.player_id, t.profit_rank(c, opportunity_low, ratio)) for c in market_candidates
@@ -1323,6 +1358,23 @@ class TraderService:
                 self._snapshots_pruned[scope] = day
         except Exception:
             log.exception("Decision snapshots of league %s not stored", league_id)
+
+    def _hit_rate(self, league_id: str, now: datetime) -> float | None:
+        """The forecast hit rate (E10.00) for the rules, once per league and day; None below 30 checks."""
+        key = (league_id, analytics.market_value_day(now))
+        if key not in self._hit_rates:
+            quality = self.forecast_quality(league_id).get("h1") or {}
+            self._hit_rates[key] = quality.get("hit_rate") if (quality.get("direction_n") or 0) >= 30 else None
+        return self._hit_rates[key]
+
+    def _rule_notes(self, league_id: str, user_id: str, notes: list[tuple[str, str]], now: datetime) -> None:
+        """Push notes of strategy rules (E08.01), each rule once per day."""
+        day = now.astimezone(analytics.MARKET_VALUE_TIMEZONE).date().isoformat()
+        for rule_id, text in notes:
+            key = f"trader-rule:{league_id}:{user_id}:{rule_id}:{day}"
+            if not self.automation._has_key(key):
+                self.automation.record(user_id, league_id, "trader", f"Regel {rule_id}: {text}", key=key)
+                self._pushes.append((user_id, "Autotrader: Regel", text, f"trader-rule-{league_id}"))
 
     def _observe_forecasts(self, league_id: str, predicted: dict[str, tuple[int, int, int]], now: datetime) -> None:
         """E10.00: the forecast of every player of the round, once per league and market value day, and
@@ -1607,7 +1659,7 @@ class TraderService:
             )
         return self.flags(user_id, league_id)
 
-    def whatif(self, league: League, user_id: str, options: t.Options) -> dict | None:
+    def whatif(self, league: League, user_id: str, options: t.Options, proposed_rules: list[dict] | None = None) -> dict | None:
         """E01.06: the latest round planned again with other options, next to the same round with the
         active ones. Uses the inputs that round fetched, so no Kickbase call; writes nothing, pushes
         nothing. None when no round ran since the start of the server."""
@@ -1617,9 +1669,10 @@ class TraderService:
         squad, budget, market, saved, at = inputs
         row = self.automation.get_settings(user_id, league.id)
         active = self.configs.options(user_id, league.id)
+        active_rules = self.configs.active(user_id, league.id).data.get("rules") or []
         results = {}
-        for name, config in (("before", active), ("after", (active[0], options))):
-            planned, _ = self._plan(league, row, squad, budget, market, at, saved, config, simulate=True)
+        for name, config, use_rules in (("before", active, active_rules), ("after", (active[0], options), proposed_rules or [])):
+            planned, _ = self._plan(league, row, squad, budget, market, at, saved, config, simulate=True, rules=use_rules)
             results[name] = (planned, self._simulated.pop(id(planned), {}))
         (before, debug_before), (after, debug_after) = results["before"], results["after"]
         reasons_before = {m["id"]: m for m in debug_before.get("market", [])}

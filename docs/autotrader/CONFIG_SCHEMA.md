@@ -76,10 +76,17 @@ Status: **Entwurf** (wird mit E02.01 verbindlich). Teil A beschreibt den Ist-Zus
 - Bestehende `trader_options` → Version 1 je (Nutzer, Liga), `created_by = "migration"`. Die alte Spalte bleibt und wird weiter geschrieben, solange 2.0 als Rückfall unterstützt wird (Downgrade ohne Datenverlust).
 - Ältere `schema_version` → Migrationsfunktionen `migrate_v<n>_to_v<n+1>` mit Test je Schritt.
 
-### Regelwerk (E08.01, Entwurf)
+### Regelwerk (E08.01, umgesetzt in Welle 9)
 
 ```jsonc
-{ "id": "far-from-deadline", "when": [{ "metric": "hours_to_deadline", "op": ">=", "value": 120 }],
-  "then": [{ "set": "profit.max_total_share_pct", "value": 70 }] }
+"rules": [
+  { "id": "credit-near-deadline", "when": [{ "metric": "hours_to_deadline", "op": "<=", "value": 48 }],
+    "then": [{ "set": "finance.max_utilization_pct", "value": 50 }] },
+  { "id": "no-bids-48h", "enabled": true, "when": [{ "metric": "hours_since_last_bid", "op": ">=", "value": 48 }],
+    "then": [{ "notify": "Seit 48 Stunden kein Gebot" }] }
+]
 ```
-Erlaubte `metric`s und `set`-Ziele sind feste Listen im Code. Keine Ausdrücke, keine Funktionen, kein Code. `then` darf nur innerhalb der Schemagrenzen setzen; harte Sicherheitsregeln sind keine `set`-Ziele.
+- Erlaubte `metric`s, Operatoren und `set`-Ziele sind feste Listen im Code (`core/rules.py`, abrufbar über `GET /api/automation/trader/rule-templates`). Keine Ausdrücke, keine Funktionen, kein Code.
+- `then` setzt nur innerhalb der Schemagrenzen. Nicht setzbar: `finance.sell_ratio_pct`, `matchday.rescue_override`, `learning.*`; harte Sicherheitsregeln sind ohnehin keine Einstellungen.
+- Ein Import ohne `rules` behält die aktiven Regeln; `"rules": []` entfernt sie.
+- Wirkung nur mit Flag `strategy_rules` (`shadow` protokolliert).

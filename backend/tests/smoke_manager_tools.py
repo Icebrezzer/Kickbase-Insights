@@ -924,6 +924,51 @@ def main() -> None:
         client.post("/api/automation/trader/config/activate",
                     json={"config": {"schema_version": 1, "bench": {"strategy": 0}}, "expected_version": configs.active("1001", "4242").version})
 
+        ### E08.01-E08.03: strategy rules from the configuration, only with the flag strategy_rules
+        templates = client.get("/api/automation/trader/rule-templates").json()
+        check("season_start" in templates["templates"] and "hours_to_deadline" in templates["metrics"]
+              and "finance.sell_ratio_pct" not in templates["targets"], "rule templates, metrics and targets offered")
+        always = {"id": "always", "when": [{"metric": "hours_since_last_bid", "op": ">=", "value": 0}],
+                  "then": [{"set": "limits.daily_bids", "value": 0}, {"notify": "Regel greift"}]}
+        bad_rule = client.post("/api/automation/trader/config/preview",
+                               json={"config": {"schema_version": 1, "rules": [{**always, "then": [{"set": "finance.sell_ratio_pct", "value": 100}]}]}}).json()
+        check(not bad_rule["valid"] and bad_rule["errors"][0]["path"] == "rules[0].then[0].set", "a rule on a protected setting refused")
+        plan_rules_none, debug_rules_none = bench_round()
+        client.post("/api/automation/trader/config/activate",
+                    json={"config": {"schema_version": 1, "rules": [always]}, "expected_version": configs.active("1001", "4242").version})
+        plan_rules_off, debug_rules_off = bench_round()
+        check(debug_rules_off["rules"] is None and debug_rules_off["credit"] == debug_rules_none["credit"]
+              and [(a.kind, a.player_id, a.price) for a in plan_rules_off] == [(a.kind, a.player_id, a.price) for a in plan_rules_none],
+              "flag off: rules stored, nothing evaluated, plan unchanged")
+        client.put("/api/automation/trader/flags", json={"flags": {"strategy_rules": "shadow"}})
+        pushes_before = len(state.automation.trader._pushes)
+        plan_rules_shadow, debug_rules_shadow = bench_round()
+        check(debug_rules_shadow["rules"]["applied_to_round"] is False and debug_rules_shadow["rules"]["rules"][0]["id"] == "always"
+              and debug_rules_shadow["credit"] == debug_rules_off["credit"]
+              and [(a.kind, a.player_id, a.price) for a in plan_rules_shadow] == [(a.kind, a.player_id, a.price) for a in plan_rules_off]
+              and len(state.automation.trader._pushes) == pushes_before,
+              f"shadow: the rule is logged, no decision and no push changes ({debug_rules_shadow['rules']['metrics']})")
+        client.put("/api/automation/trader/flags", json={"flags": {"strategy_rules": "live"}, "confirm_live": True})
+        plan_rules_live, debug_rules_live = bench_round()
+        check(any(a.kind == "bid" for a in plan_rules_off) and debug_rules_live["rules"]["applied_to_round"]
+              and not any(a.kind == "bid" for a in plan_rules_live),
+              f"live flag: the rule takes the daily bids away ({sum(a.kind == 'bid' for a in plan_rules_off)} -> {sum(a.kind == 'bid' for a in plan_rules_live)} bids)")
+        state.automation.trader._last_inputs[("4242", "1001")] = (squad_l, 200_000_000, market_l, None, far)
+        kept = client.post("/api/automation/trader/config/preview", json={"config": {"schema_version": 1}}).json()
+        check(kept["valid"] and not kept["changes"], "a configuration without rules keeps the active rules")
+        rules_whatif = client.post("/api/automation/trader/whatif", json={"config": {"schema_version": 1, "rules": []}}).json()
+        check(not any(a["kind"] == "bid" for a in rules_whatif["actions_before"]) and any(a["kind"] == "bid" for a in rules_whatif["actions_after"])
+              and any(c["path"] == "rules" for c in rules_whatif["changes"]),
+              "what-if: the active rule plans no bid, without it the bid comes back")
+        state.automation.trader._last_inputs.clear()
+        bench_round()
+        check(len(state.automation.trader._pushes) == pushes_before + 1, "the rule's note is pushed once a day")
+        client.put("/api/automation/trader/flags", json={"flags": {"strategy_rules": "off"}})
+        client.post("/api/automation/trader/config/activate",
+                    json={"config": {"schema_version": 1, "rules": []}, "expected_version": configs.active("1001", "4242").version})
+        check(not configs.active("1001", "4242").data.get("rules"), "rules removed with an empty list")
+        state.automation.trader._pushes.clear()
+
     print("\nAll manager tool checks passed.")
 
 

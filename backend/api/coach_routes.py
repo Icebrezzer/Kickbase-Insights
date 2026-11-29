@@ -277,6 +277,16 @@ async def trader_schema(viewer: ViewerDep) -> dict:
     return strategy_config.schema()
 
 
+@router.get("/automation/trader/rule-templates")
+async def trader_rule_templates(viewer: ViewerDep) -> dict:
+    """E08.01-E08.03: the metrics and settings rules may use, and ready rules to copy into the
+    configuration (season phase, team value, credit near the deadline, diagnosis without bids)."""
+    from core import rules as strategy_rules
+
+    return {"metrics": strategy_rules.METRICS, "targets": strategy_rules.targets(), "operators": list(strategy_rules.OPS),
+            "templates": strategy_rules.TEMPLATES}
+
+
 @router.get("/automation/trader/auction-stats")
 async def trader_auction_stats(state: StateDep, league: LeagueDep, viewer: ViewerDep) -> dict:
     """E07.01: the markups other managers paid to win auctions in this league, by price class, position,
@@ -386,7 +396,7 @@ async def trader_whatif(state: StateDep, league: LeagueDep, viewer: ViewerDep, b
     result, errors = strategy_config.validate(body.get("config"), active.data)
     if errors:
         raise HTTPException(422, {"errors": errors})
-    answer = await asyncio.to_thread(automation.trader.whatif, league, viewer.user_id, strategy_config.to_options(result))
+    answer = await asyncio.to_thread(automation.trader.whatif, league, viewer.user_id, strategy_config.to_options(result), result.get("rules"))
     if answer is None:
         raise HTTPException(409, "Seit dem Start lief noch keine Trader-Runde in dieser Liga – bitte die nächste Runde abwarten")
     return {**answer, "changes": strategy_config.diff(active.data, result)}

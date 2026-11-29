@@ -220,6 +220,14 @@ def validate(data: object, base: dict | None = None) -> tuple[dict | None, list[
     for section, part in data.items():
         if section in ("schema_version", "_unknown"):
             continue
+        if section == "rules": # E08.01, checked by core.rules (imported here: it imports this module)
+            from core import rules as strategy_rules
+
+            checked_rules, rule_errors = strategy_rules.validate(part)
+            errors.extend(rule_errors)
+            if checked_rules is not None:
+                result["rules"] = checked_rules
+            continue
         if section not in sections:
             errors.append({"path": section, "message": "unbekannter Bereich"})
             continue
@@ -241,8 +249,13 @@ def validate(data: object, base: dict | None = None) -> tuple[dict | None, list[
 
 
 def diff(before: dict, after: dict) -> list[dict]:
-    """Every setting whose value differs, with its text: the preview of a change (E02.05)."""
-    return [
+    """Every setting whose value differs, with its text: the preview of a change (E02.05). Changed rules
+    (E08.01) are one entry with the ids of the rules before and after."""
+    changes = [
         {"path": s.path, "text": s.text, "unit": s.unit, "before": get(before, s.path), "after": get(after, s.path)}
         for s in SETTINGS if get(before, s.path) != get(after, s.path)
     ]
+    if (before.get("rules") or []) != (after.get("rules") or []):
+        ids = lambda data: ", ".join(r.get("id", "?") for r in data.get("rules") or []) or "keine"  # noqa: E731
+        changes.append({"path": "rules", "text": "Regeln", "unit": "", "before": ids(before), "after": ids(after)})
+    return changes
