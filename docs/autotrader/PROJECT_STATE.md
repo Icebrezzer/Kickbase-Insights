@@ -1,6 +1,6 @@
 # Projektstatus Auto-Trader 3.0
 
-**Zuletzt aktualisiert:** 29.11.2026 · **Branch:** `codex/autotrader-3-audit-w14` · **Audit-Basis:** `7c4ba5ce2c2aa3d5aeb1ed3f9e918bb76e502267` · **validierter Quellstand:** `a122ea0`
+**Zuletzt aktualisiert:** 29.11.2026 · **Branch:** `codex/autotrader-3-audit-w14` · **Audit-Basis:** `7c4ba5ce2c2aa3d5aeb1ed3f9e918bb76e502267` · **validierter Quellstand:** `917213e`
 
 ## Kurzfassung
 
@@ -17,8 +17,9 @@
 ## Welle 14 (Audit-Stabilisierung, Branch `codex/autotrader-3-audit-w14`)
 
 - Der W14-Stand bei `7c4ba5c` wurde auditiert; der letzte belegbare Commit davor war `fb6ece9`. Auf diesem Branch kamen das blockierende Dependency Gate, der begrenzte Scheduler, Standardisolation der Modelle, altersgewichtete Shadow-Berichte und zwei nutzerrelevante Strategieparameter hinzu. Die Werte sind über API und Einstellungsseite speicherbar; Schema v2 und Versionsvorschau bleiben erhalten.
-- CI für Quellstand `a122ea0`: Backend, Frontend, PostgreSQL und Image-Build grün; [Workflow-Lauf](https://github.com/Icebrezzer/Kickbase-Insights/actions/runs/46285375715). Der UI-Audit für denselben Frontend-Stand wird noch veröffentlicht; der bereits gelesene Artifact `ba88f46` enthält 112 Ansichten ohne Overflow- oder Browserfehler.
-- Offen bleiben das p95 vollständiger Trader-Runden unter Portfolio-Last, echte Shadow-Aufholrunden, E11.01 und eine visuelle Prüfung des iPad-Planner-Streifens außerhalb des Full-Page-Screenshot-Artefakts. Das README bekannte Planner-Kreisproblem wurde nicht verändert.
+- CI für Quellstand `917213e`: Backend, Frontend, PostgreSQL, UI-Audit und Image-Build grün; [Workflow-Lauf](https://github.com/Icebrezzer/Kickbase-Insights/actions/runs/46289136121). Der UI-Bericht enthält 117 Ansichten, darunter echte Phone-, iPad- und Desktop-Viewports für den Planer; null Overflow, herausragende Elemente oder Browserfehler.
+- Vollständige Demo-Trader-Runde unter zwei blockierten Portfolio-Worker-Slots: 40 Messungen, Median 85,88 ms, p95 196,69 ms, Maximum 219,91 ms. Drei aufgeschobene Portfolios wurden in Folgerunden ohne doppelte Ausführung nachgeholt. Das ist eine Demo-Lastmessung; ein verbindliches p95-Ziel ist noch nicht festgelegt.
+- Offen bleiben die p95-Abnahme gegen ein definiertes Ziel, längerfristiger Shadow-Aufholbetrieb und Alterskalibrierung mit echten Daten sowie E11.01, für das historische Snapshots fehlen. Die Planner-Spielerkreise zeigten in den aktuellen Viewports keinen klaren Defekt; die mobile Navigation liegt im ungescrollten Phone-/iPad-Bild über einem Teil des Spielfelds. Es gab keinen Layout-Fix.
 - Bis zu einem Image mit 14A/14B sollten `conditional_repayment`, `upgrade_financing`, `capital_rotation` und `bounded_learning` nicht über `shadow` hinaus geschaltet werden.
 
 ## Umgesetzte Pakete
@@ -57,8 +58,9 @@
   - die 13 Welle-6-Tests (`unittest discover -p check_shadow*.py`) und der Aufbewahrungs-Benchmark (100.000 Zeilen, Batch in 61 ms);
   - der Migrationstest gegen `ebf50d3` und die Export-Analyse.
 - Lokal nach UI/API-Ergänzung: TypeScript-Check, Vite-Produktionsbuild, 6 Frontend-Tests, `compileall` und `git diff --check` grün. Python-3.10-Installation erfüllt die Backend-Voraussetzung nicht; Backend-/Ruff-/PostgreSQL-Prüfungen liefen daher in CI mit Python 3.13.
-- CI für `a122ea0`: Ruff, Dependency-Policy, Backend-Suite einschließlich Scheduler-/Isolations-/Altersgewichts- und Smoke-Tests, Frontend, PostgreSQL und Image-Build grün. W14E-Performance: 1.307 Checks grün; `p_win_v2` (500 Auktionen/1.000 Gebote) 570,4 → 1,6 ms, Best-Elf (18 Spieler/200 Aufrufe) 8,8 → 0,5 ms.
-- Reales Trader-Runden-p95 nach asynchroner Portfolio-Queue ist weiterhin nicht gemessen. Der Performance-Test bewertet die Hot Paths; der Scheduler-Repro prüft langsame parallele Portfolios, Rückkehr ohne Warten, Duplikatvermeidung und Aufholen.
+- CI für `917213e`: Ruff, Dependency-Policy, Backend-Suite, vollständiger Trader-Runden-Benchmark unter blockierter Demo-Portfolio-Last, Frontend, PostgreSQL, UI-Audit und Image-Build grün. Der Benchmark maß bei 40 Runden ein p95 von 196,69 ms und ein Maximum von 219,91 ms; drei fällige Demo-Portfolios holten ohne Duplikate auf. Ein p95-Ziel oder ein Mehr-Ligen-Dauerbenchmark ist noch offen.
+- W14E-Hot-Path-Performance: 1.307 Checks grün; `p_win_v2` (500 Auktionen/1.000 Gebote) 570,4 → 1,6 ms, Best-Elf (18 Spieler/200 Aufrufe) 8,8 → 0,5 ms.
+- Der UI-Audit von `917213e` umfasst 117 Ansichten und fünf zusätzliche Planner-Viewport-Screenshots (Phone, iPad, Desktop); Bericht ohne Overflow, herausragende Elemente oder Browserfehler. Die mobilen Navigationsleisten liegen in ungescrollten Screens über dem Spielfeld; das README-Planner-Kreisproblem war im Screenshot nicht eindeutig reproduzierbar.
 
 ## Was noch offen ist
 
