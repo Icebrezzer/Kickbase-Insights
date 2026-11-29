@@ -1063,7 +1063,11 @@ def main() -> None:
         ### Settlement: the listing is gone and the known transfer went below the virtual bid
         won = open_pos[0]
         with Session(state.engine) as s:
-            s.add(Transfer(id="shadow-test-transfer", league_id="4242", date=far + timedelta(minutes=30), player_id=won.player_id, price=max(won.bid - 10_000, 0)))
+            ### A complete transfer: buyer and the listing's seller (W14.06 resolves nothing from an incomplete one)
+            listing_won = next(p for p in market_l.players if p.id == won.player_id)
+            s.add(Transfer(id="shadow-test-transfer", league_id="4242", date=far + timedelta(minutes=30), player_id=won.player_id,
+                           price=max(won.bid - 10_000, 0), buyer_id="9999", buyer="Rivale",
+                           seller_id=listing_won.seller.id if listing_won.seller else None))
             s.commit()
         market_after = kbm.Market(day=market_l.day, players=[p for p in market_l.players if p.id != won.player_id])
         budget_before = next(p.budget for p in portfolios if p.id == won.portfolio_id)

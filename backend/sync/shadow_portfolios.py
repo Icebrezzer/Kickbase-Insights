@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING
 
 from sqlmodel import Session, select
 
-from core import analytics, flags
+from core import analytics, flags, resolver
 from core import portfolios as pf
 from core import strategy_config as sc
 from db.models import Player, ShadowPortfolio, ShadowPosition, TradeLog, UserAutomation
@@ -125,16 +125,20 @@ def _settle(trader: TraderService, session: Session, league_id: str, portfolio: 
         if listing is not None and (pos.expires_at is None or pos.expires_at > now):
             pos.value = listing.market_value or pos.value
             continue
-        sale = trader._transfer_after(session, league_id, pos.player_id, pos.at)
-        if sale is not None and sale.price < pos.bid:
-            pos.status, pos.paid, pos.resolved_at = "owned", pos.bid, sale.date
+        ### W14.06: the same auction identity as every other module; the seller when the bid stored it
+        details = pos.details or {}
+        auction = resolver.Auction(pos.player_id, pos.at, seller_id=details.get("seller"), seller_known="seller" in details)
+        found = trader._resolve(session, league_id, auction, now, bid=pos.bid)
+        if found.state == resolver.WON and found.sale is not None:
+            pos.status, pos.paid, pos.resolved_at = "owned", pos.bid, found.sale.date
             portfolio.budget -= pos.bid
-        elif sale is not None and sale.price == pos.bid:
-            ### W14.07: a tie at Kickbase is decided unseen; the portfolio does not pretend it won or lost
+        elif found.state in (resolver.TIE, resolver.AMBIGUOUS, resolver.MISSING):
+            ### W14.07: a tie at Kickbase is decided unseen, an unclear transfer proves nothing: unknown
             pos.status, pos.resolved_at = "unknown", now
-        elif sale is not None:
+            pos.details = {**details, "resolution": found.state}
+        elif found.state == resolver.LOST:
             pos.status, pos.resolved_at = "lost", now
-        elif now - (pos.expires_at or pos.at) > EXPIRE_AFTER:
+        elif found.state == resolver.EXPIRED or now - (pos.expires_at or pos.at) > EXPIRE_AFTER:
             pos.status, pos.resolved_at = "expired", now
         session.add(pos)
 
@@ -216,6 +220,8 @@ def _run_one(trader: TraderService, session: Session, league: League, row: UserA
             listing = listed.get(action.player_id)
             expires = now + timedelta(seconds=listing.expires_in) if listing is not None and listing.expires_in is not None else None
             backing = {"collateral": [{"player_id": c.player_id, "kind": c.kind, "value": c.value} for c in action.collateral]} if action.collateral else {}
+            if listing is not None:
+                backing["seller"] = listing.seller.id if listing.seller else None # W14.06: the auction's identity
             if current is not None:
                 current.bid, current.at, current.details = action.price, now, backing
                 session.add(current)

@@ -39,7 +39,18 @@ from sqlalchemy import case, func, tuple_
 from sqlmodel import Session, delete, select
 
 from api.context import load_context
-from core import adaptive, analytics, auctions, coach, finance, flags, learning, risk, strategy_config
+from core import (
+    adaptive,
+    analytics,
+    auctions,
+    coach,
+    finance,
+    flags,
+    learning,
+    resolver,
+    risk,
+    strategy_config,
+)
 from core import reasons as rc
 from core import rules as strategy_rules
 from core import shadow_intelligence as si
@@ -412,7 +423,8 @@ class TraderService:
                 if entry.kind == "bid" and (bid_there or entry.player_id in owned):
                     entry.status = "open" # Settled below like every open bid
                 elif entry.kind == "bid" and entry.player_id not in listed:
-                    if self._transfer_after(session, league.id, entry.player_id, entry.at) is not None:
+                    found = self._resolve(session, league.id, resolver.Auction(entry.player_id, entry.at), now, own_user=user_id)
+                    if found.state in (resolver.WON, resolver.LOST):
                         entry.status = "open" # Won or lost: settled below from the transfer
                     elif now - entry.at > UNSETTLED_GIVE_UP:
                         entry.status, entry.resolved_at = "expired", now
@@ -449,8 +461,9 @@ class TraderService:
                         entry.paid = owned[entry.player_id].purchase_price or entry.price
                         base, local = _auction(base, local, entry.market_value, True, entry.price, None)
                     else:
-                        sale = self._transfer_after(session, league.id, entry.player_id, entry.at)
-                        if sale is not None and sale.buyer_id != user_id:
+                        found = self._resolve(session, league.id, resolver.Auction(entry.player_id, entry.at), now, own_user=user_id)
+                        sale = found.sale
+                        if found.state == resolver.LOST and sale is not None:
                             entry.status = "lost"
                             entry.details = {**entry.details, "winner_id": sale.buyer_id, "winner_price": sale.price}
                             base, local = _auction(base, local, entry.market_value, False, entry.price, sale.price)
@@ -464,12 +477,16 @@ class TraderService:
                 session.commit()
 
     @staticmethod
-    def _transfer_after(session: Session, league_id: str, player_id: str, since: datetime) -> Transfer | None:
-        return session.exec(
-            select(Transfer)
-            .where(Transfer.league_id == league_id, Transfer.player_id == player_id, Transfer.date >= since - timedelta(hours=1))
-            .order_by(Transfer.date)
-        ).first()
+    def _resolve(session: Session, league_id: str, auction: resolver.Auction, now: datetime, **kwargs) -> resolver.Resolution:
+        """W14.06: the outcome of an auction from every transfer that could belong to it (core.resolver):
+        two that fit make it ambiguous instead of taking the first, a later relisting no longer answers."""
+        since = (auction.end or auction.seen_at) - resolver.BEFORE_BID
+        until = (auction.end or auction.seen_at) + resolver.MAX_OPEN
+        rows = session.exec(select(Transfer).where(
+            Transfer.league_id == league_id, Transfer.player_id == auction.player_id, Transfer.date >= since, Transfer.date <= until,
+        )).all()
+        sales = [resolver.Sale(r.player_id, r.date, r.price, r.buyer_id, r.seller_id) for r in rows]
+        return resolver.resolve(auction, sales, now, **kwargs)
 
     def _save_state(self, session: Session, state: t.Learned, key: str = STATE_KEY) -> None:
         row = session.get(ModelState, key) or ModelState(key=key)
@@ -563,7 +580,9 @@ class TraderService:
                     elif s.status == "watching":
                         if s.player_id in listed:
                             continue
-                        sale = self._transfer_after(session, league.id, s.player_id, s.at)
+                        found = self._resolve(session, league.id, resolver.Auction(s.player_id, s.at), now, bid=s.bid)
+                        ### W14.06: an ambiguous or incomplete transfer teaches nothing (it counts as gone below)
+                        sale = found.sale if found.state in (resolver.WON, resolver.LOST, resolver.TIE) else None
                         if sale is not None and sale.price != s.bid:
                             won = sale.price < s.bid
                             base, local = _auction(base, local, s.market_value, won, s.bid, sale.price, t.SHADOW_WEIGHT)
