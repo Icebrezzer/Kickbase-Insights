@@ -1036,8 +1036,10 @@ class TraderService:
         own_liquid = [replace(c, locked=True) if c.player_id in claimed_before else c for c in own]
         liquidation = t.liquidation_value(own_liquid, ratio, max(sales_left, 0), bench)
         liquid_ids = set(t.liquidation_ids(own_liquid, max(sales_left, 0), bench))
+        ### W14.13: the pessimistic scenario with the league's own forecast errors, never milder than the start
+        stress = self._stress(league.id, now)
         scenario_liquidation = {
-            name: finance.liquidation(own_liquid, ratio, max(sales_left, 0), bench, name, 0, scale) for name in finance.SCENARIOS
+            name: finance.liquidation(own_liquid, ratio, max(sales_left, 0), bench, name, 0, scale, stress) for name in finance.SCENARIOS
         }
         if applies("scenario_credit"):
             liquidation = scenario_liquidation["pessimistic"]
@@ -1098,7 +1100,7 @@ class TraderService:
             if collaterals_left <= 0:
                 return None
             pick = t.rotation_pick(held, c, bid, ratio, p_win, state.min_margin)
-            found = finance.rotation_collateral(own, c, pick.held_id, ratio, bench, now, repay_from) if pick else None
+            found = finance.rotation_collateral(own, c, pick.held_id, ratio, bench, now, repay_from, stress) if pick else None
             if pick is None or found is None:
                 return None
             used = applies("capital_rotation")
@@ -1112,9 +1114,9 @@ class TraderService:
                 return None
             found = None
             if purpose == "profit" and watched("conditional_repayment"):
-                found, flag = finance.self_collateral(c, ratio, now, repay_from), "conditional_repayment"
+                found, flag = finance.self_collateral(c, ratio, now, repay_from, stress), "conditional_repayment"
             elif purpose == "lineup" and upgrade is not None and not upgrade.fills and watched("upgrade_financing"):
-                found, flag = finance.replaced_collateral(own, c, upgrade.replaced, ratio, bench, now, repay_from), "upgrade_financing"
+                found, flag = finance.replaced_collateral(own, c, upgrade.replaced, ratio, bench, now, repay_from, stress), "upgrade_financing"
             if found is not None and found.player_id not in claimed and found.player_id not in liquid_ids and collaterals_left > 0:
                 used = applies(flag)
                 conditional_log[c.player_id] = {"kind": found.kind, "player_id": found.player_id, "value": found.value,
@@ -1362,8 +1364,13 @@ class TraderService:
         if deadline is not None and repay_from is not None and now < repay_from:
             bench_at_repay = t.bench_mode(opts.bench_strategy, "repay") if applies("flexible_bench") else t.BENCH_FULL
             capacity = finance.liquidation(own0, ratio, finance.sales_until(now, repay_from, sales0, opts.daily_sales), bench_at_repay,
-                                           "pessimistic", finance.updates_between(now, repay_from))
+                                           "pessimistic", finance.updates_between(now, repay_from), stress=stress)
         deadline_forecast = finance.deadline_forecast(budget, due, chances, opts.reserve, capacity)
+        ### W14.15: the day-by-day plan to pay back a minus in the worst case, early instead of at kick-off
+        repayment = None
+        if deadline is not None and repay_from is not None and now < repay_from and deadline_forecast["worst"] < opts.reserve:
+            repayment = finance.repayment_plan(own0, ratio, bench_at_repay, now, repay_from, sales0, opts.daily_sales,
+                                               opts.reserve - deadline_forecast["worst"], stress)
         considered: dict[str, str] = {}
         for _, purpose, c, _ in options:
             considered.setdefault(c.player_id, purpose)
@@ -1391,7 +1398,7 @@ class TraderService:
             ### The liquidation that limited the credit (sales left today, after this round's exit sale), and
             ### for comparison the one of the whole daily limit before it
             "liquidation": liquidation, "liquidation_full_day": t.liquidation_value(own0, ratio, opts.daily_sales, bench),
-            "deadline_forecast": deadline_forecast,
+            "deadline_forecast": deadline_forecast, "repayment_plan": repayment,
             "rules": rule_log,
             "opportunity": t.opportunity(
                 {pid: c for pid, (c, _) in positions.items()},
@@ -1401,7 +1408,7 @@ class TraderService:
             ),
             "auction_model": {"used": "v2" if use_v2 else "v1", "flag": stored_flags["auction_model_v2"], "check": auction_check},
             ### W14.02: what every player's sale is counted for (liquidation, reserved, collateral of a bid)
-            "register": register, "max_bid_left": max_bid_left, "collateral_sales": collateral_sales,
+            "register": register, "max_bid_left": max_bid_left, "collateral_sales": collateral_sales, "stress": stress,
             "finance": {
                 "scenarios": scenario_liquidation, "credit_from": "pessimistic" if applies("scenario_credit") else "current",
                 "conditional": conditional_log, "claimed_before": sorted(claimed_before),
@@ -1545,6 +1552,13 @@ class TraderService:
                 self._snapshots_pruned[scope] = day
         except Exception:
             log.exception("Decision snapshots of league %s not stored", league_id)
+
+    def _stress(self, league_id: str, now: datetime) -> dict:
+        """W14.13: the league's stress rates, once per league and day."""
+        key = ("stress", league_id, analytics.market_value_day(now))
+        if key not in self._hit_rates:
+            self._hit_rates[key] = finance.stress_rates(self.forecast_quality(league_id))
+        return self._hit_rates[key]
 
     def _learning_days(self, league_id: str, now: datetime) -> int | None:
         """E10.01: on how many market value days the league's forecast was checked, once per day."""
@@ -2101,6 +2115,11 @@ class TraderService:
             notes.append((f"trader-deadline:{league_id}:{user_id}:{deadline.isoformat()}", "Autotrader: Spieltag gefährdet",
                           f"Wenn alle offenen Gebote gewinnen, fehlen pessimistisch {missing / 1e6:.1f} Mio. € zum Anpfiff, "
                           "auch mit allen möglichen Verkäufen bis dahin – Gebote prüfen"))
+        ### W14.15: the day-by-day repayment does not cover the minus either: the same warning, from the plan
+        repayment = debug.get("repayment_plan") or {}
+        if repayment and not repayment.get("covered") and forecast.get("status") != "short" and stage in ("normal", "prepare") and deadline is not None:
+            notes.append((f"trader-deadline:{league_id}:{user_id}:{deadline.isoformat()}", "Autotrader: Spieltag gefährdet",
+                          f"Der Tilgungsplan bis zur Tilgungsphase deckt pessimistisch {repayment.get('shortfall', 0) / 1e6:.1f} Mio. € nicht – Gebote prüfen"))
         if debug.get("forecast_paused"):
             notes.append((f"trader-forecast:{league_id}:{user_id}:{day}", "Autotrader: Prognose unzuverlässig",
                           "Gewinnhandel pausiert, bis die Marktwertprognose wieder trifft"))

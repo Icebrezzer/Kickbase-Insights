@@ -33,6 +33,31 @@ BUFFER_UPDATES = 1
 SAFETY_MARGIN = timedelta(hours=6)
 
 SCENARIOS = ("optimistic", "realistic", "pessimistic")
+### W14.13: forecast errors needed per direction before the league's own stress counts; and its ceiling
+STRESS_MIN_N = 100
+STRESS_MAX = 0.25
+
+
+def stress_rates(quality: dict) -> dict:
+    """W14.13: the stress per market value update from the league's forecast errors (E10.00): the 5 %
+    quantile of how far the value fell short of a rising or falling forecast, over one update and, spread,
+    over two. Never below the starting values STRESS_RISING/STRESS_FALLING: the data may only make it more
+    careful, and with fewer than STRESS_MIN_N errors per direction the starting values hold. A better fit
+    to the past is no promise about the next updates."""
+    out = {"rising": STRESS_RISING, "falling": STRESS_FALLING, "empirical": False, "basis": {}}
+    for side, start in (("rising", STRESS_RISING), ("falling", STRESS_FALLING)):
+        found = []
+        for horizon, updates in (("h1", 1), ("h2", 2)):
+            stats = (quality.get(horizon) or {}).get(side) or {}
+            p5 = stats.get("error_pct_p5")
+            if p5 is not None and (stats.get("n") or 0) >= STRESS_MIN_N:
+                found.append(max(-p5 / 100, 0.0) / updates)
+                out["basis"][f"{horizon}_{side}"] = {"n": stats["n"], "p5_pct": p5}
+        if found:
+            out[side] = round(min(max(start, *found), STRESS_MAX), 4)
+            out["empirical"] = True
+    return out
+
 
 
 def updates_between(start: datetime, end: datetime) -> int:
@@ -40,7 +65,8 @@ def updates_between(start: datetime, end: datetime) -> int:
     return max(analytics.market_value_day(end) - analytics.market_value_day(start), 0)
 
 
-def sale_value(c: t.Candidate, ratio: float, scenario: str, updates: int = 0, confidence: float = 1.0) -> int:
+def sale_value(c: t.Candidate, ratio: float, scenario: str, updates: int = 0, confidence: float = 1.0,
+               stress: dict | None = None) -> int:
     """What selling `c` brings after `updates` market value updates, in a scenario. The forecast of the
     next update (`c.forecast`) is spread over the updates; never below zero. "current" is the valuation of
     2.0 (core.trader.liquidation_value): the value after a falling forecast, no stress."""
@@ -51,13 +77,14 @@ def sale_value(c: t.Candidate, ratio: float, scenario: str, updates: int = 0, co
     elif scenario == "realistic":
         value = c.value + c.forecast * max(updates, 1) * confidence
     else:
-        stress = STRESS_RISING if c.forecast > 0 else STRESS_FALLING
-        value = (c.value + min(c.forecast, 0)) * (1 - stress * (updates + BUFFER_UPDATES))
+        rates = stress or {"rising": STRESS_RISING, "falling": STRESS_FALLING}
+        rate = rates["rising"] if c.forecast > 0 else rates["falling"]
+        value = (c.value + min(c.forecast, 0)) * (1 - rate * (updates + BUFFER_UPDATES))
     return int(max(value, 0) * ratio)
 
 
 def liquidation(squad: Sequence[t.Candidate], ratio: float, max_sales: int, bench: int, scenario: str,
-                updates: int = 0, confidence: float = 1.0) -> int:
+                updates: int = 0, confidence: float = 1.0, stress: dict | None = None) -> int:
     """The liquidation of core.trader.liquidation_value (same players, same order, same limits), each sale
     valued in a scenario."""
     remaining = list(squad)
@@ -67,7 +94,7 @@ def liquidation(squad: Sequence[t.Candidate], ratio: float, max_sales: int, benc
             break
         if p.locked or p.in_best or not t.keeps_cover(remaining, p, bench):
             continue
-        total += sale_value(p, ratio, scenario, updates, confidence)
+        total += sale_value(p, ratio, scenario, updates, confidence, stress)
         remaining.remove(p)
         sales += 1
     return total
@@ -84,7 +111,7 @@ class Collateral:
     sell_until: datetime # Latest sale: the start of the repay phase
 
 
-def self_collateral(target: t.Candidate, ratio: float, now: datetime, repay_from: datetime | None) -> Collateral | None:
+def self_collateral(target: t.Candidate, ratio: float, now: datetime, repay_from: datetime | None, stress: dict | None = None) -> Collateral | None:
     """E04.04: a profit target pays back its own bid. It can be sold after the auction ends and the holding
     time of own buys is over; that has to be well before the repay phase."""
     if repay_from is None or target.expires_at is None or not target.fit or target.forecast <= 0:
@@ -92,12 +119,12 @@ def self_collateral(target: t.Candidate, ratio: float, now: datetime, repay_from
     sell_from = target.expires_at + t.MIN_HOLD
     if sell_from + SAFETY_MARGIN > repay_from:
         return None
-    value = sale_value(target, ratio, "pessimistic", updates_between(now, repay_from))
+    value = sale_value(target, ratio, "pessimistic", updates_between(now, repay_from), stress=stress)
     return Collateral(target.player_id, target.player_id, "self", value, sell_from, repay_from) if value > 0 else None
 
 
 def replaced_collateral(own: Sequence[t.Candidate], target: t.Candidate, replaced_id: str | None, ratio: float, bench: int,
-                        now: datetime, repay_from: datetime | None) -> Collateral | None:
+                        now: datetime, repay_from: datetime | None, stress: dict | None = None) -> Collateral | None:
     """E04.05: the starter the target pushes out pays back a lineup bid. Only a player who may be sold once
     the target is there: not locked, and his sale leaves the cover and the eleven as they are with the
     target. Until the auction is won he stays a starter and stays protected."""
@@ -112,12 +139,12 @@ def replaced_collateral(own: Sequence[t.Candidate], target: t.Candidate, replace
     without = [p for p in with_target if p.player_id != replaced_id]
     if not t.keeps_cover(with_target, replaced, bench) or t.best_of(without).empty_slots > t.best_of(with_target).empty_slots:
         return None
-    value = sale_value(replaced, ratio, "pessimistic", updates_between(now, repay_from))
+    value = sale_value(replaced, ratio, "pessimistic", updates_between(now, repay_from), stress=stress)
     return Collateral(target.player_id, replaced_id, "replaced", value, target.expires_at, repay_from) if value > 0 else None
 
 
 def rotation_collateral(own: Sequence[t.Candidate], target: t.Candidate, held_id: str, ratio: float, bench: int,
-                        now: datetime, repay_from: datetime | None) -> Collateral | None:
+                        now: datetime, repay_from: datetime | None, stress: dict | None = None) -> Collateral | None:
     """E06.03: a held profit position pays back a better profit bid. Sold only once the auction is won,
     well before the repay phase; never a locked player, one of the best eleven or the last cover."""
     if repay_from is None or target.expires_at is None or target.expires_at + SAFETY_MARGIN > repay_from:
@@ -125,7 +152,7 @@ def rotation_collateral(own: Sequence[t.Candidate], target: t.Candidate, held_id
     held = next((p for p in own if p.player_id == held_id), None)
     if held is None or held.locked or held.in_best or not t.keeps_cover(own, held, bench):
         return None
-    value = sale_value(held, ratio, "pessimistic", updates_between(now, repay_from))
+    value = sale_value(held, ratio, "pessimistic", updates_between(now, repay_from), stress=stress)
     return Collateral(target.player_id, held_id, "rotate", value, target.expires_at, repay_from) if value > 0 else None
 
 
@@ -172,3 +199,56 @@ def deadline_forecast(budget: int, due_bids: dict[str, int], p_win: dict[str, fl
     after = None if capacity is None else worst + capacity
     status = "ok" if worst >= reserve else "needs_sales" if after is not None and after >= reserve else "short"
     return {"worst": worst, "expected": expected, "capacity": capacity, "after_sales": after, "status": status}
+
+
+### ===============================================================================
+### Repayment over several days (W14.15)
+### ===============================================================================
+
+
+def repayment_plan(squad: Sequence[t.Candidate], ratio: float, bench: int, now: datetime, repay_from: datetime,
+                   sales_left_today: int, daily_sales: int, need: int, stress: dict | None = None) -> dict:
+    """W14.15: how a minus at kick-off (`need`: what the worst case lacks to the reserve) would be paid back
+    before the repay phase, day by day, with the players the liquidation may sell (same order and limits
+    as core.trader.liquidation_value) and the daily sales limit. Per sale: the earliest day, the
+    recommended one (a falling player at once, a rising one as late as safely possible), the latest safe
+    one (SAFETY_MARGIN before the repay phase), its pessimistic and expected proceeds and the debt left.
+    `covered` False is the early warning: even every planned sale does not pay it back."""
+    tz = analytics.MARKET_VALUE_TIMEZONE
+    first_day = now.astimezone(tz).date()
+    last_safe = repay_from - SAFETY_MARGIN
+    days = max((last_safe.astimezone(tz).date() - first_day).days, -1) + 1
+    capacity = [max(sales_left_today, 0)] + [max(daily_sales, 0)] * max(days - 1, 0) if days > 0 else []
+    remaining = list(squad)
+    candidates = []
+    for p in t.sell_order(squad, 1.0):
+        if p.locked or p.in_best or not t.keeps_cover(remaining, p, bench):
+            continue
+        candidates.append(p)
+        remaining.remove(p)
+    steps: list[dict] = []
+    debt = max(need, 0)
+    day_index = 0
+    for p in candidates:
+        if debt <= 0:
+            break
+        while day_index < len(capacity) and capacity[day_index] <= 0:
+            day_index += 1
+        if day_index >= len(capacity):
+            break
+        rising = p.forecast > 0
+        sale_day = (len(capacity) - 1) if rising else day_index
+        while capacity[sale_day] <= 0:
+            sale_day -= 1
+        capacity[sale_day] -= 1
+        when = datetime.combine(first_day + timedelta(days=sale_day), datetime.min.time(), tz)
+        updates = updates_between(now, when) if sale_day else 0
+        pessimistic = sale_value(p, ratio, "pessimistic", updates, stress=stress)
+        expected = sale_value(p, ratio, "realistic", max(updates, 1))
+        debt -= pessimistic
+        steps.append({"player_id": p.player_id, "earliest": (first_day + timedelta(days=day_index)).isoformat(),
+                      "recommended": (first_day + timedelta(days=sale_day)).isoformat(), "latest_safe": last_safe.isoformat(),
+                      "pessimistic": pessimistic, "expected": expected, "debt_after": max(debt, 0), "rising": rising})
+    steps.sort(key=lambda s: s["recommended"])
+    return {"need": max(need, 0), "covered": debt <= 0, "shortfall": max(debt, 0), "steps": steps,
+            "latest_safe": last_safe.isoformat(), "sales_possible": max(sales_left_today, 0) + max(daily_sales, 0) * max(days - 1, 0) if days > 0 else 0}

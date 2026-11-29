@@ -172,6 +172,43 @@ def main() -> None:
         ok(sum(int(max(by_id[i].value + min(by_id[i].forecast, 0), 0)) for i in ids) == t.liquidation_value(pool, 1.0, sales, bench),
            "the register's players are the liquidation's")
         ok(not any(by_id[i].locked or by_id[i].in_best for i in ids), "never a locked player or a starter")
+    ### W14.13: stress from the league's forecast errors, never milder than the starting values
+    ok(finance.stress_rates({}) == {"rising": finance.STRESS_RISING, "falling": finance.STRESS_FALLING, "empirical": False, "basis": {}},
+       "no data: the starting values")
+    thin = {"h1": {"rising": {"n": 50, "error_pct_p5": -9.0}}}
+    ok(finance.stress_rates(thin)["rising"] == finance.STRESS_RISING, "too few errors: the starting value")
+    rough = {"h1": {"rising": {"n": 300, "error_pct_p5": -6.0}, "falling": {"n": 300, "error_pct_p5": -1.0}},
+             "h2": {"rising": {"n": 300, "error_pct_p5": -8.0}}}
+    rates = finance.stress_rates(rough)
+    ok(rates["rising"] == 0.06 and rates["empirical"], f"a rougher league: 6 % per update ({rates})")
+    ok(rates["falling"] == finance.STRESS_FALLING, "a calmer side never gets milder than the start")
+    ok(finance.stress_rates({"h1": {"rising": {"n": 300, "error_pct_p5": -80.0}}})["rising"] == finance.STRESS_MAX, "capped")
+    ok(finance.stress_rates({"h2": {"falling": {"n": 300, "error_pct_p5": -12.0}}})["falling"] == 0.06, "two updates spread per update")
+    sample = p("s", 3, 5, value=10_000_000, forecast=100_000)
+    ok(finance.sale_value(sample, 1.0, "pessimistic", 3, stress=rates) < finance.sale_value(sample, 1.0, "pessimistic", 3),
+       "a higher stress lowers the pessimistic value")
+    ok(finance.sale_value(sample, 1.0, "pessimistic", 3, stress=None) == finance.sale_value(sample, 1.0, "pessimistic", 3,
+                                                                                            stress=finance.stress_rates({})), "no stress given: the starting values")
+    ### W14.15: the repayment day by day
+    repay = NOW + timedelta(days=3)
+    bench_players = [replace(c, forecast=-50_000 if c.player_id in ("x0", "x1") else 80_000) if c.player_id.startswith("x") else c for c in squad]
+    plan = finance.repayment_plan(bench_players, 1.0, t.BENCH_FULL, NOW, repay, 1, 2, 9_000_000)
+    ok(plan["covered"] and plan["steps"] and plan["steps"][-1]["debt_after"] == 0, f"a minus of 9 million paid back ({plan['shortfall']:,})")
+    ok(len(plan["steps"]) <= plan["sales_possible"] and len({s["player_id"] for s in plan["steps"]}) == len(plan["steps"]), "within the sales, each player once")
+    falling = [s for s in plan["steps"] if not s["rising"]]
+    rising = [s for s in plan["steps"] if s["rising"]]
+    ok(all(f["recommended"] <= r["recommended"] for f in falling for r in rising), "falling players first, rising ones as late as safe")
+    ok(all(s["recommended"] <= s["latest_safe"][:10] and s["pessimistic"] <= s["expected"] for s in plan["steps"]),
+       "never after the latest safe day, pessimistic below expected")
+    per_day = {}
+    for s in plan["steps"]:
+        per_day[s["recommended"]] = per_day.get(s["recommended"], 0) + 1
+    ok(per_day.get(NOW.date().isoformat(), 0) <= 1 and all(v <= 2 for v in per_day.values()), "the daily limits hold (1 left today, 2 a day)")
+    short = finance.repayment_plan(bench_players, 1.0, t.BENCH_FULL, NOW, repay, 1, 2, 90_000_000)
+    ok(not short["covered"] and short["shortfall"] > 0, "too big a minus: not covered, the shortfall named early")
+    ok(finance.repayment_plan(bench_players, 1.0, t.BENCH_FULL, NOW, NOW + timedelta(hours=3), 0, 2, 1_000_000)["steps"] == [],
+       "no time left before the repay phase: no plan, not covered")
+    ok(finance.repayment_plan(bench_players, 1.0, t.BENCH_FULL, NOW, repay, 1, 2, 0)["steps"] == [], "nothing to pay back: no sale")
     print(f"All {passed} wave 14A finance checks passed.")
 
 

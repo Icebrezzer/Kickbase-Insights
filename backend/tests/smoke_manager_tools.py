@@ -1239,6 +1239,10 @@ def main() -> None:
             open_now = sum((debug_w14.get("open_bids") or {}).values())
             check(not bids_w14 or bids_w14 + open_now <= core_analytics.max_bid(budget_now, team_value_now),
                   f"W14.01: balance {budget_now:,}: bids {bids_w14:,} + open {open_now:,} within the max bid")
+            check(debug_w14.get("stress", {}).get("rising", 0) >= 0.02, "W14.13: the stress never milder than the start")
+            plan_w14 = debug_w14.get("repayment_plan")
+            if budget_now < 0 and debug_w14.get("deadline_forecast", {}).get("capacity") is not None:
+                check(plan_w14 is not None and plan_w14["need"] > 0, f"W14.15: a minus gets a repayment plan ({(plan_w14 or {}).get('covered')})")
         client.put("/api/automation/trader/flags", json={"flags": dict.fromkeys(finance_flags, "off")})
 
     print("\nAll manager tool checks passed.")
