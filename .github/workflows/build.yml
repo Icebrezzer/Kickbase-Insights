@@ -59,6 +59,12 @@ jobs:
         run: python tests/check_trader_rotation.py
       - name: Autotrader shadow portfolios (presets, figures, comparison, no client)
         run: python tests/check_trader_portfolios.py
+      - name: Portfolio scheduler budget, load deferral and duplicate prevention
+        run: python tests/check_w14_portfolio_scheduler.py
+      - name: Trader learning isolation by user and league
+        run: python tests/check_w14_isolation.py
+      - name: Age-weighted learning shadow comparison
+        run: python tests/check_w14_learning_age.py
       - name: Autotrader adaptive learning (confidence, proposals, bounded steps, walk-forward, holding time)
         run: python tests/check_trader_adaptive.py
       - name: Financial stress tests (E11.02)
@@ -154,6 +160,9 @@ jobs:
         working-directory: frontend
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -165,6 +174,7 @@ jobs:
           npm audit --omit=dev --json > "$RUNNER_TEMP/npm-audit.json" || true
           printf '{"dependencies":[]}' > "$RUNNER_TEMP/pip-audit.json"
           python ../tools/autotrader/check_dependency_audit.py --pip "$RUNNER_TEMP/pip-audit.json" --npm "$RUNNER_TEMP/npm-audit.json" --allowlist ../tools/autotrader/dependency-audit-allowlist.json
+          python ../tools/autotrader/check_dependency_audit_test.py
       - name: Type check and build
         run: npm run build
       - name: Frontend API regressions

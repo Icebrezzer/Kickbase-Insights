@@ -170,7 +170,7 @@ def _exceptions(data: dict, today: dt.date) -> tuple[dict, list[str]]:
                 errors.append(f"{prefix}.{key} fehlt")
         try:
             expiry = dt.date.fromisoformat(row.get("expires", ""))
-        except ValueError:
+        except (TypeError, ValueError):
             errors.append(f"{prefix}.expires muss YYYY-MM-DD sein")
         else:
             if expiry < today:
