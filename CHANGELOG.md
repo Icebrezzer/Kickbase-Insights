@@ -5,6 +5,7 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Au
 ## [Unveröffentlicht] – Auto-Trader 3.0
 
 ### Hinzugefügt
+- W14.30: Flag `inferred_no_buyer` (Standard off). Kickbase-Angebote, für die bis 2 Tage nach dem Ende kein Transfer kam, zählen in der Shadow Intelligence als Angebote ohne Käufer; jedes Gebot gilt dann als gewonnen. So werden aus bisher unbekannten Auktionen Lerndaten. Nur Lern- und Analysedaten, kein Handel.
 - W14-Nachtrag: Der Trader-Export enthält `learning_data` (Snapshots mit Analyse, Lernversionen, Prognose-Beobachtungen). Das Offline-Werkzeug `tools/autotrader/learning_data.py` prüft die Datenabdeckung, kalibriert die Altersgewichtung (Walk-Forward) und spielt ganze Strategien auf Snapshots nach (E11.01). Dazu kommt ein Langzeit-Benchmark der Schattenportfolios über simulierte Tage mit Ausfallpause.
 
 ### Behoben
