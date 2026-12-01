@@ -6,11 +6,12 @@ from datetime import datetime, timedelta
 from sqlalchemy import tuple_
 from sqlmodel import Session, select
 
-from core import analytics, resolver
+from core import analytics, flags, resolver
 from core.shadow_intelligence import AuctionEvidence, bid_variants, sale_strategies, settle_bids
 from db.models import (
     DecisionSnapshot,
     ForecastObservation,
+    League,
     MarketValueHistory,
     ShadowAnalysis,
     TradeLog,
@@ -52,30 +53,38 @@ def record_closed_listings(session, user, league, listings):
 ### Settlement version in each result. 2: transfers match within resolver.END_TOLERANCE of the computed end
 ### (version 1 needed one second and settled nothing).
 MATCH_VERSION = 2
-_reopened: set[tuple[str, str, str]] = set()
+_reopened: set[tuple[str, str, str, str]] = set()
+### W14.30: a Kickbase listing without any transfer of the player from its end until GRACE later had no buyer.
+### Only after a league sync that covers the end by SYNC_MARGIN (the transfer appears seconds after the end)
+GRACE = timedelta(days=2)
+SYNC_MARGIN = timedelta(hours=1)
 
 
-def reopen_unmatched(session: Session, user: str, league: str, now: datetime) -> int:
-    """Once per process and league: settle again the rows that version 1 closed without any evidence.
+def reopen_unmatched(session: Session, user: str, league: str, now: datetime, infer: str = flags.OFF) -> int:
+    """Once per process, league and stage of `inferred_no_buyer`: settle again the rows closed without any
+    evidence, by version 1 (one second) or before the stage now in force looked at them.
 
-    Transfers are kept forever, so one more pass with the wider tolerance finds them; a row that still has
-    none stays final (settle_due ends it again after GRACE). Rows with a winner or confirmed no buyer stay.
+    Transfers are kept forever, so one more pass finds them; a row that still has none stays final
+    (settle_due ends it again after GRACE). Rows with a winner or confirmed no buyer stay.
     """
-    key = (str(session.get_bind().url), user, league)
+    key = (str(session.get_bind().url), user, league, infer)
     if key in _reopened:
         return 0
     rows = [row for row in session.exec(select(ShadowAnalysis).where(ShadowAnalysis.user_id == user,
             ShadowAnalysis.league_id == league, ShadowAnalysis.next_check.is_(None), ShadowAnalysis.result.is_not(None)))
-            if row.inputs.get("end") and "outcomes" in row.result and row.result.get("match") is None
-            and row.result.get("winner_price") is None and not row.result.get("no_buyer")]
+            if row.inputs.get("end") and "outcomes" in row.result and row.result.get("winner_price") is None
+            and not row.result.get("no_buyer") and not row.result.get("no_buyer_inferred")
+            and (row.result.get("match") is None or (infer != flags.OFF and row.result.get("inferred") != infer))]
     for row in rows:
         row.next_check = now
     _reopened.add(key)
     return len(rows)
 
 
-def settle_due(session: Session, user: str, league: str, now: datetime):
-    reopen_unmatched(session, user, league, now)
+def settle_due(session: Session, user: str, league: str, now: datetime, infer: str = flags.OFF):
+    """`infer`: effective stage of the flag inferred_no_buyer. off: as before; shadow: the conclusion is only
+    noted (`no_buyer_candidate`); dry_run/live: every bid variant counts as won at its own amount."""
+    reopen_unmatched(session, user, league, now, infer)
     rows = session.exec(select(ShadowAnalysis).where(ShadowAnalysis.user_id == user,
         ShadowAnalysis.league_id == league, ShadowAnalysis.next_check <= now)
         .order_by(ShadowAnalysis.next_check, ShadowAnalysis.player_id, ShadowAnalysis.auction).limit(64)).all()
@@ -86,7 +95,7 @@ def settle_due(session: Session, user: str, league: str, now: datetime):
     transfers = defaultdict(list)
     for sale in session.exec(select(Transfer).where(Transfer.league_id == league,
             Transfer.player_id.in_({r.player_id for r in rows}), Transfer.date >= min(ends) - jitter,
-            Transfer.date <= max(ends) + jitter)):
+            Transfer.date <= max(ends) + max(jitter, GRACE))):
         transfers[sale.player_id].append(sale)
     ids = {r.player_id for r in rows}
     overlaps = defaultdict(list)
@@ -107,6 +116,7 @@ def settle_due(session: Session, user: str, league: str, now: datetime):
             ForecastObservation.player_id.in_(ids), ForecastObservation.day >= analytics.market_value_day(min(ends)),
             ForecastObservation.day <= analytics.market_value_day(max(ends)) + 14, ForecastObservation.observed_at <= now)):
         observations[obs.player_id][obs.day] = obs
+    synced = session.get(League, league).synced_at if infer != flags.OFF and session.get(League, league) else None
     for row, end in zip(rows, ends, strict=True):
         data = row.inputs
         matches = [s for s in transfers[row.player_id] if abs(s.date - end) <= jitter]
@@ -121,22 +131,35 @@ def settle_due(session: Session, user: str, league: str, now: datetime):
         row.result = {"outcomes": {v.name: v.outcome for v in settle_bids(data["bids"], evidence)},
                       "winner_price": sale.price if sale else None, "own": own, "no_buyer": evidence.confirmed_no_buyer,
                       "match": MATCH_VERSION}
-        row.next_check = None if sale or evidence.confirmed_no_buyer or now >= end + timedelta(days=2) else now + timedelta(hours=1)
+        row.next_check = None if sale or evidence.confirmed_no_buyer or now >= end + GRACE else now + timedelta(hours=1)
+        ### W14.30: no buyer inferred. Only Kickbase's own listings (a manager can withdraw his), only once
+        ### GRACE passed without any transfer of the player since the end and a sync covered it
+        inferred = (infer != flags.OFF and sale is None and not evidence.confirmed_no_buyer and not conflict
+                    and data["listed"] and data["seller"] is None and bool(data["bids"]) and now >= end + GRACE
+                    and synced is not None and synced >= end + SYNC_MARGIN
+                    and not any(end - jitter <= s.date for s in transfers[row.player_id]))
+        if infer != flags.OFF and now >= end + GRACE:
+            row.result = {**row.result, "inferred": infer}
+        if inferred and infer == flags.SHADOW:
+            row.result = {**row.result, "no_buyer_candidate": True}
+        elif inferred:
+            row.result = {**row.result, "outcomes": {name: "won" for name in data["bids"]}, "no_buyer_inferred": True}
         if sale and not own:
             listed_at = datetime.fromisoformat(row.auction)
             lost = [b for b in lost_bids[row.player_id] if listed_at <= b.at <= sale.date
                     and b.details.get("winner_id") == sale.buyer_id and b.details.get("winner_price") == sale.price]
             if len(lost) == 1:
                 row.result = {**row.result, "real_lost": True}
-        if sale and (own or "won" in row.result["outcomes"].values()):
-            start = analytics.market_value_day(sale.date)
+        settled_at = sale.date if sale else end if row.result.get("no_buyer_inferred") else None
+        if settled_at and (own or "won" in row.result["outcomes"].values()):
+            start = analytics.market_value_day(settled_at)
             today = analytics.market_value_day(now)
             points = {d: (v, None) for d, v in histories.get(row.player_id, []) if start <= d <= min(start + 14, today)}
             deadline = datetime.fromisoformat(data["deadline"]) if data.get("deadline") else None
             for day, obs in observations[row.player_id].items():
                 if day <= today:
                     points[day] = (obs.value, obs.forecast_1)
-            end_day = analytics.market_value_day(deadline) if deadline and sale.date < deadline <= now else None
+            end_day = analytics.market_value_day(deadline) if deadline and settled_at < deadline <= now else None
             row.result = {**row.result, **sale_strategies(start, points, data["ratio"] or 0, data["trailing"], end_day)}
             if today <= start + 14:
                 row.next_check = now + timedelta(hours=6)

@@ -1536,7 +1536,8 @@ class TraderService:
         try:
             with Session(self.engine) as session:
                 shadow_analysis.record_closed_listings(session, row.user_id, league_id, listed)
-                shadow_analysis.settle_due(session, row.user_id, league_id, now)
+                shadow_analysis.settle_due(session, row.user_id, league_id, now,
+                    flags.effective(flags.load(row.trader_flags), "inferred_no_buyer", row.trader_live))
                 stored = {
                     (r.player_id, r.auction): r for r in session.exec(select(DecisionSnapshot).where(
                         DecisionSnapshot.user_id == row.user_id, DecisionSnapshot.league_id == league_id,

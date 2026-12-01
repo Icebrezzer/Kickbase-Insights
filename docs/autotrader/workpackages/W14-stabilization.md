@@ -34,7 +34,8 @@ Befunde, Ursachen, Lösungen und Nachweise: `../AUDIT_W14.md`. Branch `codex/aut
 | W14.25 Dependency Gate | Audit-Nachtrag | P1 | High/Critical blockierend; CVE-Allowlist mit Ablauf, Owner und Grund | `2d7e98d`, `b1a8ed5`, `69ce061` |
 | W14.27 Lernisolation | Audit-Nachtrag | P1 | strikt je Nutzer und Liga; Legacy-Modelle werden ignoriert; Isolationstest in CI bestanden | `2894963`, `d35f3d2`, `7f15dc3`, `a122ea0` |
 | W14.28 Altersgewichtung | Audit-Nachtrag | P2 | Halbwertszeit 30 Tage, Mindest-n 10, Shadow-only; Kalibrierwerkzeug `learning_data.py` fertig, reale Daten reichen nicht (7 bzw. 4 Ausgänge über ~1 Tag), nicht aktiviert | `205314c`, `85207f1`, `a122ea0` |
-| W14.29 Snapshot-Abrechnung | Datenanalyse 01.12. | P1 | done: Toleranz 10 min statt 1 s, einmalige Neuabrechnung; Wirkung am nächsten Export prüfen | – |
+| W14.29 Snapshot-Abrechnung | Datenanalyse 01.12. | P1 | done: Toleranz 10 min statt 1 s, einmalige Neuabrechnung; am Server bestätigt (3 von 3 Transfers zugeordnet) | – |
+| W14.30 Angebote ohne Käufer | Datenanalyse 01.12. | P2 | done hinter Flag `inferred_no_buyer` (Standard off) | – |
 
 Der begrenzte Lernmodus (`bounded_learning`) ist nach 14C technisch freigabefähig. Er sollte aber erst nach ≥ 14 Tagen gesammelter Daten auf `live` gehen.
 

@@ -213,3 +213,59 @@ class ShadowStorage(unittest.TestCase):
             db.refresh(rows[1])
             self.assertIsNone(rows[1].next_check)
             self.assertNotIn("match", rows[1].result)
+
+    def _settle(self, infer, synced_after_end=timedelta(hours=2), transfer_after_end=None):
+        from db.models import League
+        from sync import shadow_analysis
+        shadow_analysis._reopened.clear()
+        with Session(self.engine) as db:
+            league = db.get(League, "L") or League(id="L", name="L")
+            league.synced_at = self.end + synced_after_end
+            db.add(league)
+            row = db.exec(select(ShadowAnalysis).order_by(ShadowAnalysis.player_id)).first()
+            start = analytics.market_value_day(self.end)
+            if db.get(MarketValueHistory, row.player_id) is None:
+                db.add(MarketValueHistory(player_id=row.player_id, points=[[start + i, row.inputs["bids"]["standard"] + i * 300_000] for i in range(4)]))
+            if transfer_after_end is not None:
+                db.add(Transfer(id="later", league_id="L", player_id=row.player_id, buyer_id="rival", price=1,
+                                date=self.end + transfer_after_end))
+            db.commit()
+            shadow_analysis.settle_due(db, "viewer", "L", utcnow(), infer)
+            db.commit()
+            db.refresh(row)
+            return row.player_id, row.result
+
+    def test_no_buyer_is_not_inferred_with_the_flag_off(self):
+        self.snapshot()
+        _, result = self._settle("off")
+        self.assertEqual(set(result["outcomes"].values()), {"unknown"})
+        self.assertNotIn("no_buyer_inferred", result)
+        self.assertNotIn("inferred", result)
+
+    def test_no_buyer_inferred_wins_every_variant_and_counts_as_learning_data(self):
+        """W14.30: a Kickbase listing without any transfer until two days after its end had no buyer."""
+        self.snapshot()
+        _, result = self._settle("dry_run")
+        self.assertTrue(result["no_buyer_inferred"])
+        self.assertEqual(set(result["outcomes"].values()), {"won"})
+        self.assertIsNone(result["winner_price"])
+        self.assertIn("hold_2", result["exits"])
+        report = shadow_report(self.engine, "viewer", "L")
+        self.assertEqual(report["categories"].get("missed"), 1)
+        self.assertEqual(report["learning"]["samples"], 0, "inferred auctions never enter the win rate")
+
+    def test_no_buyer_needs_a_covering_sync_and_no_later_transfer(self):
+        self.snapshot()
+        _, result = self._settle("dry_run", synced_after_end=timedelta(minutes=5))
+        self.assertNotIn("no_buyer_inferred", result, "the sync did not cover the end")
+        _, result = self._settle("live", transfer_after_end=timedelta(hours=3))
+        self.assertNotIn("no_buyer_inferred", result, "a later transfer of the player: no conclusion")
+
+    def test_shadow_only_notes_the_candidate_and_a_stage_change_reopens(self):
+        self.snapshot()
+        _, result = self._settle("shadow")
+        self.assertTrue(result["no_buyer_candidate"])
+        self.assertEqual(set(result["outcomes"].values()), {"unknown"})
+        self.assertEqual(result["inferred"], "shadow")
+        _, result = self._settle("dry_run")
+        self.assertTrue(result["no_buyer_inferred"], "rows closed under shadow are looked at again under dry_run")

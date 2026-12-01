@@ -597,7 +597,7 @@ Alles Neue steht hinter Feature Flags je Liga (`off`, `shadow`, `dry_run`, `live
 | Diagnose | Gründe als stabile Codes, Maximalgebot gegen freigegebenes Geld, Prognosegüte, Was-wäre-wenn | – |
 | Konfiguration | versioniertes Schema v1, strenge Prüfung, Vorschau, Versionen, Rollback, Regelwerk („wenn Kennzahl, dann Einstellung“) | `strategy_rules` |
 | Verkaufsquote | Liga-Option statt fest 90 % (Kickbase zahlt beim Sofortverkauf 100 %) | Option `sell_ratio` |
-| Schatten-Intelligenz | Entscheidungs-Snapshots, alternative Gebote, gewichtete Auswertung | `decision_snapshots` |
+| Schatten-Intelligenz | Entscheidungs-Snapshots, alternative Gebote, gewichtete Auswertung, Kickbase-Angebote ohne Käufer als Lerndaten | `decision_snapshots`, `inferred_no_buyer` |
 | Finanzierung | Szenarien, Kredit auf pessimistischen Erlösen, bedingte Finanzierung, Kreditauslastung, Kontostand zum Anpfiff, frühere Tilgung | `scenario_credit`, `conditional_repayment`, `upgrade_financing`, `early_repayment`, Option `credit_utilization` |
 | Kader | flexible Ersatzbank, Schutzregeln je Spieler, Rollen, Rollenwechsel | `flexible_bench`, `player_roles`, Spielerregeln |
 | Trading | Opportunitätskosten, Kapitalrotation, variable Haltedauer | `capital_rotation`, `variable_hold` |

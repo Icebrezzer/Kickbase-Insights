@@ -32,7 +32,7 @@ def shadow_report(engine, user, league):
             kind, net, finance = classify(snapshot.reason, inputs, result)
             outcome = result.get("outcomes", {}).get("standard")
             real = bool(result.get("own") or result.get("real_lost"))
-            if real or (finance == "feasible" and outcome in ("won", "lost")):
+            if real or (finance == "feasible" and outcome in ("won", "lost") and not result.get("no_buyer_inferred")):
                 learning.append(((snapshot.player_id, snapshot.auction), real, bool(result.get("own")) if real else outcome == "won",
                                  (now - snapshot.first_seen).total_seconds() / 86400))
             categories[kind] += 1

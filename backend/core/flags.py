@@ -35,6 +35,7 @@ FLAGS: dict[str, str] = {
     "early_repayment": "Ein bestätigtes Minus schon ab 24 Std. vor dem Spieltag zurückverkaufen (E04.09)",
     "conditional_repayment": "Gewinnspieler sichern ihre eigene Finanzierung ab (E04.04)",
     "upgrade_financing": "Startelf-Upgrade über den Verkauf des Verdrängten finanzieren (E04.05)",
+    "inferred_no_buyer": "Shadow Intelligence: Kickbase-Angebot ohne Transfer bis 2 Tage nach dem Ende gilt als ohne Käufer, jedes Gebot als gewonnen (W14.30, nur Lerndaten)",
 }
 
 

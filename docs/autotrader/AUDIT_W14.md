@@ -434,3 +434,19 @@ Die Datenbank des Servers ist hier nicht erreichbar. **Daraus folgt:** Weder die
 - **Rollback:** Den Commit zurücknehmen. Bereits abgerechnete Zeilen bleiben gültig.
 - **Offen:** Die tatsächliche Abweichung zwischen berechnetem Ende und Transferzeit ist ungemessen, weil der Export keine Transfers enthält. Der nächste Export zeigt die Wirkung: `snapshots_settled` in `learning_data.py`.
 
+### W14.30 – Angebote ohne Käufer als Lerndaten (Flag `inferred_no_buyer`, Standard `off`)
+
+- **Befund:** Nach W14.29 sind die Transfers der App vollständig und sekundengenau. Laut Transferliste liegt der Kauf 5–30 s nach dem berechneten Ende. Beim nächsten Export waren 3 von 11 neu geprüften Auktionen abgerechnet; die anderen 8 hatten keinen Käufer. Rund die Hälfte der Kickbase-Angebote bleibt deshalb „unbekannt“ und liefert keine Lerndaten.
+- **Lösung:** Mit dem Flag gilt ein Kickbase-Angebot als ohne Käufer, wenn alle folgenden Bedingungen erfüllt sind:
+  - es ist ein Kickbase-Angebot, also ohne Verkäufer (das Angebot eines Managers kann zurückgezogen sein);
+  - es gab bis 2 Tage nach dem Ende keinen Transfer des Spielers;
+  - es gibt keine überlappende Auktion;
+  - der letzte Liga-Sync liegt mindestens 1 Stunde nach dem Ende.
+
+  Dann gilt jede Gebotsvariante als zu ihrem eigenen Betrag gewonnen. Die Verkaufsstrategien werden ab dem Endtag berechnet, sodass entgangene Gewinne und vermiedene Verluste entstehen. Für die Zuschlagsquote zählen solche Auktionen nicht.
+- **Stufen:** `shadow` vermerkt nur `no_buyer_candidate`; `dry_run`/`live` wenden an. Ein Wechsel der Stufe rollt bereits abgeschlossene Zeilen einmal neu auf. Gehandelt wird nicht, es ändern sich nur Lern- und Analysedaten. Die Smoke-Pläne sind identisch.
+- **Probe an echten Daten (Liga …0311):** 27 Auktionen würden zu Lerndaten. Ihre Ergebnisse rechnet erst der Server mit der Marktwert-Historie.
+- **Annahme:** Ein Gebot auf ein Angebot ohne Käufer hätte gewonnen. Ob andere Manager auf ein eigenes Gebot reagiert hätten, ist nicht bekannt.
+- **Tests:** `check_shadow_storage`: Flag aus, Abrechnung, Sync-Abdeckung, späterer Transfer, Shadow-Stufe und Stufenwechsel.
+- **Rollback:** Flag auf `off`. Bereits übernommene Zeilen behalten ihr Ergebnis, bis sie archiviert werden.
+
