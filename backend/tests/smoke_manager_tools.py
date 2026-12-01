@@ -1170,6 +1170,15 @@ def main() -> None:
         client.put("/api/automation/settings", json={**page, "trader": True, "traderLive": True})
         client.put("/api/automation/trader/flags", json={"flags": {"bounded_learning": "live"}, "confirm_live": True})
         trader._last_inputs[("4242", "1001")] = (squad_l, 200_000_000, market_l, None, far)
+        ### The demo world draws its market per calendar day: on some days it leaves too few passed-on
+        ### candidates for a proposal (2026-12-01). Then twenty settled ones (weight 0.5 each) make it date-independent.
+        if not any(p["auto_allowed"] for p in learning_assist.current(trader, "4242", "1001")[0]):
+            with Session(state.engine) as s:
+                for i in range(20):
+                    s.add(ShadowTrade(league_id="4242", user_id="1001", player_id=f"near-seed-{i}", kind="buy", purpose="near",
+                                      status="done", bid=1_000_000, market_value=1_000_000, result=150_000 if i % 4 else -50_000,
+                                      at=utcnow() - timedelta(days=3), resolved_at=utcnow() - timedelta(days=1)))
+                s.commit()
         live_row = state.automation.get_settings("1001", "4242")
         day1 = far + timedelta(days=1)
         check(learning_assist.run(trader, league, live_row, day1) == "no_room" and configs.active("1001", "4242").version == versions_before,

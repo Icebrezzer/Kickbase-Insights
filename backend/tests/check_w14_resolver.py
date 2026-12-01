@@ -50,7 +50,10 @@ def main() -> None:
     before = [sale(BID - timedelta(hours=5))]
     ok(r.resolve(auction, before, NOW + timedelta(days=3), bid=6_000_000).state == r.EXPIRED, "a transfer before the auction is not its outcome")
     ok(r.resolve(auction, [sale(BID - timedelta(minutes=30))], NOW, bid=6_000_000).state == r.WON, "a small time offset between the APIs is tolerated")
-    ok(r.resolve(exact, [sale(END + timedelta(seconds=30))], NOW, bid=6_000_000).state == r.OPEN, "with a known end only the exact transfer counts")
+    ok(r.resolve(exact, [sale(END + timedelta(seconds=30, microseconds=314233))], NOW, bid=6_000_000).state == r.WON,
+       "a computed end (round time + expires_in) is off by seconds: still this auction")
+    ok(r.resolve(exact, [sale(END + r.END_TOLERANCE + timedelta(seconds=1))], NOW, bid=6_000_000).state == r.OPEN,
+       "with a known end only a transfer near it counts")
     other_player = [sale(END, pid="q")]
     ok(r.resolve(auction, other_player, NOW, bid=6_000_000).state == r.OPEN, "another player's transfer: not this auction")
 

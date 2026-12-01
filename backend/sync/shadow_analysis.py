@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 from sqlalchemy import tuple_
 from sqlmodel import Session, select
 
-from core import analytics
+from core import analytics, resolver
 from core.shadow_intelligence import AuctionEvidence, bid_variants, sale_strategies, settle_bids
 from db.models import (
     DecisionSnapshot,
@@ -49,14 +49,40 @@ def record_closed_listings(session, user, league, listings):
                 row.inputs = {**row.inputs, "no_buyer": True}
 
 
+### Settlement version in each result. 2: transfers match within resolver.END_TOLERANCE of the computed end
+### (version 1 needed one second and settled nothing).
+MATCH_VERSION = 2
+_reopened: set[tuple[str, str, str]] = set()
+
+
+def reopen_unmatched(session: Session, user: str, league: str, now: datetime) -> int:
+    """Once per process and league: settle again the rows that version 1 closed without any evidence.
+
+    Transfers are kept forever, so one more pass with the wider tolerance finds them; a row that still has
+    none stays final (settle_due ends it again after GRACE). Rows with a winner or confirmed no buyer stay.
+    """
+    key = (str(session.get_bind().url), user, league)
+    if key in _reopened:
+        return 0
+    rows = [row for row in session.exec(select(ShadowAnalysis).where(ShadowAnalysis.user_id == user,
+            ShadowAnalysis.league_id == league, ShadowAnalysis.next_check.is_(None), ShadowAnalysis.result.is_not(None)))
+            if row.inputs.get("end") and "outcomes" in row.result and row.result.get("match") is None
+            and row.result.get("winner_price") is None and not row.result.get("no_buyer")]
+    for row in rows:
+        row.next_check = now
+    _reopened.add(key)
+    return len(rows)
+
+
 def settle_due(session: Session, user: str, league: str, now: datetime):
+    reopen_unmatched(session, user, league, now)
     rows = session.exec(select(ShadowAnalysis).where(ShadowAnalysis.user_id == user,
         ShadowAnalysis.league_id == league, ShadowAnalysis.next_check <= now)
         .order_by(ShadowAnalysis.next_check, ShadowAnalysis.player_id, ShadowAnalysis.auction).limit(64)).all()
     if not rows:
         return
     ends = [datetime.fromisoformat(row.inputs["end"]) for row in rows]
-    jitter = timedelta(seconds=1)
+    jitter = resolver.END_TOLERANCE
     transfers = defaultdict(list)
     for sale in session.exec(select(Transfer).where(Transfer.league_id == league,
             Transfer.player_id.in_({r.player_id for r in rows}), Transfer.date >= min(ends) - jitter,
@@ -93,7 +119,8 @@ def settle_due(session: Session, user: str, league: str, now: datetime):
         own = sale is not None and sale.buyer_id == user
         evidence = AuctionEvidence(sale.price if sale and not own else None, bool(not conflict and not matches and data["no_buyer"]))
         row.result = {"outcomes": {v.name: v.outcome for v in settle_bids(data["bids"], evidence)},
-                      "winner_price": sale.price if sale else None, "own": own, "no_buyer": evidence.confirmed_no_buyer}
+                      "winner_price": sale.price if sale else None, "own": own, "no_buyer": evidence.confirmed_no_buyer,
+                      "match": MATCH_VERSION}
         row.next_check = None if sale or evidence.confirmed_no_buyer or now >= end + timedelta(days=2) else now + timedelta(hours=1)
         if sale and not own:
             listed_at = datetime.fromisoformat(row.auction)

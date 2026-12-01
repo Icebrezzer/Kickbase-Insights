@@ -3,7 +3,7 @@ and the shadow intelligence.
 
 An auction is a listing of one player in one league by one seller (None: Kickbase), from its listing
 to its end. Its outcome comes only from the league's transfers: a transfer of that player, from that
-seller, at the auction's end (exactly, when the end is known) or, for older records that only know
+seller, at the auction's end (within END_TOLERANCE, when the end is known) or, for older records that only know
 when the bid was placed, the only transfer of that player in the window after it. Two transfers that
 could both belong to it make it ambiguous: nothing is guessed, no winner price is invented.
 """
@@ -19,8 +19,11 @@ WON, LOST, TIE, NO_BUYER, EXPIRED, WITHDRAWN, AMBIGUOUS, MISSING, OPEN = (
 )
 FINAL = {WON, LOST, TIE, NO_BUYER, EXPIRED, WITHDRAWN, AMBIGUOUS, MISSING}
 
-### The transfer of an auction with a known end carries that end (shadow intelligence 2.0, wave 6)
-END_TOLERANCE = timedelta(seconds=1)
+### The transfer of an auction with a known end carries that end (shadow intelligence 2.0, wave 6). The end is
+### computed as round time + `expires_in`, so it is off by the request latency and Kickbase's processing of the
+### expiry: one second never matched a real transfer (exports 2026-12-01: 0 of 57 ended auctions settled).
+### Ten minutes is far below any relisting of the same player; seller and overlap checks still apply.
+END_TOLERANCE = timedelta(minutes=10)
 ### Older records only know when the bid was placed: the auction ended within this window after it
 BEFORE_BID = timedelta(hours=1)
 MAX_OPEN = timedelta(days=4)

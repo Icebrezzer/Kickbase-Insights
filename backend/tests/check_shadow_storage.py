@@ -160,3 +160,56 @@ class ShadowStorage(unittest.TestCase):
             settle_due(db, "viewer", "L", utcnow())
             db.commit()
             self.assertTrue(all(r.result["winner_price"] is None for r in db.exec(select(ShadowAnalysis))))
+
+    def test_computed_end_matches_a_transfer_seconds_away(self):
+        """Exports 2026-12-01: the end is round time + expires_in (microseconds), Kickbase stores whole seconds
+        after its own processing. One second of tolerance settled 0 of 57 ended auctions."""
+        self.snapshot()
+        with Session(self.engine) as db:
+            row = db.exec(select(ShadowAnalysis).order_by(ShadowAnalysis.player_id)).first()
+            price = row.inputs["bids"]["standard"] - 10_000
+            db.add(Transfer(id="sale", league_id="L", player_id=row.player_id, buyer_id="rival", price=price,
+                            date=self.end.replace(microsecond=0) + timedelta(seconds=41)))
+            db.commit()
+            settle_due(db, "viewer", "L", utcnow())
+            db.commit()
+            db.refresh(row)
+            self.assertEqual(row.result["winner_price"], price)
+            self.assertEqual(row.result["outcomes"]["standard"], "won")
+            self.assertEqual(row.result["match"], 2)
+
+    def test_rows_closed_by_version_one_are_settled_again_once(self):
+        self.snapshot()
+        with Session(self.engine) as db:
+            rows = db.exec(select(ShadowAnalysis).order_by(ShadowAnalysis.player_id)).all()
+            for row in rows: ### What version 1 left: final, everything unknown, no marker
+                row.result = {"outcomes": {k: "unknown" for k in row.inputs["bids"]}, "winner_price": None,
+                              "own": False, "no_buyer": False}
+                row.next_check = None
+            rows[-1].result = {**rows[-1].result, "no_buyer": True}
+            price = rows[0].inputs["bids"]["standard"] + 10_000
+            for i, row in enumerate(rows):
+                db.add(Transfer(id=str(i), league_id="L", player_id=row.player_id, buyer_id="rival", price=price,
+                                date=self.end + timedelta(minutes=3)))
+            db.commit()
+            ### The round that made the snapshots already used this process's reopening: simulate a restart
+            from sync import shadow_analysis
+            shadow_analysis._reopened.clear()
+            settle_due(db, "viewer", "L", utcnow())
+            db.commit()
+            for row in rows:
+                db.refresh(row)
+            self.assertEqual(rows[0].result["outcomes"]["standard"], "lost")
+            self.assertEqual(rows[0].result["match"], 2)
+            self.assertNotIn("match", rows[-1].result, "confirmed no buyer stays as it was")
+            ### Only once per process: a row closed again without evidence is not reopened every round
+            rows[1].result = {k: v for k, v in rows[1].result.items() if k != "match"}
+            rows[1].result = {**rows[1].result, "winner_price": None}
+            rows[1].next_check = None
+            db.add(rows[1])
+            db.commit()
+            settle_due(db, "viewer", "L", utcnow())
+            db.commit()
+            db.refresh(rows[1])
+            self.assertIsNone(rows[1].next_check)
+            self.assertNotIn("match", rows[1].result)

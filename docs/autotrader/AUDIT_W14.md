@@ -423,3 +423,14 @@ Die Datenbank des Servers ist hier nicht erreichbar. **Daraus folgt:** Weder die
 1. Ein Image ab diesem Stand auf dem TrueNAS. Die Flags `decision_snapshots` und `shadow_portfolios` auf `shadow`, ebenso `learning_confidence`.
 2. Nach **mindestens 14 Tagen** einen Export je Liga mit `?days=60` ziehen und `python -I tools/autotrader/learning_data.py export.json` ausführen.
 3. Erst wenn das Werkzeug „bereit“ meldet: die Halbwertszeit mit dem Ergebnis dokumentieren (Stichprobe, Brier je Kandidat) und ihre Nutzung beschließen. Den Backtest der Strategien entsprechend bewerten.
+
+### W14.29 – Abrechnung der Shadow Intelligence (Exporte vom 01.12.2026)
+
+- **Befund:** In beiden Ligen hatten alle Entscheidungs-Snapshots den Ausgang „unknown“ (47 bzw. 55), obwohl 25 bzw. 32 Auktionen längst beendet waren. Die alten Papier-Trades derselben Spieler fanden ihre Transfers.
+- **Ursache:** `settle_due` ordnete einen Transfer nur innerhalb von **1 Sekunde** um das Auktionsende zu. Dieses Ende ist berechnet (Rundenzeit + `expires_in`, mit Mikrosekunden). Kickbase speichert den Transfer in ganzen Sekunden nach eigener Verarbeitung. Die Werte trafen sich praktisch nie. Überlappende Angebote waren nicht die Ursache (0 Konflikte).
+- **Lösung:** `resolver.END_TOLERANCE` ist jetzt 10 Minuten und gilt auch für `settle_due`. Verkäufer-, Käufer- und Überlappungsprüfung, Preis > 0 sowie „zwei Treffer = unbekannt“ bleiben. Jede Abrechnung trägt `match: 2`. Zeilen, die Version 1 ohne jeden Beleg abgeschlossen hat, werden einmal je Prozess und Liga neu abgerechnet. Transfers bleiben dauerhaft gespeichert, deshalb genügt ein Durchgang.
+- **Wirkung:** Nur Lern- und Analysedaten. Echte Gebote, Papier-Trades und Portfolios lösen weiter über das Zeitfenster auf. Die Smoke-Pläne sind mit dem Ausgangsstand identisch.
+- **Tests:** `check_shadow_storage` (Transfer 41 s neben dem berechneten Ende; einmalige Neuabrechnung) und `check_w14_resolver`. Der Smoke-Test legt fehlende Fast-Kandidaten selbst an, weil die Demo-Welt je Kalendertag würfelt und am 01.12. keinen Lernvorschlag erzeugte. Dieser Fehler bestand schon auf `dbe8108`.
+- **Rollback:** Den Commit zurücknehmen. Bereits abgerechnete Zeilen bleiben gültig.
+- **Offen:** Die tatsächliche Abweichung zwischen berechnetem Ende und Transferzeit ist ungemessen, weil der Export keine Transfers enthält. Der nächste Export zeigt die Wirkung: `snapshots_settled` in `learning_data.py`.
+
