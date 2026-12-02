@@ -186,7 +186,7 @@ def _exceptions(data: dict, today: dt.date) -> tuple[dict, list[str]]:
 
 def evaluate(pip_report: dict, npm_report: dict, allowlist: dict, today: dt.date | None = None,
              osv_lookup=_osv_record) -> tuple[list[dict], list[str]]:
-    today = today or dt.datetime.now(dt.timezone.utc).date()
+    today = today or dt.datetime.now(dt.UTC).date()
     exceptions, errors = _exceptions(allowlist, today)
     findings = _pip_findings(pip_report, osv_lookup) + _npm_findings(npm_report)
     blocking = []

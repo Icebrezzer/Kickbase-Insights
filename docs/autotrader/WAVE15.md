@@ -16,7 +16,7 @@ Status: `done` · `partial` (Teil umgesetzt, Rest offen) · `open` · `blocked` 
 | W15.08 Verspätete Transfers | P1 | done | 07 |  | check_w15_late_transfers 4, Shadow-Unittests, Evidenz, Lernen, Smoke, Migration | Migration leagueseason.transfers_synced_at; ShadowDaily nicht korrigiert |
 | W15.09 Lernstichprobe | P1 | done | – |  | check_w15_sample 10 (SQLite) / 11 (PG), Pipeline, W14-Learning, Adaptive | deterministisch, geschichtet nach Tag × Preisklasse × Entscheidung |
 | W15.10 Datenqualität | P1 | done | – |  | check_w15_data_quality 22, Smoke, alle Backend-Suites | DATA_STALE neu (S18); /api/data-quality; UI folgt W15.16/18 |
-| W15.11 Lernvalidierung | P1 | open | 09 | | | reale Validierung datenabhängig |
+| W15.11 Lernvalidierung | P1 | partial | 09 |  | check_learning_data 29 (13 neu) | Werkzeug fertig; reale Validierung datenabhängig, nicht ausgeführt |
 | W15.12–W15.17 UI | P2 | open | 02, 03 | | | |
 | W15.18–W15.22 Manager | P2 | open | 10 | | | |
 | W15.23–W15.26 Trading | P2 | open | 07 | | | nur What-if/Shadow |
@@ -207,3 +207,14 @@ Geprüft wurden nur Kombinationen ohne bisherigen Test. Vorhanden und weiter gr�
   - Risk Engine (S18, kein Flag – reine Verschärfung): Spielplan älter als 12 h (zwei verpasste Syncs) oder nie synchronisiert → neuer Reason Code `DATA_STALE` für Profitgebote und kein Kredit für jedes Gebot. Aufstellungsgebote aus eigenem Geld und Verkäufe (auch Rettung) bleiben möglich. UI-Text „Spielplan veraltet“. Mit aktuellem Spielplan bit-identisch.
 - **Grenzen:** UI-Anzeige der Bereiche folgt mit W15.16/W15.18.
 - **Tests:** `check_w15_data_quality` (22: Modell, Risk Engine, Ligasicht mit SQLite); Smoke (veralteter Spielplan → nur Aufstellungskäufe; Endpunkt); alle Backend-Suites grün.
+
+## W15.11 – Lernvalidierung (Offline-Tool)
+
+- **Befund:** `tools/autotrader/learning_data.py` hatte nur einen einzigen 50/50-Split ohne Abstand. Ergebnisse (Erlös nach zwei Marktwert-Updates) der letzten Trainingstage überlappten den Testzeitraum (Look-ahead). Evidenzklassen und Auktionsende wurden nicht geprüft.
+- **Lösung (Erweiterung, nichts ersetzt):** Neuer Berichtsteil `validation`:
+  - Walk-forward: wachsendes Trainingsfenster ab der Hälfte der Tage, Testblöcke à 3 Tage, **Embargo 2 Tage**.
+  - Look-ahead: Snapshots, die erst nach Auktionsende gesehen wurden, werden ausgeschlossen und gezählt.
+  - Evidenz (W15.07): bestätigt 1, abgeleitet 0,5, unbekannt 0 → evidenzgewichtete Stichprobe; ältere Exporte ohne Evidenz werden als „nicht im Export“ ausgewiesen.
+  - Champion-Challenger: Ligastrategie gegen die je Trainingsfenster gewählte. Ein Herausforderer wird nur genannt, wenn er in der Mehrheit der Folds besser ist – auf allen **und** nur auf bestätigten Ausgängen – und das Mindestmaß des Backtests (100 Ausgänge, 14 Tage, 3 Folds) erreicht ist. Keine Übernahme durch das Tool.
+- **Status `partial`:** Werkzeug fertig und synthetisch getestet. Die **reale Validierung ist datenabhängig** und nicht ausgeführt (kein realer Export in der Sitzung; reale Exporte werden nicht ins Repo gelegt). Ausführen: `python -I tools/autotrader/learning_data.py export.json`.
+- **Tests:** `check_learning_data` 29 (13 neu: Folds/Embargo, Herausforderer, Reproduzierbarkeit, Vorteil nur auf abgeleiteten Ausgängen, unbekannt zählt nicht, Ligastrategie bleibt, Look-ahead, zu wenig Daten, Altexport).

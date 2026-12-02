@@ -99,7 +99,65 @@ def main() -> None:
     ok(ld.backtest(export) == result, "reproducible (fixed seed)")
     short = {**export, "learning_data": {"snapshots": snaps[:60]}}
     ok(ld.backtest(short)["verdict"].startswith("zu wenig Daten"), "five days: no verdict")
+    validation_checks()
     print(f"All {passed} learning data checks passed.")
+
+
+def market(days: int, evidence: str = "confirmed_transfer", hidden: str = "confirmed_transfer") -> list[dict]:
+    """Per day 5 candidates the league's strategy takes (+400,000 when won) and 5 at 4 % return it skips that
+    would have won +300,000 each; `hidden` is the evidence of those."""
+    out = []
+    for day in range(days):
+        for i in range(5):
+            s = snapshot(day, i, 600_000, "won" if i < 4 else "lost", 5_400_000)
+            s["analysis"]["evidence"] = evidence
+            out.append(s)
+        for i in range(5, 10):
+            s = snapshot(day, i, 200_000, "won", 5_300_000)
+            s["analysis"]["evidence"] = hidden
+            out.append(s)
+    return out
+
+
+def validation_checks() -> None:
+    """W15.11: walk-forward champion-challenger, look-ahead, evidence weights"""
+    base = {"options": {"min_roi": 5.0}, "learned_effective": {"min_margin": 150_000}}
+    better = ld.validate({**base, "learning_data": {"snapshots": market(24)}})
+    ok(better["folds"] == 4 and better["effective_n"] == 240, f"24 days: four folds of three days ({better['folds']}, {better['effective_n']})")
+    first = better["all"]["folds"][0]
+    ok(first["train_until"] == (START + timedelta(days=10)).date().isoformat() and first["test"][0] == (START + timedelta(days=12)).date().isoformat(),
+       f"embargo of two days between training and test ({first})")
+    ok("Herausforderer" in better["verdict"] and "Rendite ×0.5" in better["verdict"] and "Freigabe durch den Nutzer" in better["verdict"],
+       f"a stable better challenger is named, never applied ({better['verdict']})")
+    ok(ld.validate({**base, "learning_data": {"snapshots": market(24)}}) == better, "reproducible")
+
+    inferred_only = ld.validate({**base, "learning_data": {"snapshots": market(24, hidden="inferred")}})
+    ok(inferred_only["effective_n"] == 120 + 60 and inferred_only["evidence"] == {"confirmed_transfer": 120, "inferred": 120},
+       f"inferred outcomes count half ({inferred_only['effective_n']})")
+    ok(inferred_only["all"]["challenger_better"] >= 3 and inferred_only["confirmed_only"]["challenger_better"] == 0
+       and "bleibt" in inferred_only["verdict"], "an advantage only on inferred outcomes names no challenger")
+
+    unknown = ld.validate({**base, "learning_data": {"snapshots": market(24, evidence="unknown", hidden="unknown")}})
+    ok(unknown["effective_n"] == 0 and unknown["verdict"].startswith("zu wenig Daten"), "unknown outcomes never count (no minimum bypassed)")
+
+    current_best = market(24, hidden="confirmed_transfer")
+    for s in current_best:
+        if s["net_at_min"] == 200_000:
+            s["analysis"]["result"]["exits"]["hold_2"] = 4_800_000 # The skipped ones would have lost money
+    stays = ld.validate({**base, "learning_data": {"snapshots": current_best}})
+    ok("bleibt" in stays["verdict"] and stays["all"]["challenger_better"] == 0, f"the league's strategy stays ({stays['verdict']})")
+
+    leaked = market(24)
+    for s in leaked[:30]:
+        s["analysis"]["inputs"]["end"] = (START - timedelta(days=1)).isoformat()
+    look = ld.validate({**base, "learning_data": {"snapshots": leaked}})
+    ok(look["lookahead"]["after_auction_end"] == 30 and look["decided"] == 210, "snapshots seen after the auction ended are left out")
+
+    short = ld.validate({**base, "learning_data": {"snapshots": market(13)}})
+    ok(short["verdict"].startswith("zu wenig Daten") and "folds" not in short, "13 days: below the backtest minimum, no folds")
+    old = ld.validate({**base, "learning_data": {"snapshots": [snapshot(d, i, 600_000, "won", 5_400_000) for d in range(20) for i in range(6)]}})
+    ok(old["evidence_in_export"] is False and old["evidence"] == {"nicht im Export": 120}, "older exports: evidence reported as missing")
+    ok("validation" in ld.report({**base, "learning_data": {"snapshots": market(24)}}), "part of the report")
 
 
 if __name__ == "__main__":

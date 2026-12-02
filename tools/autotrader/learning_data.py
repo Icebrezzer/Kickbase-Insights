@@ -17,6 +17,14 @@ of exports from the W14 follow-up on; older exports give a coverage report that 
    choice is not fitted to what it is judged on. Reproducible (fixed seed). With fewer than
    BACKTEST_MIN_DAYS days or BACKTEST_MIN_DECIDED settled snapshots it reports "zu wenig Daten".
 
+4. validation (W15.11): walk-forward folds (expanding training window, test blocks of WF_TEST_DAYS days, an
+   embargo of EMBARGO_DAYS between them, because an outcome is known only after two market value updates),
+   a look-ahead check (snapshots first seen after their auction ended are left out), the evidence of every
+   outcome (W15.07: confirmed 1, inferred 0.5, unknown 0) with the evidence-weighted sample size, and a
+   champion-challenger comparison: the league's strategy against the one chosen on each training window.
+   A challenger is only named when it wins in most folds, on all and on confirmed outcomes alike, and the
+   minimum data of the backtest is there. Never applied by this tool.
+
 Paper outcomes are hypothetical: they show what a bid would have brought, never realized money.
 """
 
@@ -25,7 +33,7 @@ from __future__ import annotations
 import json
 import random
 import sys
-from datetime import datetime
+from datetime import datetime, timedelta
 
 AGE_CANDIDATES = (7, 14, 30, 60, None) # Half-lives in days; None: no age weighting
 AGE_MIN_EVENTS = 50
@@ -36,6 +44,11 @@ BACKTEST_MIN_DAYS = 14
 BACKTEST_MIN_DECIDED = 100
 BOOTSTRAP = 1000
 SEED = 7
+WF_TEST_DAYS = 3
+EMBARGO_DAYS = 2
+WF_MIN_FOLDS = 3
+### W15.07 evidence classes: how much an outcome counts; unknown outcomes never count
+EVIDENCE_WEIGHT = {"confirmed_transfer": 1.0, "confirmed_no_buyer": 1.0, "inferred": 0.5, "unknown": 0.0}
 
 
 def _time(value: str | None) -> datetime | None:
@@ -215,9 +228,96 @@ def backtest(export: dict) -> dict:
             "verdict": "hypothetische Nettoergebnisse; kein realisiertes Geld, Auktionsverhalten anderer unverändert angenommen"}
 
 
+def _evidence(snapshot: dict) -> str | None:
+    """The evidence class the export states (W15.07), None in older exports"""
+    analysis = snapshot.get("analysis") or {}
+    return analysis.get("evidence") or (analysis.get("result") or {}).get("evidence")
+
+
+def _after_end(snapshot: dict) -> bool:
+    """Look-ahead: a snapshot first seen after its auction ended could not have decided a bid"""
+    seen, end = _time(snapshot.get("first_seen")), _time(((snapshot.get("analysis") or {}).get("inputs") or {}).get("end"))
+    return seen is not None and end is not None and seen > end
+
+
+def effective_n(weights: list[float]) -> float:
+    """The outcomes as many as their evidence is worth: an inferred one counts half, an unknown one not"""
+    return round(sum(weights), 1)
+
+
+def _folds(days: list) -> list[tuple]:
+    """(training end, test start, test end): an expanding window, the first one half of the days"""
+    out = []
+    start = len(days) // 2
+    while start + WF_TEST_DAYS <= len(days):
+        test_start, test_end = days[start], days[start + WF_TEST_DAYS - 1]
+        out.append((test_start - timedelta(days=EMBARGO_DAYS), test_start, test_end))
+        start += WF_TEST_DAYS
+    return out
+
+
+def _champion_challenger(snaps: list[dict], days: list, plans: list[dict]) -> dict:
+    champion = plans[0]
+    folds = []
+    for train_end, test_start, test_end in _folds(days):
+        train = [s for s in snaps if _time(s["first_seen"]).date() < train_end]
+        test = [s for s in snaps if test_start <= _time(s["first_seen"]).date() <= test_end]
+        challenger = max(plans, key=lambda p: (_run(train, p)["net_hypothetical"], p is champion))
+        net_champion, net_challenger = _run(test, champion)["net_hypothetical"], _run(test, challenger)["net_hypothetical"]
+        folds.append({"train_until": train_end.isoformat(), "test": [test_start.isoformat(), test_end.isoformat()],
+                      "challenger": challenger["name"], "champion_net": net_champion, "challenger_net": net_challenger})
+    differs = [f for f in folds if f["challenger"] != champion["name"]]
+    better = sum(1 for f in differs if f["challenger_net"] > f["champion_net"])
+    worse = sum(1 for f in differs if f["challenger_net"] < f["champion_net"])
+    return {"folds": folds, "challenger_better": better, "challenger_worse": worse,
+            "delta": sum(f["challenger_net"] - f["champion_net"] for f in folds)}
+
+
+def validate(export: dict) -> dict:
+    """W15.11: walk-forward champion-challenger with look-ahead check and evidence weights."""
+    snaps = [s for s in (export.get("learning_data") or {}).get("snapshots") or [] if _time(s.get("first_seen"))]
+    leaked = [s for s in snaps if _after_end(s)]
+    snaps = sorted((s for s in snaps if not _after_end(s)), key=lambda s: s["first_seen"])
+    decided = [s for s in snaps if _result(s) is not None]
+    classes: dict[str, int] = {}
+    for s in decided:
+        key = _evidence(s) or "nicht im Export"
+        classes[key] = classes.get(key, 0) + 1
+    ### Older exports state no evidence: counted fully, and the report says so
+    weights = [EVIDENCE_WEIGHT.get(_evidence(s), 1.0) if _evidence(s) else 1.0 for s in decided]
+    usable = [s for s, w in zip(decided, weights, strict=True) if w > 0]
+    days = sorted({_time(s["first_seen"]).date() for s in usable})
+    out = {"lookahead": {"after_auction_end": len(leaked), "embargo_days": EMBARGO_DAYS},
+           "evidence": classes, "decided": len(decided), "effective_n": effective_n(weights), "days": len(days),
+           "evidence_in_export": all(_evidence(s) for s in decided) if decided else None}
+    if len(days) < BACKTEST_MIN_DAYS or out["effective_n"] < BACKTEST_MIN_DECIDED:
+        out["verdict"] = (f"zu wenig Daten: effektiv {out['effective_n']} Ausgänge an {len(days)} Tagen "
+                          f"(nötig {BACKTEST_MIN_DECIDED} an {BACKTEST_MIN_DAYS})")
+        return out
+    plans = strategies(export)
+    ### Unknown outcomes stay as decisions without result (left out by _run); weight 0 never counts
+    pool = [s for s in snaps if _result(s) is None or EVIDENCE_WEIGHT.get(_evidence(s), 1.0) > 0]
+    confirmed = [s for s in pool if _result(s) is None or _evidence(s) in (None, "confirmed_transfer", "confirmed_no_buyer")]
+    run_all = _champion_challenger(pool, days, plans)
+    run_confirmed = _champion_challenger(confirmed, days, plans)
+    out.update({"folds": len(run_all["folds"]), "all": run_all, "confirmed_only": run_confirmed})
+    names = {f["challenger"] for f in run_all["folds"]}
+    majority = len(run_all["folds"]) // 2 + 1
+    if len(run_all["folds"]) < WF_MIN_FOLDS:
+        out["verdict"] = f"zu wenig Daten: {len(run_all['folds'])} Walk-forward-Folds (nötig {WF_MIN_FOLDS})"
+    elif (len(names) == 1 and names != {plans[0]["name"]} and run_all["challenger_better"] >= majority
+          and run_confirmed["challenger_better"] >= majority and run_all["delta"] > 0 and run_confirmed["delta"] > 0):
+        out["verdict"] = f"Herausforderer „{names.pop()}“ in {run_all['challenger_better']} von {len(run_all['folds'])} Folds besser; Freigabe durch den Nutzer"
+    else:
+        out["verdict"] = "aktuelle Strategie bleibt: kein stabil besserer Herausforderer"
+    out["note"] = "hypothetische Nettoergebnisse; kein realisiertes Geld"
+    return out
+
+
 def report(export: dict) -> dict:
     events = auction_outcomes(export)
-    return {"coverage": coverage(export), "age_calibration": calibrate_half_life(events), "backtest": backtest(export)}
+    return {"coverage": coverage(export), "age_calibration": calibrate_half_life(events), "backtest": backtest(export),
+            "validation": validate(export)}
 
 
 def main() -> None:
