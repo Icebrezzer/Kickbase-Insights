@@ -185,6 +185,16 @@ def analysis_limits(settings: Settings, membership: UserLeague | None) -> tuple[
     )
 
 
+def trade_limits(settings: Settings, membership: UserLeague | None) -> tuple[int, int]:
+    """W15.06 (S1): squad and club limit for real trading. A personal analysis limit can only make them
+    stricter, never lift them above the hard ones: the server's squad size and Kickbase's club rule.
+    A hard limit that is unknown (not a positive number) allows nothing."""
+    hard_squad = settings.automation.max_squad_size if isinstance(settings.automation.max_squad_size, int) else 0
+    hard_squad, hard_club = max(hard_squad, 0), coach.MAX_PER_CLUB
+    squad, club = analysis_limits(settings, membership)
+    return min(squad, hard_squad), min(club, hard_club)
+
+
 def insights(state: AppState, session: Session, league: League, viewer: Viewer | None = None) -> Insights:
     model = state.automation.model if state.automation is not None else None
     membership = session.get(UserLeague, (viewer.user_id, league.id)) if viewer else None

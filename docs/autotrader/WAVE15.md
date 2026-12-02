@@ -11,7 +11,7 @@ Status: `done` · `partial` (Teil umgesetzt, Rest offen) · `open` · `blocked` 
 | W15.03 Speicher-Races | P0 | done | 02 |  | check_w15_settings 12 (SQLite) + 12 (PG), saveQueue.test (2), Smoke, Migration | Revision je Nutzer/Liga + serielle Speicherwarteschlange; 409 bei Konflikt |
 | W15.04 Auktionsidentität | P1 | done | 01 |  | check_w15_auctions 9, Trader/Safety/Resolver/Audit/Smoke | Gebot speichert Verkäufer, Listungszeit, Ende; Altdaten unverändert |
 | W15.05 Notfallmatrix | P0 | done | 04 |  | check_w15_emergency 12 (+PG-Lease), Audit, Smoke, Leader, Locks, Safety; Benchmark p95 166 ms | Handelssperre je Nutzer/Liga prozessübergreifend; PG-Lease-Verlust erkannt |
-| W15.06 Limits | P1 | open | 01 | | | |
+| W15.06 Limits | P1 | done | 01 |  | check_w15_limits 12, Finance/Stress/Rotation/W14-Finance (Fixture), Safety, Smoke | Risk Engine nur min(persönlich, hart); CLUB_UNKNOWN neu |
 | W15.07 Evidenzmodell | P1 | open | 04 | | | |
 | W15.08 Verspätete Transfers | P1 | open | 07 | | | |
 | W15.09 Lernstichprobe | P1 | open | – | | | |
@@ -134,3 +134,18 @@ Geprüft wurden nur Kombinationen ohne bisherigen Test. Vorhanden und weiter gr�
   5. Senden.
 - **Tests:** `check_w15_emergency` (12, davon 1 nur mit PostgreSQL; lokal gegen PG 16 grün). Angepasst wurde nur die Test-Fixture in `check_audit_regressions` (Engine für die Sperre). Smoke-Test, Leader-, Lock- und Safety-Suite grün. Trader-Runde p95 166 ms (vorher 181 ms).
 - **Rollback:** Code zurücksetzen. Keine Migration; die Lock-Dateien liegen neben der SQLite-Datei.
+
+## W15.06 – Analyse- und Handelslimits
+
+- **Befund (P0, S1):** Der Trader übergab `analysis_limits` (persönlich, bis 100 erlaubt) als `max_squad`/`max_club` an die Risk Engine. Eine persönliche Einstellung „Vereinslimit 5“ hätte einen vierten Spieler eines Vereins freigegeben. Zusätzlich übersprang die Risk Engine das Vereinslimit, wenn der Verein des Spielers unbekannt war (fail-open, S18).
+- **Lösung:**
+  - `trade_limits()` = min(persönlich, hart).
+    - Hart sind das Kaderlimit des Servers und Kickbases Vereinsregel (3).
+    - Ist das harte Kaderlimit unbekannt, erlaubt der Trader keinen Kauf.
+  - Analyse und Anzeige nutzen weiter die persönlichen Werte.
+  - Neuer Reason Code `CLUB_UNKNOWN`, ergänzt, nichts umbenannt; UI-Text „Verein unbekannt“.
+  - Ohne persönliche Werte über dem harten Limit ist das Verhalten bit-identisch.
+- **Kickbase-Sonderregeln:** Kickbase liefert keine ligaspezifischen Limits. Ein geändertes Vereinslimit einer Liga kann nur über die persönlichen Werte strenger werden, nie lockerer. Das ist als offene Frage in `MASTERPLAN.md` §7 Punkt 2 vermerkt.
+- **Tests:**
+  - `check_w15_limits` mit 12 Prüfungen: persönlich lockerer oder strenger, geändertes Serverlimit, unbekanntes Limit, offene Gebote, mehrere gleichzeitige Zuschläge, vierter Vereinsspieler, unbekannter Verein.
+  - In vier Finanz-Fixtures füllt `club_of` die Listungen jetzt wie der echte Trader. An den Erwartungen der Tests hat sich nichts geändert.

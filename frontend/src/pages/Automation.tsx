@@ -632,6 +632,7 @@ const RISK_LABELS: Record<string, string> = {
   OVER_BUDGET: "Budget reicht nicht, wenn alle Gebote gewinnen",
   SQUAD_FULL: "Kader wäre voll",
   CLUB_FULL: "Vereinslimit",
+  CLUB_UNKNOWN: "Verein unbekannt",
   DAILY_BIDS: "Tageslimit Gebote",
   DAILY_SALES: "Tageslimit Verkäufe",
   BLOCKED: "gesperrt (Rückkauf oder unklarer Aufruf)",

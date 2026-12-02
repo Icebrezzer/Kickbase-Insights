@@ -47,6 +47,8 @@ USER_PROTECTED = "USER_PROTECTED" # The user's rule for this player forbids the 
 MAX_BID_EXCEEDED = "MAX_BID_EXCEEDED" # Above the Kickbase max bid: balance + 33 % team value - every open bid
 FINANCE_DOUBLE_COUNTED = "FINANCE_DOUBLE_COUNTED" # The sale already backs the credit (liquidation)
 COLLATERAL_NO_SALES = "COLLATERAL_NO_SALES" # Not enough sales left before the repay phase for every collateral
+### Wave 15
+CLUB_UNKNOWN = "CLUB_UNKNOWN" # W15.06 (S18): the player's club is not known, the club limit cannot be checked
 
 
 class Planned(Protocol):
@@ -220,7 +222,9 @@ def _bid(action: Planned, ctx: Context, phase: str, squad: list[t.Candidate], op
         return DAILY_BIDS
     if len(squad) + len(open_bids) + len(new_bids) + 1 > ctx.max_squad:
         return SQUAD_FULL
-    if clubs[ctx.club_of.get(action.player_id)] + 1 > ctx.max_club and ctx.club_of.get(action.player_id) is not None:
+    if ctx.club_of.get(action.player_id) is None:
+        return CLUB_UNKNOWN # W15.06: fail closed instead of skipping the club limit
+    if clubs[ctx.club_of.get(action.player_id)] + 1 > ctx.max_club:
         return CLUB_FULL
     ### Worst case: every open and new bid is won. Planned sales bring nothing yet
     allowed = credit_for(action.purpose, target.expires_at, phase, ctx.deadline, ctx.credit, ctx.credit_mode) + conditional

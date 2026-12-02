@@ -49,7 +49,7 @@ def eleven() -> list[t.Candidate]:
 
 def ctx(squad, listings, **kw) -> risk.Context:
     base = dict(now=NOW, switches_on=True, deadline=None, budget=0, reserve=0, credit=0, credit_mode=1, open_bids={}, trader_bids=set(),
-                squad=squad, listings=listings, club_of={}, max_squad=30, max_club=9, bids_left=10, sales_left=3, ratio=1.0,
+                squad=squad, listings=listings, club_of={pid: f"club-{pid}" for pid in listings}, max_squad=30, max_club=9, bids_left=10, sales_left=3, ratio=1.0,
                 min_margin=0, min_roi=0.0, team_value=200_000_000, collateral_sales=10)  # W14: max bid and sales before the repay phase are required
     return risk.Context(**{**base, **kw})
 

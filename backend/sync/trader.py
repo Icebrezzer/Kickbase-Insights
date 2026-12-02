@@ -756,7 +756,7 @@ class TraderService:
         reserved_bids: dict[str, tuple[int, str | None]] | None = None,
     ) -> tuple[list[Action], list[ShadowTrade]]:
         from api.insights import Insights
-        from api.routes import analysis_limits
+        from api.routes import analysis_limits, trade_limits
 
         started = time.monotonic()
         ### The round's configuration (E02.04); planned on its own (tests, re-planning) the active one
@@ -772,6 +772,8 @@ class TraderService:
         with Session(self.engine) as session:
             membership = session.get(UserLeague, (user_id, league.id))
             max_squad, max_club = analysis_limits(self.settings, membership)
+            ### W15.06: what the analysis shows may follow the personal limits, what is traded only the hard ones
+            trade_squad, trade_club = trade_limits(self.settings, membership)
             context = load_context(session, league.competition_id, [*own_ids, *listed], now)
             histories = dict(
                 session.exec(
@@ -1019,7 +1021,7 @@ class TraderService:
                 trader_bids=set(trader_bids), squad=own0, listings=listings,
                 club_of={**{c.player_id: c.team_id for c in own0}, **{c.player_id: c.team_id for c in pending.values()},
                          **{pid: team for pid, (_, team) in reserved.items()}, **{pid: c.team_id for pid, c in listings.items()}},
-                max_squad=max_squad, max_club=max_club, bids_left=bids0, sales_left=sales0, blocked=unsettled | sold_recently,
+                max_squad=trade_squad, max_club=trade_club, bids_left=bids0, sales_left=sales0, blocked=unsettled | sold_recently,
                 ratio=ratio, min_margin=state.min_margin, min_roi=opts.min_roi / 100, rescue_override=opts.rescue_override,
                 unconfirmed=bool(unsettled), bench=bench,
                 collateral={a.player_id: list(a.collateral) for a in planned_actions if a.kind == "bid" and a.collateral},
@@ -1152,7 +1154,7 @@ class TraderService:
         ### Money: the balance minus reserve and every open bid. Planned sales bring nothing until
         ### Kickbase confirmed them (a bid that needs them waits for the next round)
         free = budget - opts.reserve - sum(open_bids.values())
-        slots = max_squad - len(own) - len(open_bids)
+        slots = trade_squad - len(own) - len(open_bids)
         ### Credit only as far as selling sellable players (simulated one by one) pays it back. W14.02: a
         ### player who backs an open bid of an earlier round is reserved for it and not sold for the credit
         own_liquid = [replace(c, locked=True) if c.player_id in claimed_before else c for c in own]
