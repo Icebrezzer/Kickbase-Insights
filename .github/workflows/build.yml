@@ -85,6 +85,8 @@ jobs:
         run: python tests/check_db_paths.py
       - name: Settings saves cannot undo each other (W15.03)
         run: python tests/check_w15_settings.py
+      - name: One auction identity for own bids (W15.04)
+        run: python tests/check_w15_auctions.py
       - name: Upgrade from the release before Auto-Trader 3.0 (E11.06)
         run: |
           mkdir -p /tmp/old

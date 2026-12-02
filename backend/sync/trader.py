@@ -152,6 +152,70 @@ class Action:
     for_player: str | None = None # Room sales: the auction the sale makes room for, checked again right before
     config_version: int | None = None # The strategy configuration the round planned with (E02.04)
     collateral: tuple = () # finance.Collateral: sales that pay this bid back once it is won (E04.04/E04.05)
+    ### W15.04: the listing a bid is for, (seller id or None, listed at, ends at) as ISO texts; () unknown
+    listing: tuple = ()
+
+
+def _listing_key(listing: kb.MarketPlayer | None, ends: datetime | None) -> tuple:
+    """W15.04: what identifies the listing a bid is placed on"""
+    if listing is None:
+        return ()
+    seller = listing.seller.id if listing.seller else None
+    return (seller, listing.listed_at.isoformat() if listing.listed_at else None, ends.isoformat() if ends else None)
+
+
+def _auction_log(action: Action) -> dict:
+    if not action.listing:
+        return {}
+    seller, listed_at, ends = action.listing
+    return {"auction": {"seller_id": seller, "listed_at": listed_at, "end": ends}}
+
+
+def _when(text: str | None) -> datetime | None:
+    if not text:
+        return None
+    try:
+        return datetime.fromisoformat(text)
+    except ValueError:
+        return None
+
+
+def _stored_auction(entry: TradeLog) -> dict | None:
+    stored = entry.details.get("auction") if isinstance(entry.details, dict) else None
+    return stored if isinstance(stored, dict) else None
+
+
+def _auction_of(entry: TradeLog) -> resolver.Auction:
+    """The auction of a logged bid: with seller and end when the bid stored them (W15.04), else as before
+    from the time of the bid alone (older entries)."""
+    stored = _stored_auction(entry)
+    if stored is None:
+        return resolver.Auction(entry.player_id, entry.at)
+    return resolver.Auction(entry.player_id, entry.at, end=_when(stored.get("end")), seller_id=stored.get("seller_id"), seller_known=True)
+
+
+def _auction_end(entry: TradeLog) -> datetime:
+    """When the bid's auction ended; the time of the bid when that is unknown"""
+    return _auction_of(entry).end or entry.at
+
+
+def _same_listing(entry: TradeLog, listing: kb.MarketPlayer, now: datetime) -> bool:
+    """W15.04: is the listing on the market the one the bid was placed on? Older entries do not know
+    their listing and keep the old answer (yes)."""
+    stored = _stored_auction(entry)
+    if stored is None:
+        return True
+    seller = listing.seller.id if listing.seller else None
+    if seller != stored.get("seller_id"):
+        return False
+    listed_at = _when(stored.get("listed_at"))
+    if listed_at is not None and listing.listed_at is not None:
+        return abs(listing.listed_at - listed_at) <= timedelta(seconds=1)
+    end = _when(stored.get("end"))
+    if end is not None and listing.expires_in is not None:
+        return abs(now + timedelta(seconds=listing.expires_in) - end) <= resolver.END_TOLERANCE
+    ### Nothing to compare with: a listing still there well after the stored end is a new one
+    return end is None or end > now - resolver.END_TOLERANCE
 
 
 class TraderService:
@@ -431,11 +495,13 @@ class TraderService:
                 ### "failed" only on positive evidence: a bid whose listing is still there without it, a
                 ### sale whose player is still in the squad. A listing that is gone may have been won or
                 ### lost with this bid: it stays unclear (and blocks new buys) until the transfer is synced
-                bid_there = entry.player_id in listed and listed[entry.player_id].own_bid(user_id) is not None
+                ### W15.04: a new listing of the same player is not the auction the call was for
+                same = entry.player_id in listed and _same_listing(entry, listed[entry.player_id], now)
+                bid_there = same and listed[entry.player_id].own_bid(user_id) is not None
                 if entry.kind == "bid" and (bid_there or entry.player_id in owned):
                     entry.status = "open" # Settled below like every open bid
-                elif entry.kind == "bid" and entry.player_id not in listed:
-                    found = self._resolve(session, league.id, resolver.Auction(entry.player_id, entry.at), now, own_user=user_id)
+                elif entry.kind == "bid" and not same:
+                    found = self._resolve(session, league.id, _auction_of(entry), now, own_user=user_id)
                     if found.state in (resolver.WON, resolver.LOST):
                         entry.status = "open" # Won or lost: settled below from the transfer
                     elif now - entry.at > UNSETTLED_GIVE_UP:
@@ -462,24 +528,36 @@ class TraderService:
             with self._learning():
                 base, local = self._load_states(session, user_id, league.id)
                 for entry in rows:
-                    if entry.player_id in listed:
-                        if listed[entry.player_id].own_bid(user_id) is None:
+                    ### W15.04: only the listing the bid was placed on; a relisting of the player means it ended
+                    if entry.player_id in listed and _same_listing(entry, listed[entry.player_id], now):
+                        own = listed[entry.player_id].own_bid(user_id)
+                        if own is None:
                             entry.status = "expired" # Withdrawn by hand
                             entry.resolved_at = now
                             session.add(entry)
+                        elif own != entry.price and not entry.details.get("manual_bid"):
+                            ### Changed by hand (S7): its outcome is the manual bid's, the trader learns nothing from it
+                            entry.details = {**entry.details, "manual_bid": own}
+                            session.add(entry)
                         continue
+                    learn = not entry.details.get("manual_bid")
                     if entry.player_id in owned:
                         entry.status = "won"
                         entry.paid = owned[entry.player_id].purchase_price or entry.price
-                        base, local = _auction(base, local, entry.market_value, True, entry.price, None)
+                        if learn:
+                            base, local = _auction(base, local, entry.market_value, True, entry.price, None)
                     else:
-                        found = self._resolve(session, league.id, resolver.Auction(entry.player_id, entry.at), now, own_user=user_id)
+                        found = self._resolve(session, league.id, _auction_of(entry), now, own_user=user_id)
                         sale = found.sale
                         if found.state == resolver.LOST and sale is not None:
                             entry.status = "lost"
                             entry.details = {**entry.details, "winner_id": sale.buyer_id, "winner_price": sale.price}
-                            base, local = _auction(base, local, entry.market_value, False, entry.price, sale.price)
-                        elif now - entry.at > timedelta(days=1):
+                            if learn:
+                                base, local = _auction(base, local, entry.market_value, False, entry.price, sale.price)
+                        elif found.state == resolver.AMBIGUOUS and now - _auction_end(entry) > timedelta(days=1):
+                            entry.status = "expired" # Two transfers fit: nothing is guessed, nothing learned
+                            entry.details = {**entry.details, "resolution": resolver.AMBIGUOUS}
+                        elif now - _auction_end(entry) > timedelta(days=1):
                             entry.status = "expired" # Gone without a transfer the sync saw: nothing learned
                         else:
                             continue # The sync has not stored the transfer yet
@@ -1353,7 +1431,8 @@ class TraderService:
             actions.append(
                 Action("bid", purpose, c.player_id, names.get(c.player_id, c.player_id), bid, c.value,
                        upgrade.gain if upgrade else 0, reason, raw_gain.get(c.player_id, 0),
-                       collateral=(backing,) if backing is not None else ())
+                       collateral=(backing,) if backing is not None else (),
+                       listing=_listing_key(listed.get(c.player_id), c.expires_at))
             )
             mark(c.player_id, f"{label}: Gebot {bid:,} € ({reason})", rc.BID_PLANNED)
             bid_on.add(c.player_id)
@@ -1698,7 +1777,7 @@ class TraderService:
                     market_value=action.market_value,
                     points_gain=action.points_gain,
                     details={"reason": action.reason, "name": action.name, "forecast_gain": action.forecast_gain,
-                             "config_version": action.config_version, "collateral": _collateral_log(action)},
+                             "config_version": action.config_version, "collateral": _collateral_log(action), **_auction_log(action)},
                 )
             )
             session.commit()
@@ -1711,7 +1790,7 @@ class TraderService:
                 status="pending", price=action.price, market_value=action.market_value, points_gain=action.points_gain,
                 details={"reason": action.reason, "name": action.name, "forecast_gain": action.forecast_gain,
                          "cost": action.cost, "for_player": action.for_player, "config_version": action.config_version,
-                         "collateral": _collateral_log(action)},
+                         "collateral": _collateral_log(action), **_auction_log(action)},
             )
             session.add(entry)
             session.commit()

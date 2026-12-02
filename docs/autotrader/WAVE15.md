@@ -9,7 +9,7 @@ Status: `done` · `partial` (Teil umgesetzt, Rest offen) · `open` · `blocked` 
 | W15.01 Baseline/Release | P0 | done | – | s. Git-Log | Backend 40/40, Shadow 19, Migration, Frontend 6, PG lokal 34 | Abbruch = UI-Audit-Timeout (s. u.) |
 | W15.02 Liga-State | P0 | done | 01 |  | scope.test (2), tsc, Build | Seite wird je Nutzer+Liga neu aufgebaut; Prüfung/Simulation tragen ihren Scope |
 | W15.03 Speicher-Races | P0 | done | 02 |  | check_w15_settings 12 (SQLite) + 12 (PG), saveQueue.test (2), Smoke, Migration | Revision je Nutzer/Liga + serielle Speicherwarteschlange; 409 bei Konflikt |
-| W15.04 Auktionsidentität | P1 | open | 01 | | | |
+| W15.04 Auktionsidentität | P1 | done | 01 |  | check_w15_auctions 9, Trader/Safety/Resolver/Audit/Smoke | Gebot speichert Verkäufer, Listungszeit, Ende; Altdaten unverändert |
 | W15.05 Notfallmatrix | P0 | open | 04 | | | |
 | W15.06 Limits | P1 | open | 01 | | | |
 | W15.07 Evidenzmodell | P1 | open | 04 | | | |
@@ -86,3 +86,24 @@ Status: `done` · `partial` (Teil umgesetzt, Rest offen) · `open` · `blocked` 
   - `saveQueue.test`: Doppeländerung, vertauschte Reihenfolge, zweiter Tab, Serverfehler.
   - Smoke-Test, Strategy Store und Migration grün.
 - **Rollback:** Code zurücksetzen. Die Spalte bleibt und stört ältere Versionen nicht.
+
+## W15.04 – Einheitliche Auktionsidentität
+
+- **Befund:** Eigene Gebote (`TradeLog`) kannten nur Spieler und Gebotszeit. Daraus folgten vier Fehler:
+  1. **Relisting:** Ein neues Angebot desselben Spielers ohne eigenes Gebot galt als „von Hand zurückgezogen“ (`expired`), obwohl die eigene Auktion verloren oder gewonnen war. Das Gleiche galt beim Abgleich unklarer Aufrufe.
+  2. **Transfersuche:** Der Resolver suchte im Fenster Gebot −1 h bis +4 Tage über alle Verkäufer. War der erste Transfer noch nicht synchronisiert, konnte der Transfer eines späteren Angebots zugeordnet werden.
+  3. **Manuelle Erhöhung:** Wurde das Gebot von Hand erhöht, lernte der Trader Sieg oder Niederlage trotzdem mit seinem eigenen Gebotsbetrag.
+  4. **Ablauf:** Er wurde ab der Gebotszeit gezählt, nicht ab dem Auktionsende.
+- **Lösung:**
+  - `Action.listing` überträgt Verkäufer, Listungszeit und Ende in `TradeLog.details.auction`. Das gilt für `pending` und `planned`.
+  - `_same_listing` erkennt eine neue Listung, `_auction_of` gibt dem Resolver Ende und Verkäufer.
+  - Ein abweichendes eigenes Gebot wird als `manual_bid` vermerkt; aus dem Ausgang wird dann nicht gelernt.
+  - Bei zwei passenden Transfers wird nichts geraten: nach 1 Tag `expired` mit `resolution: ambiguous`.
+  - Der Ablauf zählt ab dem Auktionsende.
+  - Ohne gespeicherte Listung, also bei Altdaten, gilt das bisherige Verhalten.
+  - Keine Migration; die Angaben stehen im vorhandenen JSON.
+- **Sicherheitsregeln:**
+  - S5: Unklare Aufrufe werden weiterhin nur auf Beleg geschlossen.
+  - S7: Manuelle Gebote werden nicht angefasst.
+  - Die Planung ist unverändert (Smoke-Test identisch).
+- **Tests:** `check_w15_auctions` mit 9 Fällen: Relisting, Rückzug, manuelles Gebot, mehrdeutige Transfers, mehrere Auktionen, verspäteter Transfer, Altdaten, unklarer Aufruf nach Relisting, anderer Verkäufer.
