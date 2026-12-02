@@ -30,7 +30,8 @@ Status: `done` · `partial` (Teil umgesetzt, Rest offen) · `open` · `blocked` 
 | W15.22 Multi-Liga-Cockpit | P2 | done | 02 | | check_w15_cockpit 16, Smoke, cockpit.test (2), UI-Regressionen 38/0 | nur Lesen; Modus je Liga, Server-Kill-Switch gewinnt; inaktive markiert |
 | W15.23 Transferkombinationen | P2 | done | 07 | | check_w15_combinations 14, Smoke (+3), whatIf.test (2), alle Backend-Suites, Migration, UI-Regressionen 38/0 | Flag `transfer_combinations` (off); nur Anzeige, Trader liest es nie |
 | W15.24 Kapitaleffizienz | P2 | done | 07 | | check_w15_capital 13, Smoke (+3), whatIf.test (3), alle Backend-Suites, UI-Regressionen 38/0 | Flag `capital_efficiency` (off); nur Anzeige |
-| W15.25–W15.26 Trading | P2 | open | 07 | | | nur What-if/Shadow |
+| W15.25 Rollen/Ausstiege | P2 | done | 07 | | check_w15_exits 14, Smoke (+3), alle Backend-Suites inkl. Trader/Safety/Audit, Migration, UI-Regressionen 38/0 | Flag `exit_strategies` (off); Schwellen = `exit_reason` |
+| W15.26 Strategie-Gesundheit | P2 | open | 07 | | | nur What-if/Shadow |
 | W15.27–W15.29 Perf/Betrieb | P1/P2 | open | – | | | |
 | W15.30 Abschluss | P1 | open | alle | | | |
 
@@ -431,3 +432,19 @@ Geprüft wurden nur Kombinationen ohne bisherigen Test. Vorhanden und weiter gr�
   - **Flag `capital_efficiency`** (Standard `off`: nichts berechnet), Endpunkt `GET /api/automation/trader/capital`, Karte im Experten-Reiter. Der Trader liest das Modul nicht.
 - **Grenzen:** Der Überhang folgt den erwarteten Punkten des nächsten Spiels. Ein verletzter Stammspieler erscheint daher als Überhang, nicht als Reserve.
 - **Tests:** `check_w15_capital` (13: jeder Spieler in genau einem Topf, Reserve/Überhang, Gebote/frei, Anteile, schnelle/langsame Position, unbekanntes Budget, Deterministik, Flag, Trader liest nicht), Smoke (+3), `whatIf.test`, UI-Regressionen 38/0, Sichtprüfung 390 px.
+
+## W15.25 – Rollen und Ausstiegsstrategien (What-if)
+
+- **Befund:** Rollen (E05.01, `t.roles`) und die Ausstiegsregeln für Gewinnpositionen (`t.exit_reason`) gab es bereits. Sichtbar war aber nur das Urteil der letzten Runde („halten“/Code). Wo Positionsstopp und Trailing-Stop greifen würden und wie viele Tage bis zum Zeitlimit bleiben, war nicht zu sehen. Für Nicht-Gewinnrollen gab es keinen Ausstiegsplan.
+- **Lösung:** `core/exit_plan.py` (rein) dreht die Schwellen aus `exit_reason` um:
+  - **Stop:** Marktwert ≤ Kosten × (1 − Stop %) / Verkaufsquote;
+  - **Trailing:** Höchststand × (1 − Trail %), nur wenn der Höchststand im Gewinn lag;
+  - **Rundung:** jeweils auf 10.000 € *abgerundet*, damit der Ausstieg beim angezeigten Wert sicher greift;
+  - **Zeitlimit:** verbleibende Tage;
+  - **Rollen:** Strategie je Rolle (Stamm, Startelf, Verstärkung, Wachstum, Absicherung, Liquidation, Sicherheit für Gebot); Schutz (gesperrt, Gewinnposition in der Elf) wird benannt.
+  - **Daten:** `Trader.exit_plans` liest die letzte Runde (`TraderDebug`: Rollen, Positionen, Verkaufsquote), den Kaufzeitpunkt (`TradeLog`) und den Höchststand seit Kauf (Werthistorie, wie in der Runde) sowie die aktiven Optionen.
+  - **Flag `exit_strategies`** (Standard `off`), Endpunkt `GET /api/automation/trader/exits`, Karte im Experten-Reiter.
+- **Sicherheit:** Die Runden entscheiden weiter mit `exit_reason`. Der Test prüft, dass `exit_plan` in `sync/trader.py` nur innerhalb der What-if-Methode vorkommt.
+- **Tests:**
+  - `check_w15_exits` (14): **Gegenprobe gegen `exit_reason`**: beim angezeigten Stop-/Trailing-Wert feuert der Trader, 10.000 € darüber nicht; dazu Restlaufzeit, kein Trailing ohne Gewinnhoch, Rollen, Schutz, Flag;
+  - Smoke (+3), alle Backend-Suites inkl. Trader/Safety/Audit, Migration, Sichtprüfung (Demo ohne Trader-Runde: Hinweis).

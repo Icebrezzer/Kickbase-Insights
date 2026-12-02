@@ -111,6 +111,8 @@ jobs:
         run: python tests/check_w15_combinations.py
       - name: Capital efficiency, What-if only behind a flag (W15.24)
         run: python tests/check_w15_capital.py
+      - name: Exit plans match the trader's thresholds, What-if only (W15.25)
+        run: python tests/check_w15_exits.py
       - name: Upgrade from the release before Auto-Trader 3.0 (E11.06)
         run: |
           mkdir -p /tmp/old

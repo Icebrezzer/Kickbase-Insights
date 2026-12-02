@@ -51,6 +51,14 @@ export type CapitalView = {
   names?: Record<string, string>
 }
 
+/** W15.25: role and exit strategy per squad player from the latest round */
+export type ExitTrigger = { code: string; text: string; at_value?: number; distance?: number; days_left?: number }
+export type ExitPlans = {
+  stage: FlagStage
+  at?: string | null
+  players?: { player_id: string; name: string | null; value: number | null; verdict: string | null; role: string; strategy: string; triggers: ExitTrigger[]; protected: boolean }[]
+}
+
 const json = (method: string, body: unknown): RequestInit => ({
   method,
   headers: { "Content-Type": "application/json" },
@@ -81,9 +89,11 @@ export const useSetTraderFlags = () =>
     "trader-dashboard",
     "trader-whatif",
     "trader-whatif-capital",
+    "trader-whatif-exits",
   ])
 
 /** W15.23–26: the What-if analyses share one key prefix, so a flag change refreshes them */
+export const useExitPlans = () => useLeague<ExitPlans>("trader-whatif-exits", "/automation/trader/exits")
 export const useCapital = () => useLeague<CapitalView>("trader-whatif-capital", "/automation/trader/capital")
 export const useCombinations = () => useLeague<Combinations>("trader-whatif", "/automation/trader/combinations")
 

@@ -46,6 +46,7 @@ from core import (
     auctions,
     coach,
     data_quality,
+    exit_plan,
     finance,
     flags,
     learning,
@@ -2112,6 +2113,43 @@ class TraderService:
         stats = rc.rejection_stats(list(rows), utcnow(), _local_day)
         self._rejections[(league_id, user_id)] = (newest, stats)
         return stats
+
+    def exit_plans(self, user_id: str, league_id: str) -> dict:
+        """W15.25: role and exit strategy per squad player from the latest round, as a What-if. Read only;
+        the rounds decide with `t.exit_reason` as before."""
+        with Session(self.engine) as session:
+            row = session.exec(select(TraderDebug).where(TraderDebug.user_id == user_id, TraderDebug.league_id == league_id)
+                               .order_by(TraderDebug.at.desc())).first()
+            if row is None:
+                return {"at": None, "players": []}
+            d = row.data or {}
+            positions = d.get("positions") or {}
+            won = {}
+            for trade in session.exec(select(TradeLog).where(TradeLog.user_id == user_id, TradeLog.league_id == league_id,
+                                                             TradeLog.player_id.in_(list(positions)), TradeLog.kind == "bid",
+                                                             TradeLog.status == "won").order_by(TradeLog.at)):
+                won[trade.player_id] = trade.resolved_at or trade.at
+            ### The peak since the purchase, read like the round does it (`[day, value]` pairs)
+            peaks = {}
+            for history in session.exec(select(MarketValueHistory).where(MarketValueHistory.player_id.in_(list(won)))):
+                day = analytics.market_value_day(won[history.player_id])
+                peaks[history.player_id] = max((int(v) for d, v in history.points or [] if d >= day), default=None)
+        _, opts = self.configs.options(user_id, league_id)
+        now = utcnow()
+        players = []
+        for p in d.get("squad", []):
+            pid = p["id"]
+            position = positions.get(pid) or {}
+            since = won.get(pid)
+            planned = exit_plan.plan(
+                (d.get("roles") or {}).get(pid) or [], value=p.get("value") or 0, forecast=p.get("forecast") or 0,
+                fit=bool(p.get("fit", True)), in_best=bool(p.get("in_best")), locked=bool(p.get("locked")),
+                cost=position.get("cost"), peak=peaks.get(pid),
+                held_days=(now - since).days if since else None, ratio=d.get("sell_ratio"),
+                position_stop=opts.position_stop, trailing_stop=opts.trailing_stop, max_hold_days=opts.max_hold_days,
+            )
+            players.append({"player_id": pid, "name": p.get("name"), "value": p.get("value"), "verdict": position.get("verdict"), **planned})
+        return {"at": row.at.isoformat(), "players": players}
 
     def dashboard(self, user_id: str, league_id: str) -> dict:
         """The trader's state now (from its latest round) and its statistics, for the dashboard."""

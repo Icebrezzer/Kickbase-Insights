@@ -37,6 +37,7 @@ FLAGS: dict[str, str] = {
     "upgrade_financing": "Startelf-Upgrade über den Verkauf des Verdrängten finanzieren (E04.05)",
     "transfer_combinations": "What-if: bis zu 2 Käufe mit bis zu 2 Verkäufen bewerten, nur Anzeige, nie gehandelt (W15.23)",
     "capital_efficiency": "What-if: Kapitalbindung in Elf, Reserve, Überhang, Gewinnpositionen und Geboten, nur Anzeige (W15.24)",
+    "exit_strategies": "What-if: Rolle und Ausstiegsplan je Spieler mit Stop-, Trailing- und Zeitgrenzen, nur Anzeige (W15.25)",
     "inferred_no_buyer": "Shadow Intelligence: Kickbase-Angebot ohne Transfer bis 2 Tage nach dem Ende gilt als ohne Käufer, jedes Gebot als gewonnen (W14.30, nur Lerndaten)",
 }
 

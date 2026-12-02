@@ -1,4 +1,4 @@
-import { useCapital, useCombinations } from "@/api/strategy"
+import { useCapital, useCombinations, useExitPlans } from "@/api/strategy"
 import { Card, CardHeader, QueryState } from "@/components/ui"
 import { cn } from "@/lib/cn"
 import { compactMoney, decimal } from "@/lib/format"
@@ -13,7 +13,49 @@ export function WhatIfPanel() {
     <>
       <CombinationsCard />
       <CapitalCard />
+      <ExitsCard />
     </>
+  )
+}
+
+function ExitsCard() {
+  const query = useExitPlans()
+  if (query.data?.stage === "off") return null
+  return (
+    <Card>
+      <CardHeader title="Rollen und Ausstiege" description="What-if aus der letzten Runde: welche Regel für wen gilt und wo sie greifen würde." />
+      <div className="p-4 pt-3 sm:px-5">
+        <QueryState query={query}>
+          {(data) =>
+            !data.at ? (
+              <p className="text-sm text-muted">Noch keine Trader-Runde in dieser Liga.</p>
+            ) : (
+              <ul className="divide-y divide-line text-sm">
+                {(data.players ?? []).map((p) => (
+                  <li key={p.player_id} className="py-2">
+                    <div className="flex justify-between gap-3">
+                      <span className="font-medium">{p.name ?? "Unbekannt"}</span>
+                      {p.protected && <span className="shrink-0 text-xs text-muted">geschützt</span>}
+                    </div>
+                    <p className="text-xs text-muted">{p.strategy}</p>
+                    {p.triggers.length > 0 && (
+                      <ul className="mt-0.5 text-xs">
+                        {p.triggers.map((trigger) => (
+                          <li key={trigger.code} className={cn(trigger.code === "SPORT" || (trigger.days_left ?? 1) <= 0 ? "text-down" : undefined)}>
+                            {trigger.text}
+                            {trigger.distance != null ? ` · noch ${compactMoney(trigger.distance)} Abstand` : ""}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )
+          }
+        </QueryState>
+      </div>
+    </Card>
   )
 }
 

@@ -406,6 +406,15 @@ def main() -> None:
         check(client.get("/api/automation/trader").json() == trades_before, "W15.24: showing capital changes no trade")
         client.put("/api/automation/trader/flags", json={"flags": {"capital_efficiency": "off"}})
 
+        ### W15.25: exit plans only with the flag, from the latest round
+        check(client.get("/api/automation/trader/exits").json() == {"stage": "off"}, "W15.25: flag off, nothing computed")
+        client.put("/api/automation/trader/flags", json={"flags": {"exit_strategies": "shadow"}})
+        exits = client.get("/api/automation/trader/exits").json()
+        check(exits.get("stage") == "shadow" and (exits["at"] is None or all(p["strategy"] and p["role"] for p in exits["players"])),
+              f"W15.25: exit plan per player ({len(exits.get('players', []))}, {str(exits.get('players', [])[:1])[:160]})")
+        check(client.get("/api/automation/trader").json() == trades_before, "W15.25: showing exits changes no trade")
+        client.put("/api/automation/trader/flags", json={"flags": {"exit_strategies": "off"}})
+
         ### Exit system: a profit position bought three days ago is judged every round, and an exit
         ### verdict on an unprotected player becomes one sale
         bench_player = next(c for c in squad_x.players[::-1])

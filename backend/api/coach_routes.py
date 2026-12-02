@@ -489,6 +489,16 @@ def trader_capital(state: StateDep, session: SessionDep, league: LeagueDep, view
     return {"stage": stage, **insights(state, session, league, viewer).capital_view(realized)}
 
 
+@router.get("/automation/trader/exits")
+async def trader_exits(state: StateDep, session: SessionDep, league_id: LeagueIdDep, viewer: ViewerDep) -> dict:
+    """W15.25: roles and exit strategies as a What-if, behind the flag `exit_strategies` (off: nothing computed)."""
+    row = session.get(UserAutomation, (viewer.user_id, league_id))
+    stage = feature_flags.load(row.trader_flags if row else {})["exit_strategies"]
+    if stage == feature_flags.OFF:
+        return {"stage": stage}
+    return {"stage": stage, **await asyncio.to_thread(_automation(state).trader.exit_plans, viewer.user_id, league_id)}
+
+
 def _config_out(row) -> dict:
     return {"version": row.version, "active": row.active, "created_at": row.created_at.isoformat(), "created_by": row.created_by,
             "note": row.note, "schema_version": row.schema_version}
