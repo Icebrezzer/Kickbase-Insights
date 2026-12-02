@@ -7,7 +7,13 @@ from sqlalchemy import tuple_
 from sqlmodel import Session, select
 
 from core import analytics, flags, resolver
-from core.shadow_intelligence import AuctionEvidence, bid_variants, sale_strategies, settle_bids
+from core.shadow_intelligence import (
+    AuctionEvidence,
+    bid_variants,
+    evidence_class,
+    sale_strategies,
+    settle_bids,
+)
 from db.models import (
     DecisionSnapshot,
     ForecastObservation,
@@ -150,6 +156,7 @@ def settle_due(session: Session, user: str, league: str, now: datetime, infer: s
                     and b.details.get("winner_id") == sale.buyer_id and b.details.get("winner_price") == sale.price]
             if len(lost) == 1:
                 row.result = {**row.result, "real_lost": True}
+        row.result = {**row.result, "evidence": evidence_class(row.result)}  # W15.07
         settled_at = sale.date if sale else end if row.result.get("no_buyer_inferred") else None
         if settled_at and (own or "won" in row.result["outcomes"].values()):
             start = analytics.market_value_day(settled_at)

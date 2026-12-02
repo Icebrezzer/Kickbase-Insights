@@ -164,6 +164,24 @@ def sale_strategies(start: int, points: Mapping[int, tuple[int, int | None]], ra
     return {"exits": exits, "diagnostic_peak": peak or None}
 
 
+### W15.07: how an auction's outcome is known. Only the confirmed classes are facts; an inferred outcome is a
+### conclusion (W14.30) and never moves a setting on its own; unknown teaches nothing
+CONFIRMED_TRANSFER, CONFIRMED_NO_BUYER, INFERRED, UNKNOWN = "confirmed_transfer", "confirmed_no_buyer", "inferred", "unknown"
+EVIDENCE_CLASSES = (CONFIRMED_TRANSFER, CONFIRMED_NO_BUYER, INFERRED, UNKNOWN)
+
+
+def evidence_class(result: dict | None) -> str:
+    """The evidence behind a settled analysis result (also for rows settled before W15.07)"""
+    r = result or {}
+    if r.get("own") or r.get("winner_price") is not None:
+        return CONFIRMED_TRANSFER
+    if r.get("no_buyer"):
+        return CONFIRMED_NO_BUYER
+    if r.get("no_buyer_inferred"):
+        return INFERRED
+    return UNKNOWN
+
+
 def classify(reason: str, inputs: dict, result: dict) -> tuple[str, int | None, str]:
     """One canonical alternative per auction: standard bid and two market updates."""
     bid = inputs.get("bids", {}).get("standard")

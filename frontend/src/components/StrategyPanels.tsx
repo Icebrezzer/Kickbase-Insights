@@ -28,6 +28,7 @@ import {
 import { Badge, Button } from "@/components/ui"
 import { cn } from "@/lib/cn"
 import { compactMoney, dateTime, share, signedMoney } from "@/lib/format"
+import { evidenceText } from "@/lib/evidence"
 
 type Json = Record<string, unknown>
 
@@ -609,12 +610,15 @@ export function LearningSection() {
                 {Object.entries(data.evidence).map(([cause, e]) => (
                   <Row
                     key={cause}
-                    label={`${CAUSE_LABEL[cause] ?? cause}: ${e.n} bewertbar (gewichtet ${show(e.effective_n)}), ${e.unfinanceable} nicht finanzierbar`}
+                    label={`${CAUSE_LABEL[cause] ?? cause}: ${e.n} bewertbar (gewichtet ${show(e.effective_n)}), ${e.unfinanceable} nicht finanzierbar${e.evidence && evidenceText(e.evidence) ? ` – ${evidenceText(e.evidence)}` : ""}`}
                     value={e.missed_share == null ? "–" : `${share(e.missed_share)} verpasst`}
                   />
                 ))}
               </ul>
-              <p className="text-xs text-muted">Zusammenhänge, keine Beweise: Ein verpasster Gewinn auf dem Papier ist kein realisierter.</p>
+              <p className="text-xs text-muted">
+                Zusammenhänge, keine Beweise: Ein verpasster Gewinn auf dem Papier ist kein realisierter. Abgeleitete Ausgänge zählen für Vorschläge,
+                nie für automatische Lernschritte.
+              </p>
             </div>
           )}
           <div>
@@ -743,7 +747,8 @@ export function AuctionIntelSection() {
             {data.sources && (
               <p className="mt-1 text-xs text-muted">
                 Grundlage der Zuschlagschance: {data.sources.won_auctions} Auktionen mit Gewinnerpreis; {data.sources.no_buyer_confirmed} ohne Käufer und{" "}
-                {data.sources.analysed_unclear} ungeklärte separat gezählt. {data.sources.note}
+                {data.sources.analysed_unclear} ungeklärte separat gezählt.
+                {data.sources.evidence && evidenceText(data.sources.evidence) ? ` Evidenz: ${evidenceText(data.sources.evidence)}.` : ""} {data.sources.note}
               </p>
             )}
           </div>

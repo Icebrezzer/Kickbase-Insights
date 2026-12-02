@@ -12,7 +12,7 @@ Status: `done` · `partial` (Teil umgesetzt, Rest offen) · `open` · `blocked` 
 | W15.04 Auktionsidentität | P1 | done | 01 |  | check_w15_auctions 9, Trader/Safety/Resolver/Audit/Smoke | Gebot speichert Verkäufer, Listungszeit, Ende; Altdaten unverändert |
 | W15.05 Notfallmatrix | P0 | done | 04 |  | check_w15_emergency 12 (+PG-Lease), Audit, Smoke, Leader, Locks, Safety; Benchmark p95 166 ms | Handelssperre je Nutzer/Liga prozessübergreifend; PG-Lease-Verlust erkannt |
 | W15.06 Limits | P1 | done | 01 |  | check_w15_limits 12, Finance/Stress/Rotation/W14-Finance (Fixture), Safety, Smoke | Risk Engine nur min(persönlich, hart); CLUB_UNKNOWN neu |
-| W15.07 Evidenzmodell | P1 | open | 04 | | | |
+| W15.07 Evidenzmodell | P1 | done | 04 |  | check_w15_evidence 11, evidence.test, Shadow-Unittests, Pipeline, Smoke, learning_data-Tool | 4 Klassen in API, Export, UI; autonom nur bestätigt |
 | W15.08 Verspätete Transfers | P1 | open | 07 | | | |
 | W15.09 Lernstichprobe | P1 | done | – |  | check_w15_sample 10 (SQLite) / 11 (PG), Pipeline, W14-Learning, Adaptive | deterministisch, geschichtet nach Tag × Preisklasse × Entscheidung |
 | W15.10 Datenqualität | P1 | open | – | | | |
@@ -165,3 +165,20 @@ Geprüft wurden nur Kombinationen ohne bisherigen Test. Vorhanden und weiter gr�
   - gleiche Auswahl bei umgekehrter und zufälliger Einfügereihenfolge;
   - alle Tage, Preisklassen und Entscheidungen bleiben erhalten;
   - identisch auf SQLite und PostgreSQL 16 (lokal ausgeführt).
+
+## W15.07 – Auktions-Evidenzmodell
+
+- **Befund:** Bestätigte Transfers, bestätigte Angebote ohne Käufer, abgeleitete Ausgänge (W14.30 `no_buyer_inferred`) und unbekannte Ausgänge waren nur über verstreute Felder unterscheidbar.
+  - Die Lernvorschläge zählten abgeleitete Ausgänge wie bestätigte, auch für den **autonomen** Lernschritt (E10.05).
+  - Export und UI wiesen die Herkunft nicht aus.
+- **Lösung:**
+  - **Klassen:** `core.shadow_intelligence.evidence_class()` liefert `confirmed_transfer`, `confirmed_no_buyer`, `inferred` oder `unknown`. Sie gilt auch für ältere Zeilen ohne gespeichertes Feld.
+  - **Speicherung:** Die Abrechnung (`shadow_analysis`) schreibt `result.evidence`.
+  - **Weitergabe:**
+    - Jede Lernbeobachtung trägt `evidence`.
+    - `adaptive.evidence` zählt die Klassen je Ursache.
+    - `shadow_report.evidence`, `auction-stats.sources.evidence` und `learning_data.snapshots[].analysis.evidence` im Export enthalten sie ebenfalls.
+  - **Autonomes Lernen:** `_step` rechnet mit `autonomous=True`. Abgeleitete Ausgänge sind dort ausgeschlossen; eine separate Validierung gibt es noch nicht.
+  - **Vorschläge für Menschen:** Sie zeigen abgeleitete Ausgänge weiter, aber gekennzeichnet.
+  - **UI:** Shadow Intelligence, Lernen (Datengrundlage je Ursache) und Auktionsstatistik zeigen die Klassen in Worten, nicht nur als Farbe.
+- **Tests:** `check_w15_evidence` (11: Klassen, Altdaten, Beobachtungen, Ausschluss im autonomen Pfad, Bericht) und `evidence.test.mjs`. Bestehende Shadow-, Pipeline- und Lern-Suites grün.

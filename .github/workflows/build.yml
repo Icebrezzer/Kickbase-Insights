@@ -93,6 +93,8 @@ jobs:
         run: python tests/check_w15_limits.py
       - name: Reproducible, stratified learning sample (W15.09)
         run: python tests/check_w15_sample.py
+      - name: Evidence class of every auction outcome (W15.07)
+        run: python tests/check_w15_evidence.py
       - name: Upgrade from the release before Auto-Trader 3.0 (E11.06)
         run: |
           mkdir -p /tmp/old

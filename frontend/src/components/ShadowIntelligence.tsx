@@ -1,5 +1,6 @@
 import { useShadowReport } from "@/api/hooks"
 import { Card, CardHeader, QueryState, Stat } from "@/components/ui"
+import { evidenceText } from "@/lib/evidence"
 import { compactMoney } from "@/lib/format"
 
 const names: Record<string, string> = {
@@ -27,6 +28,7 @@ export function ShadowIntelligence() {
       </div>
       <p className="text-muted">Die letzten {d.days} Tage, bis zu {d.limit} Auktionen. Hypothetische Ergebnisse gelten einzeln.
         Andere Manager hätten anders reagieren können. Referenz ist das Standardgebot mit Verkauf nach zwei Updates.</p>
+      {d.evidence && evidenceText(d.evidence) && <p><span className="font-medium">Evidenz der Ausgänge:</span> {evidenceText(d.evidence)}</p>}
       {d.observed === 0 ? <p>Für diese Liga liegen im Zeitraum keine Entscheidungs-Snapshots vor.</p> : <>
         <details><summary>Ausgänge nach Entscheidungsgrund</summary><ul>
           {d.reasons.map(r => <li className="my-2" key={[r.reason,r.category,r.finance].join("/")}>

@@ -7,7 +7,7 @@ from statistics import median
 from sqlalchemy import and_
 from sqlmodel import Session, select
 
-from core.shadow_intelligence import classify, weighted_win_rate
+from core.shadow_intelligence import classify, evidence_class, weighted_win_rate
 from db.models import DecisionSnapshot, ShadowAnalysis, TradeLog, utcnow
 
 
@@ -22,6 +22,7 @@ def shadow_report(engine, user, league):
     categories = Counter()
     feasible = Counter()
     learning = []
+    evidence = Counter() # W15.07
     with Session(engine) as session:
         join = and_(*(getattr(snap, k) == getattr(analysis, k) for k in ("user_id", "league_id", "player_id", "auction")))
         rows = session.exec(select(snap, analysis).outerjoin(analysis, join).where(snap.user_id == user,
@@ -36,6 +37,7 @@ def shadow_report(engine, user, league):
                 learning.append(((snapshot.player_id, snapshot.auction), real, bool(result.get("own")) if real else outcome == "won",
                                  (now - snapshot.first_seen).total_seconds() / 86400))
             categories[kind] += 1
+            evidence[evidence_class(result) if record else "unknown"] += 1
             if finance == "feasible":
                 feasible[kind] += 1
             finance_counts[finance] += 1
@@ -53,7 +55,7 @@ def shadow_report(engine, user, league):
     def stats(values):
         known = [v for v in values if v is not None]
         return {"count": len(values), "sum": sum(known) if known else None, "median": median(known) if known else None}
-    return {"observed": len(rows), "learning": weighted_win_rate(learning), "days": 30, "limit": 500, "categories": categories, "finance": finance_counts,
+    return {"observed": len(rows), "learning": weighted_win_rate(learning), "days": 30, "limit": 500, "categories": categories, "evidence": evidence, "finance": finance_counts,
             "feasible": feasible, "realized": stats(profits), "reasons": [{"reason": r, "category": c, "finance": f, **stats(v)}
                 for (r, c, f), v in sorted(groups.items())], "bids": variants,
             "sales": {k: stats(v) for k, v in exits.items()}}

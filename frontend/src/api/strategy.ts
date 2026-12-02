@@ -157,6 +157,7 @@ export type CauseEvidence = {
   median_net: number | null
   sources: Record<string, number>
   unfinanceable: number
+  evidence?: Record<string, number>
 }
 export type LearningProposal = {
   id: string
@@ -211,7 +212,14 @@ export type AuctionStats = {
   all: { n: number; median: number | null }
   opponents: Opponent[]
   timing: { daypart: Record<string, TimingCell>; weekday: Record<string, TimingCell>; recommendations: string[]; note: string }
-  sources?: { won_auctions: number; no_buyer_confirmed: number; analysed_with_winner: number; analysed_unclear: number; note: string }
+  sources?: {
+    won_auctions: number
+    no_buyer_confirmed: number
+    analysed_with_winner: number
+    analysed_unclear: number
+    note: string
+    evidence?: Record<string, number>
+  }
 }
 
 export const useTraderSchema = () => useLeague<TraderSchema>("trader-schema", "/automation/trader/schema")

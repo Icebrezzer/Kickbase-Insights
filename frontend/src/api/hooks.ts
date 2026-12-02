@@ -569,6 +569,8 @@ type ShadowStats = { count: number; sum: number | null; median: number | null }
 export type ShadowReport = {
   observed: number; days: number; limit: number
   categories: Record<string, number>; feasible: Record<string, number>; realized: ShadowStats
+  /** W15.07: auctions per evidence class */
+  evidence?: Record<string, number>
   reasons: (ShadowStats & { reason: string; category: string; finance: string })[]
   bids: Record<string, Record<string, number>>
   sales: Record<string, ShadowStats>

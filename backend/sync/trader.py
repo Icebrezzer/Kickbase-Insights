@@ -29,6 +29,7 @@ import json
 import logging
 import threading
 import time
+from collections import Counter
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
@@ -1926,7 +1927,8 @@ class TraderService:
             learning_data = {
                 "limits": {"snapshots": EXPORT_SNAPSHOTS, "forecast_observations": EXPORT_OBSERVATIONS},
                 "snapshots": [{**s.model_dump(mode="json"),
-                               "analysis": (lambda a: {"inputs": a.inputs, "result": a.result} if a else None)(analyses.get((s.player_id, s.auction)))}
+                               "analysis": (lambda a: {"inputs": a.inputs, "result": a.result, "evidence": si.evidence_class(a.result)} if a else None)(
+                                   analyses.get((s.player_id, s.auction)))}
                               for s in snapshots],
                 "model_versions": [{"at": v.created_at.isoformat(), "data": v.data} for v in versions],
                 "forecast_observations": dump(observed),
@@ -2081,11 +2083,12 @@ class TraderService:
 
             analysed = session.exec(select(ShadowAnalysis.result).where(ShadowAnalysis.league_id == league.id,
                                                                         ShadowAnalysis.user_id == user_id)).all()
-        no_buyer = sum(1 for r in analysed if (r or {}).get("no_buyer"))
+        classes = Counter(si.evidence_class(r) for r in analysed)
+        no_buyer = classes[si.CONFIRMED_NO_BUYER]
         decided = sum(1 for r in analysed if (r or {}).get("winner_price") is not None)
         sources = {
             "won_auctions": len(rows), "no_buyer_confirmed": no_buyer, "analysed_with_winner": decided,
-            "analysed_unclear": len(analysed) - no_buyer - decided,
+            "analysed_unclear": len(analysed) - no_buyer - decided, "evidence": dict(classes),  # W15.07
             "note": ("Die Zuschlagschance stammt aus Auktionen mit bekanntem Gewinnerpreis. Auktionen ohne Käufer zeigen, dass dort "
                      "schon das Mindestgebot gereicht hätte; sie sind getrennt gezählt und nicht in der Chance enthalten. Wer bei "
                      "verlorenen Auktionen noch geboten hat, zeigen die Daten nicht."),

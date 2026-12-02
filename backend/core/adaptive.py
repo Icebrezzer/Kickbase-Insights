@@ -15,6 +15,7 @@ from datetime import datetime
 from statistics import median
 
 from core import trader as t
+from core.shadow_intelligence import EVIDENCE_CLASSES
 
 MIN_DAYS = 14 # Learned values count only after this long (MASTERPLAN §9.3)
 MIN_NEAR = 10 # Settled rejected candidates before a proposal about the minimum return
@@ -145,6 +146,8 @@ def evidence(observations: list[dict]) -> dict[str, dict]:
             "n": len(rows), "effective_n": round(weight, 1), "missed_share": round(missed / weight, 3) if weight else None,
             "median_net": median([o["net"] for o in rows]) if rows else None,
             "sources": {s: sum(1 for o in rows if o.get("source") == s) for s in ("analysis", "paper")},
+            ### W15.07: what the counted outcomes rest on
+            "evidence": {e: sum(1 for o in rows if o.get("evidence", "unknown") == e) for e in EVIDENCE_CLASSES},
             "unfinanceable": sum(1 for o in observations if o.get("reason") in codes and o.get("finance") == "infeasible"),
         }
     return out

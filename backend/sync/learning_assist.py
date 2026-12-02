@@ -78,7 +78,7 @@ def observations(session: Session, league_id: str, user_id: str, since: datetime
     outcomes (own purchase, real lost bid) are marked as such; hypothetical gains are never realized ones.
     W15.09: above SAMPLE_LIMIT analysed auctions a reproducible, stratified sample (`sample_keys`); every
     analysed auction still covers its paper trades, sampled or not."""
-    from core.shadow_intelligence import classify
+    from core.shadow_intelligence import CONFIRMED_TRANSFER, classify, evidence_class
     from db.models import DecisionSnapshot, ShadowAnalysis
 
     out: list[dict] = []
@@ -99,7 +99,8 @@ def observations(session: Session, league_id: str, user_id: str, since: datetime
             continue
         kind, net, finance = classify(snap.reason, record.inputs, record.result)
         out.append({"key": f"{snap.player_id}@{snap.auction}", "source": "analysis", "reason": snap.reason, "kind": kind, "net": net,
-                    "finance": finance, "real": bool(record.result.get("own") or record.result.get("real_lost")), "at": snap.first_seen})
+                    "finance": finance, "real": bool(record.result.get("own") or record.result.get("real_lost")), "at": snap.first_seen,
+                    "evidence": evidence_class(record.result)})
     for s in session.exec(select(ShadowTrade).where(ShadowTrade.league_id == league_id, ShadowTrade.user_id == user_id,
                                                     ShadowTrade.kind == "buy", ShadowTrade.status == "done", ShadowTrade.at >= since)
                           .order_by(ShadowTrade.at, ShadowTrade.player_id, ShadowTrade.id)).all():
@@ -109,15 +110,22 @@ def observations(session: Session, league_id: str, user_id: str, since: datetime
         out.append({"key": f"{s.player_id}@{s.at.isoformat()}", "source": "paper",
                     ### "near": the rules passed on it for return or margin; "profit": the trader would have bought it
                     "reason": "ROI_BELOW_MIN" if s.purpose == "near" else "BID_PLANNED", "purpose": s.purpose,
-                    "kind": "missed" if (s.result or 0) > 0 else "avoided", "net": s.result, "finance": "unknown", "real": False, "at": s.at})
+                    "kind": "missed" if (s.result or 0) > 0 else "avoided", "net": s.result, "finance": "unknown", "real": False, "at": s.at,
+                    ### A finished paper trade was settled against the winner's price of a real transfer
+                    "evidence": CONFIRMED_TRANSFER})
     return out
 
 
-def inputs(trader: TraderService, league_id: str, user_id: str) -> dict:
-    """The data behind the proposals: one observation per auction (W14.08), instant sales, forecast."""
+def inputs(trader: TraderService, league_id: str, user_id: str, autonomous: bool = False) -> dict:
+    """The data behind the proposals: one observation per auction (W14.08), instant sales, forecast.
+    W15.07: for an autonomous step only confirmed evidence counts; inferred outcomes need a person's look."""
+    from core.shadow_intelligence import INFERRED
+
     since = utcnow() - timedelta(days=SHADOW_DAYS)
     with Session(trader.engine) as session:
         seen = observations(session, league_id, user_id, since)
+        if autonomous:
+            seen = [o for o in seen if o.get("evidence") != INFERRED]
         sales = load_state(session, "sell_ratio")
         ratio = learned_sell_ratio(session)
     paper = [o for o in seen if o["source"] == "paper"]
@@ -134,10 +142,10 @@ def _patch(proposal: dict) -> dict:
     return {"schema_version": sc.SCHEMA_VERSION, section: {key: proposal["after"]}}
 
 
-def current(trader: TraderService, league_id: str, user_id: str) -> tuple[list[dict], dict]:
+def current(trader: TraderService, league_id: str, user_id: str, autonomous: bool = False) -> tuple[list[dict], dict]:
     version, opts = trader.configs.options(user_id, league_id)
     state = trader.learned_for(user_id, league_id)
-    data = inputs(trader, league_id, user_id)
+    data = inputs(trader, league_id, user_id, autonomous)
     found = adaptive.proposals(opts, state, data)
     for p in found:
         p["config"] = _patch(p)
@@ -281,7 +289,7 @@ def _step(trader: TraderService, league: League, row: UserAutomation, auto: dict
     last = auto.get("last_step_at")
     if last and now - datetime.fromisoformat(last) < timedelta(days=adaptive.COOLDOWN_DAYS):
         return None
-    found, _ = current(trader, league.id, row.user_id)
+    found, _ = current(trader, league.id, row.user_id, autonomous=True)
     candidate = next((p for p in found if p["auto_allowed"]), None)
     if candidate is None:
         return None
