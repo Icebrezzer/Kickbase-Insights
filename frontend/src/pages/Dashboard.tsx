@@ -1,14 +1,15 @@
 import { ArrowRight, Clock } from "lucide-react"
 import { Fragment, type ReactNode, useMemo, useState } from "react"
 import { Link } from "react-router"
-import { useBattles, useFixtures, useManagers, useMarket, usePlayers, useStatus, useTransfers } from "@/api/hooks"
+import { useBattles, useCoach, useDataQuality, useFixtures, useManagers, useMarket, usePlayers, useStatus, useTraderDashboard, useTransfers } from "@/api/hooks"
 import type { Manager, Player } from "@/api/types"
 import { Avatar, Delta, PlayerCell, TeamLogo } from "@/components/kickbase"
 import { MatchRow } from "@/components/matches"
 import { usePlayerSheet } from "@/components/PlayerSheet"
 import { Badge, Card, CardHeader, EmptyState, ErrorState, QueryState, Segmented, Skeleton, Stat } from "@/components/ui"
 import { cn } from "@/lib/cn"
-import { compactMoney, countdown, number, relativeTime } from "@/lib/format"
+import { actions, PRIORITY_LABEL } from "@/lib/actions"
+import { compactMoney, countdown, number, relativeTime, time } from "@/lib/format"
 import { useMediaQuery, useNow } from "@/lib/hooks"
 
 export default function Dashboard() {
@@ -32,6 +33,8 @@ export default function Dashboard() {
         </h1>
         <p className="mt-2 max-w-xl text-sm text-muted">Dein Kader, dein Budget und die nächsten Chancen auf dem Markt</p>
       </div>
+
+      <ActionCenter />
 
       <OwnStats own={own} total={managers.data?.length} loading={managers.isPending} />
 
@@ -57,6 +60,60 @@ export default function Dashboard() {
         }}
       />
     </div>
+  )
+}
+
+/** W15.18: what needs doing today, most urgent first, each with its reason, data time and where to act.
+ *  Only shows and links; nothing is executed from here */
+function ActionCenter() {
+  const coach = useCoach()
+  const trader = useTraderDashboard()
+  const quality = useDataQuality()
+  const market = useMarket()
+  const status = useStatus()
+  const now = useNow()
+  const run = status.data?.sync.lastRun
+  const items = actions({
+    now,
+    coach: coach.data ? { ...coach.data, at: new Date(coach.dataUpdatedAt).toISOString() } : null,
+    trader: trader.data,
+    quality: quality.data,
+    market: market.data,
+    syncFailed: run?.status === "failed" ? { at: run.finishedAt ?? run.startedAt } : null,
+  })
+  const loading = coach.isPending && !coach.error
+  const tone = { 1: "bg-down/15 text-down", 2: "bg-amber-500/15 text-amber-800 dark:text-amber-200", 3: "bg-surface-2 text-muted" } as const
+  return (
+    <Card>
+      <CardHeader title="Heute zu tun" description="Nach Dringlichkeit, jede Empfehlung mit Grund und Datenstand. Ausgeführt wird nur, was du selbst auslöst." />
+      <div className="px-4 pb-4 sm:px-5">
+        {loading && items.length === 0 ? (
+          <Skeleton className="h-16" />
+        ) : items.length === 0 ? (
+          <p className="text-sm text-muted">{coach.error ? "Aufstellung und Kontostand konnten nicht geprüft werden. Sonst liegt nichts an." : "Nichts Dringendes. Aufstellung, Kontostand, Trader und Daten sind in Ordnung."}</p>
+        ) : (
+          <ul className="divide-y divide-line">
+            {items.map((item) => (
+              <li key={item.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3">
+                <span className="min-w-0 flex-1">
+                  <span className="flex flex-wrap items-center gap-2">
+                    <span className={cn("rounded-md px-1.5 py-0.5 text-[11px] leading-none font-semibold", tone[item.priority])}>{PRIORITY_LABEL[item.priority]}</span>
+                    <span className="font-medium">{item.title}</span>
+                  </span>
+                  <span className="mt-1 block text-sm text-muted">
+                    {item.reason}
+                    {item.at && <> · Stand {time(item.at)}</>}
+                  </span>
+                </span>
+                <Link to={item.link} className="inline-flex min-h-11 items-center gap-1 rounded-lg px-3 text-sm font-medium text-accent hover:bg-surface-2">
+                  {item.linkLabel} <ArrowRight className="size-4" />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </Card>
   )
 }
 

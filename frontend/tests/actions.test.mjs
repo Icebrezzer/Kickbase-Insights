@@ -1,0 +1,49 @@
+import assert from "node:assert/strict"
+import { test } from "node:test"
+import { actions } from "../src/lib/actions.ts"
+
+const NOW = Date.parse("2026-12-05T12:00:00Z")
+const coach = (checks, deadlineHours = 30) => ({ matchday: { deadline: new Date(NOW + deadlineHours * 3_600_000).toISOString() }, lineupOpen: true, budget: -1, checks, at: "2026-12-05T11:58:00Z" })
+
+test("nothing to do: an empty list", () => {
+  assert.deepEqual(actions({ now: NOW, coach: coach([{ level: "ok", message: "Alles bereit für den Spieltag." }]) }), [])
+})
+
+test("critical first, each with reason, data time and a link; nothing executed", () => {
+  const list = actions({
+    now: NOW,
+    coach: coach([{ level: "warn", message: "Die beste Elf bringt voraussichtlich +12 Punkte mehr." }, { level: "error", message: "Nur 10 von 11 Plätzen besetzt." }], 5),
+    trader: { at: "2026-12-05T11:59:00Z", paused: true, blocked: [{}], deadline_forecast: null },
+  })
+  assert.deepEqual(list.map((a) => [a.id, a.priority]), [["lineup-gaps", 1], ["better-eleven", 2], ["deadline", 3], ["trader-paused", 3], ["trader-blocked", 3]])
+  assert.ok(list.every((a) => a.reason && a.link.startsWith("/") && a.linkLabel))
+  assert.equal(list[0].at, "2026-12-05T11:58:00Z")
+})
+
+test("the same problem from two sources once, the most urgent wins and keeps both reasons", () => {
+  const list = actions({
+    now: NOW,
+    coach: coach([{ level: "error", message: "Budget negativ: -1.20 Mio. € – bis zur Deadline ausgleichen." }]),
+    trader: { at: null, deadline_forecast: { status: "short", worst: -1_200_000 } },
+  })
+  const balance = list.filter((a) => a.id === "balance")
+  assert.equal(balance.length, 1)
+  assert.equal(balance[0].priority, 1)
+  assert.match(balance[0].reason, /Budget negativ.*geplanten Verkäufe/)
+})
+
+test("outdated data and a failed sync are one entry; bids ending within the hour are named", () => {
+  const list = actions({
+    now: NOW,
+    quality: { at: "2026-12-05T12:00:00Z", areas: [{ key: "deadline", label: "Deadline", status: "stale", safety: true }, { key: "forecasts", label: "Prognosen", status: "stale", safety: false }] },
+    syncFailed: { at: "2026-12-05T10:10:00Z" },
+    market: [
+      { id: "1", lastName: "Kraus", ownBid: 5_000_000, expiresAt: new Date(NOW + 20 * 60_000).toISOString() },
+      { id: "2", lastName: "Beck", ownBid: null, expiresAt: new Date(NOW + 20 * 60_000).toISOString() },
+      { id: "3", lastName: "Vogel", ownBid: 1, expiresAt: new Date(NOW + 3 * 3_600_000).toISOString() },
+    ],
+  })
+  assert.deepEqual(list.map((a) => a.id), ["data", "bid:1"])
+  assert.match(list[0].reason, /^Deadline nicht aktuell/)
+  assert.match(list[1].reason, /Noch 20 Min\./)
+})

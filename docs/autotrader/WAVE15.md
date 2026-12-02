@@ -23,7 +23,8 @@ Status: `done` · `partial` (Teil umgesetzt, Rest offen) · `open` · `blocked` 
 | W15.15 Mobile Aufstellung | P2 | done | 12 | | UI-Regression Spielfeld 9 Größen (hoch/quer), Regressionen 38/0 | quer: 693 → 390 px hoch, keine Überlappung |
 | W15.16 UI-Zustände | P2 | done | 12 | | uiState.test (3), UI-Regression Veraltet-Zustände, Regressionen 38/0 | fehlgeschlagener Refetch markiert; Ligadaten-Hinweis global |
 | W15.17 Interaktion/A11y | P2 | done | 12–16 | | UI-Regressionen 38 Screens / 8 Regressionen / 0 Fehler (lokal, Chromium) | Pfeiltasten in Reitern, 24-px-Ziele, keine Einblendanimation in Live/Trader |
-| W15.18–W15.22 Manager | P2 | open | 10 | | | |
+| W15.18 Daily Action Center | P2 | done | 10, 16 | | actions.test (4), UI-Regressionen 38/0 | priorisiert, dedupliziert, mit Grund/Stand/Link; keine Ausführung |
+| W15.19–W15.22 Manager | P2 | open | 10 | | | |
 | W15.23–W15.26 Trading | P2 | open | 07 | | | nur What-if/Shadow |
 | W15.27–W15.29 Perf/Betrieb | P1/P2 | open | – | | | |
 | W15.30 Abschluss | P1 | open | alle | | | |
@@ -321,3 +322,12 @@ Geprüft wurden nur Kombinationen ohne bisherigen Test. Vorhanden und weiter gr�
   - **Ligawechsel:** Der Kopf zeigt die andere Liga; danach wird zurückgewechselt.
   - **Ziele:** keine unter 24 px auf 9 Seiten; Links im Fließtext und visuell versteckte Eingaben sind ausgenommen.
 - **Lokal ausgeführt (Chromium):** 38 Screens, 8 Regressionen, 0 Fehler. `audit.mjs` (WebKit/iPhone/iPad) lokal **nicht ausgeführt**, nur in CI.
+
+## W15.18 – Daily Action Center
+
+- **Befund:** „Heute“ zeigte Kennzahlen und Listen, aber keine Handlungsliste. Prüfungen (Coach), Trader-Warnungen (Deckungslücke, Pause, Blockaden), Datenqualität und auslaufende eigene Gebote standen auf verschiedenen Seiten. Teils meldeten sie dasselbe Problem doppelt, z. B. Minus aus Coach-Prüfung und Trader-Prognose.
+- **Lösung:** `lib/actions.ts` sammelt aus vorhandenen Antworten – keine neue Backend-Logik – und dedupliziert nach Problem-ID: Die dringendste Meldung gewinnt, beide Gründe bleiben erhalten. Dazu `ActionCenter` oben auf „Heute“.
+  - **Quellen:** Coach (fehlende Elf, Minus, bessere Elf, Ausfälle, Deadline < 24 h); Trader (`deadline_forecast` short/needs_sales, Pause, Blockaden); Datenqualität (sicherheitsrelevant veraltet); letzter Sync fehlgeschlagen; eigene Gebote, die innerhalb einer Stunde enden.
+  - **Jede Empfehlung:** Priorität als Wort (Dringend/Wichtig/Hinweis), Grund, Datenstand (Uhrzeit), Deep Link. Es gibt keinen Ausführen-Knopf.
+- **Grenzen:** Der Coach fragt Kickbase live (bisher nur auf „Mein Team“); die Startseite ruft ihn jetzt auch auf, Cache 60 s. Messung folgt in W15.27.
+- **Tests:** `actions.test.mjs` (4: leer, Reihenfolge und Pflichtfelder, Deduplizierung über zwei Quellen, Daten und Gebote). UI-Regressionen lokal 38/0; Sichtprüfung 1440 px mit Demo-Daten (5 Einträge).
