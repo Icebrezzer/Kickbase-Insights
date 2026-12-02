@@ -140,6 +140,20 @@ export type MarketPlayer = Player & {
   /** Home, draw, away of his next match */
   odds: (number | null)[] | null
   sellerInMinus: boolean
+  /** W15.20: analytic rating for the own squad; null values mean the data is missing */
+  rating?: PlayerRating | null
+}
+
+export type PlayerRating = {
+  /** Points the own starting eleven gains with him over the matchdays ahead */
+  fit: number | null
+  playProbability: number | null
+  ahead: number | null
+  pointsPerMillion: number | null
+  uncertainty: "hoch" | "mittel" | "niedrig"
+  samples: number
+  missing: string[]
+  notes: string[]
 }
 
 export type Rival = {

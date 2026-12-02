@@ -149,6 +149,18 @@ class RivalOut(Schema):
     in_minus: bool = False # Estimated balance below zero
 
 
+class PlayerRatingOut(Schema):
+    """W15.20: the viewer's view of a market player; None and `missing` where data is not there"""
+    fit: float | None = None # Expected points over the weakest own starter of the position
+    play_probability: float | None = None
+    ahead: float | None = None # Mean expected points of the next three matches
+    points_per_million: float | None = None
+    uncertainty: str
+    samples: int
+    missing: list[str] = []
+    notes: list[str] = []
+
+
 class MarketPlayerOut(PlayerOut):
     seller_id: str | None = None
     seller_name: str | None = None
@@ -176,6 +188,7 @@ class MarketPlayerOut(PlayerOut):
     margin_high: int | None = None
     expected_points: float | None = None # Next matchday
     play_probability: float | None = None
+    rating: PlayerRatingOut | None = None # W15.20
     next_opponent_id: str | None = None
     next_home: bool | None = None
     odds: list[float | None] | None = None # Home, draw, away of his next match

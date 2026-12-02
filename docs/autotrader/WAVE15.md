@@ -25,7 +25,9 @@ Status: `done` · `partial` (Teil umgesetzt, Rest offen) · `open` · `blocked` 
 | W15.17 Interaktion/A11y | P2 | done | 12–16 | | UI-Regressionen 38 Screens / 8 Regressionen / 0 Fehler (lokal, Chromium) | Pfeiltasten in Reitern, 24-px-Ziele, keine Einblendanimation in Live/Trader |
 | W15.18 Daily Action Center | P2 | done | 10, 16 | | actions.test (4), UI-Regressionen 38/0 | priorisiert, dedupliziert, mit Grund/Stand/Link; keine Ausführung |
 | W15.19 Spieltagsbereitschaft | P2 | done | 18 | | check_w15_readiness 12, Smoke, UI-Regressionen 38/0 | harte Risiken getrennt, kein Score bei hartem Risiko |
-| W15.20–W15.22 Manager | P2 | open | 10 | | | |
+| W15.20 Spielerbewertung | P2 | done | 10 | | check_w15_player_rating 10, Smoke, alle Backend-Suites, UI-Regressionen 38/0 | analytisch; fehlende Daten benannt, nie geschätzt |
+| W15.21 Transferziele/Kaderplanung | P2 | open | 20 | | | |
+| W15.22 Multi-Liga-Cockpit | P2 | open | 02 | | | |
 | W15.23–W15.26 Trading | P2 | open | 07 | | | nur What-if/Shadow |
 | W15.27–W15.29 Perf/Betrieb | P1/P2 | open | – | | | |
 | W15.30 Abschluss | P1 | open | alle | | | |
@@ -351,3 +353,17 @@ Geprüft wurden nur Kombinationen ohne bisherigen Test. Vorhanden und weiter gr�
   - **Anbindung:** `coach_view` liest dafür zusätzlich den Markt (eigene Gebote, Ende ≤ Deadline; unbekanntes Ende zählt mit) und liefert `readiness` in `/api/coach`. „Mein Team“ zeigt die Karte mit harten Risiken getrennt, Symbol und Text.
 - **Kosten:** ein zusätzlicher Kickbase-Request (Markt) je Coach-Aufruf; fällt er aus, wird die Bewertung „eingeschränkt“.
 - **Tests:** `check_w15_readiness` (12: jedes harte Risiko einzeln ohne Score, Einschränkungen, unbekannte Gebote, Deterministik, Text mit Euro-Betrag) und Smoke (`/api/coach` liefert `readiness`, Score nur ohne hartes Risiko); UI-Regressionen 38/0; Sichtprüfung 390 px.
+
+## W15.20 – Persönliche Spielerbewertung
+
+- **Befund:** Der Markt zeigte Wert- und Punkteprognosen nur allgemein. Ob ein Spieler die *eigene* Elf verbessert, wie sicher die Datenbasis ist und welche Angaben fehlen, war nicht zu sehen.
+- **Lösung:** `core/player_rating.py` (rein, deterministisch), angebunden in `Insights.market()`. Jeder Marktspieler erhält `rating`:
+  - **Kaderfit:** erwartete Punkte im nächsten Spiel minus schwächster Spieler der eigenen besten Elf auf dieser Position (`coach.best_eleven`, gleiches Punktemodell);
+  - **Mehrspieltag:** Mittel der nächsten 3 Spiele (`expectation_ahead`, vorhanden);
+  - **Preis/Leistung:** Punkte je Mio. € (Mehrspieltag, sonst nächstes Spiel);
+  - **Einsatzquote:** nur die vorhandene Modellangabe, nichts erfunden;
+  - **Unsicherheit:** hoch/mittel/niedrig aus Einsätzen der letzten 5 Spiele, Einsatzquote, Spielplan;
+  - **Fehlende Daten** (Kader, Einsatzquote, Spielplan) bleiben `null` und werden benannt; Vereinslimit als Hinweis.
+- **UI:** eine Zeile „Für dein Team“ in der Marktkarte, Hinweise als Tooltip. Keine Handelslogik, kein Flag nötig.
+- **Kosten:** eine zusätzliche DB-Abfrage (eigene Spieler) je Marktaufruf; Kontext lädt eigene Spieler mit.
+- **Tests:** `check_w15_player_rating` (10: Fit, fehlender Kader/Einsatz/Spielplan, Unsicherheitsstufen, Preis 0, Vereinslimit, Deterministik), Smoke (`rating` an jedem Marktspieler), UI-Regressionen 38/0, Sichtprüfung 390 px.

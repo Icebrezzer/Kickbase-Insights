@@ -59,6 +59,9 @@ def main() -> None:
         players = market.json()
         check(len(players) > 0, f"market has {len(players)} players")
         check(all("rivals" in p and "ownClubPlayers" in p for p in players), "market players carry rivals")
+        rated = [p["rating"] for p in players if p.get("rating")]
+        check(len(rated) == len(players) and all(r["uncertainty"] in ("hoch", "mittel", "niedrig") for r in rated)
+              and any(r["fit"] is not None for r in rated), f"W15.20: personal rating on every market player ({rated[:1]})")
         check(
             all(r["clubPlayers"] < 3 for p in players for r in p["rivals"]),
             f"rivals respect the club limit ({sum(len(p['rivals']) for p in players)} rival entries)",

@@ -45,6 +45,7 @@ from api.schemas import (
     OverpayStatsOut,
     PlayerDetailOut,
     PlayerOut,
+    PlayerRatingOut,
     RivalOut,
     RivalProfileOut,
     RivalsOut,
@@ -55,7 +56,7 @@ from api.schemas import (
     ValueSplitOut,
     WatchedPlayerOut,
 )
-from core import achievements, analytics, auctions, coach, learning
+from core import achievements, analytics, auctions, coach, learning, player_rating
 from db.models import (
     AchievementSnapshot,
     Battle,
@@ -742,10 +743,12 @@ class Insights:
         money = self.balances()
         profiles = self.bidder_profiles(purchases)
         now = datetime.now(UTC)
-        context = load_context(self.session, self.league.competition_id, list(listings), now)
+        own_ids = [pid for pid, e in squad.items() if self.viewer_id and e.manager_id == self.viewer_id]
+        context = load_context(self.session, self.league.competition_id, [*listings, *own_ids], now)
         upcoming = context.upcoming
         updates = coach.updates_until(upcoming.deadline if upcoming else None, now)
         own_max_bid = money[self.viewer_id][1] if self.viewer_id in money else None
+        weakest = self._weakest_starters(own_ids, context)
         result = []
         for listing in listings.values():
             player = players.get(listing.player_id)
@@ -786,6 +789,14 @@ class Insights:
             )
             own_club = clubs.of(self.viewer_id or "", player.team_id)
             expectation = context.expectation(player.id, player.position, player.status, player.team_id, player.average_points)
+            ### W15.20: the viewer's own view of this player, analytic only
+            rating = player_rating.rate(
+                expected=expectation.expected,
+                ahead=context.expectation_ahead(player.id, player.position, player.status, player.team_id, player.average_points),
+                play_probability=expectation.play_probability, samples=context.samples(player.id), price=price,
+                weakest_starter=weakest.get(player.position) if weakest is not None else None,
+                club_full=own_club >= self.max_per_club,
+            )
             fixture = context.fixture_of(player.team_id)
             odds = context.odds_of(fixture)
             result.append(
@@ -835,6 +846,7 @@ class Insights:
                     next_home=expectation.home,
                     odds=list(odds) if odds else None,
                     bidders_learned=learned.learned,
+                    rating=PlayerRatingOut(**rating),
                     seller_in_minus=bool(
                         balances and listing.seller_id in money and money[listing.seller_id][0] < 0
                     ),
@@ -843,6 +855,20 @@ class Insights:
         far_future = datetime.max.replace(tzinfo=UTC)
         result.sort(key=lambda p: (p.expires_at or far_future, -p.market_value))
         return result
+
+    def _weakest_starters(self, own_ids: list[str], context) -> dict[int, float] | None:
+        """W15.20: per position the expected points of the weakest player in the viewer's best eleven;
+        None without a known squad (a guest, or no players stored yet)"""
+        if not own_ids:
+            return None
+        own = self.session.exec(select(Player).where(Player.id.in_(own_ids))).all()
+        expected = {p.id: (p.position, context.expectation(p.id, p.position, p.status, p.team_id, p.average_points).expected) for p in own}
+        best = coach.best_eleven([coach.LineupCandidate(pid, pos, e) for pid, (pos, e) in expected.items()])
+        weakest: dict[int, float] = {}
+        for pid in best.player_ids:
+            pos, e = expected[pid]
+            weakest[pos] = min(weakest.get(pos, e), e)
+        return weakest
 
     def lost_auctions(self) -> list[LostAuctionOut]:
         """Auctions the viewer bid in and another manager won."""

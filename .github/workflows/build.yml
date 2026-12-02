@@ -101,6 +101,8 @@ jobs:
         run: python tests/check_w15_data_quality.py
       - name: Matchday readiness, hard risks never scored away (W15.19)
         run: python tests/check_w15_readiness.py
+      - name: Personal player rating, missing data never filled in (W15.20)
+        run: python tests/check_w15_player_rating.py
       - name: Upgrade from the release before Auto-Trader 3.0 (E11.06)
         run: |
           mkdir -p /tmp/old

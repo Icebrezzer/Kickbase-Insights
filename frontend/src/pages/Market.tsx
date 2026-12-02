@@ -2,7 +2,7 @@ import type { ColumnDef } from "@tanstack/react-table"
 import { AlertTriangle, ChevronDown, Clock, Flame, Gavel, ShieldAlert, ShoppingCart, Users } from "lucide-react"
 import { type ReactNode, useEffect, useMemo, useState } from "react"
 import { useAutomationSettings, useBuyPlanner, useManagerMap, useMarket, useRunScout } from "@/api/hooks"
-import type { MarketPlayer } from "@/api/types"
+import type { MarketPlayer, PlayerRating } from "@/api/types"
 import { BidDialog } from "@/components/BidDialog"
 import { DataTable, numberColumn } from "@/components/DataTable"
 import { Avatar, Delta, Money, PercentDelta, PlayerCell, TrendIcon } from "@/components/kickbase"
@@ -417,6 +417,22 @@ function BuyPlanner({ onBid }: { onBid: (player: MarketPlayer) => void }) {
   )
 }
 
+/** W15.20: the personal rating in one line; missing data is named, never filled in */
+function RatingLine({ rating }: { rating: PlayerRating }) {
+  const parts = [
+    rating.fit != null ? `Startelf ${rating.fit > 0 ? "+" : ""}${decimal(rating.fit)} Pkt./Spiel` : null,
+    rating.pointsPerMillion != null ? `${decimal(rating.pointsPerMillion)} Pkt./Mio.` : null,
+    `Unsicherheit ${rating.uncertainty}`,
+  ].filter(Boolean)
+  return (
+    <p className="text-xs" title={rating.notes.join(" ")}>
+      <span className="text-muted">Für dein Team · </span>
+      <span className="tabular-nums">{parts.join(" · ")}</span>
+      {rating.missing.length > 0 && <span className="text-muted"> · fehlt: {rating.missing.join(", ")}</span>}
+    </p>
+  )
+}
+
 function MarketCard({ player, now, target, onBid }: { player: MarketPlayer; now: number; target: boolean; onBid?: () => void }) {
   return (
     <div className="space-y-2.5">
@@ -452,6 +468,8 @@ function MarketCard({ player, now, target, onBid }: { player: MarketPlayer; now:
           )}
         </Metric>
       </div>
+
+      {player.rating && <RatingLine rating={player.rating} />}
 
       <p className="text-xs text-muted">Konkurrenz · Modellschätzung</p>
       <div className="flex items-start gap-1.5 text-xs">
