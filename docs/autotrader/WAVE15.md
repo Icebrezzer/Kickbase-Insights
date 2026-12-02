@@ -19,7 +19,8 @@ Status: `done` · `partial` (Teil umgesetzt, Rest offen) · `open` · `blocked` 
 | W15.11 Lernvalidierung | P1 | partial | 09 |  | check_learning_data 29 (13 neu) | Werkzeug fertig; reale Validierung datenabhängig, nicht ausgeführt |
 | W15.12 Navigation | P2 | done | 02 | | navigation.test (4), tsc, Build, UI-Regressionen 30/0 lokal | 5 Bereiche, URLs unverändert, Live-Punkt sichtbar |
 | W15.13 Trader Control Center | P2 | done | 12 | | traderTabs.test (3), Smoke, UI-Regressionen 38/0 lokal (+1 Reiter-Regression) | 5 Reiter mit URL; Steuerzentrale oben; Push bei Handel |
-| W15.14–W15.17 UI | P2 | open | 02, 03 | | | |
+| W15.14 Strategie-UX | P2 | done | 13 | | strategyImpact.test (2), tsc, UI-Regressionen 38/0 | Einheit + Risikorichtung je Wert, Konflikte vor Übernahme |
+| W15.15–W15.17 UI | P2 | open | 02, 03 | | | |
 | W15.18–W15.22 Manager | P2 | open | 10 | | | |
 | W15.23–W15.26 Trading | P2 | open | 07 | | | nur What-if/Shadow |
 | W15.27–W15.29 Perf/Betrieb | P1/P2 | open | – | | | |
@@ -254,3 +255,21 @@ Geprüft wurden nur Kombinationen ohne bisherigen Test. Vorhanden und weiter gr�
     - Experten: Shadow Intelligence.
   - **Backend:** Das Dashboard liefert `paused` (Stop-Loss oder unzuverlässige Prognose) und `next_round` (letzte Runde + Intervall).
 - **Tests:** `traderTabs.test.mjs` (3), Smoke (`paused`, `next_round`), UI-Regressionen lokal: 38 Screens inklusive aller Reiter, 0 Fehler; neue Regression „Reiter-URL bleibt nach Neuladen“. `audit.mjs` fotografiert die Reiter mit. Sichtprüfung 390 px und 1440 px.
+
+## W15.14 – Strategie-UX
+
+- **Befund:** Der Profilwähler zeigte nur „alt → neu“ als nackte Zahlen. Einheiten standen teils im Label, der Kreditmodus als 0/1/2. Es gab keine Aussage, ob ein Profil riskanter wird, und keine Warnung vor wirkungslosen oder schutzaufhebenden Kombinationen.
+  - Beispiel: Gewinnhandel aus, aber Profilwerte für Rendite und Stop-Loss.
+  - Beispiel: Kredit für Gewinnhandel ohne Stop-Loss.
+- **Lösung:** `lib/strategyImpact.ts`.
+  - **Je Wert:** Einheit (€, %, Min., Tage, /Tag), Kreditmodus in Worten und Risikorichtung als Text („mehr Risiko“/„weniger Risiko“/„neutral“), nicht nur Farbe.
+  - **Gesamturteil:** „insgesamt riskanter/vorsichtiger“; dazu ein Satz je Profil (konservativ, ausgewogen, offensiv).
+  - **Konflikte vor der Übernahme** (`role=alert`); Übernahme trotz Konflikt nur nach Bestätigung:
+    - Gewinnhandel aus mit Gewinnwerten;
+    - Gewinnhandel an mit 0 % Budget;
+    - Kredit bei Auslastung 0 %;
+    - Kredit für Gewinnhandel ohne Stop-Loss;
+    - 0 Gebote/Tag;
+    - Live ohne Reserve mit Kredit für Gewinnhandel.
+  - **Unverändert:** Schalter (Schatten, Notfallregel, Live) und Sicherheitsprüfungen. Versionsvorschau, Validierung und Was-wäre-wenn im Strategy Studio bleiben wie gehabt. Flags zeigen dort weiter gespeicherte und wirksame Stufe („wirkt als …“).
+- **Tests:** `strategyImpact.test.mjs` (Einheiten, Richtung, Urteil, Konflikte), tsc, UI-Regressionen lokal 38/0, Sichtprüfung 390 px (Profil „Offensiv“).

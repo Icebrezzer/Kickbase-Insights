@@ -30,6 +30,7 @@ import { Badge, Button, Card, CardHeader, EmptyState, PageHeader, QueryState, Se
 import { cn } from "@/lib/cn"
 import { compactMoney, dateTime, decimal, number, share } from "@/lib/format"
 import { useNow } from "@/lib/hooks"
+import { changes as impactOf, conflicts, verdict } from "@/lib/strategyImpact"
 import { nextRoundText, searchFor, tabFrom, TRADER_TABS, type TraderTab } from "@/lib/traderTabs"
 import { currentSubscription, disablePush, enablePush, isIos, isStandalone, pushSupported, testPush } from "@/lib/push"
 
@@ -263,7 +264,7 @@ function SettingsCard({ initial }: { initial: AutomationSettings }) {
           <details className="py-3">
             <summary className="cursor-pointer text-sm font-medium">Feineinstellungen</summary>
             <div className="mt-3 space-y-4">
-              <ProfilePicker current={opts} onApply={(next) => setOption(next)} />
+              <ProfilePicker current={opts} onApply={(next) => setOption(next)} switches={{ profit: form.traderProfit, live: form.traderLive }} />
               <OptionGroup title="Startelf">
                 <OptionField label="Mindest-Plus erwartete Punkte der Elf" value={opts.minGain} min={0} max={100} decimals onCommit={(minGain) => setOption({ minGain })} />
                 <OptionField label="Höchster Mehrpreis je zusätzlichem Punkt (€)" hint="Gebot minus Marktwert des verdrängten Spielers, geteilt durch das Punkte-Plus" value={opts.maxCostPerPoint} min={0} max={50_000_000} money onCommit={(maxCostPerPoint) => setOption({ maxCostPerPoint })} />
@@ -430,36 +431,43 @@ const STATUS_LABELS: Record<string, string> = {
   done: "ausgewertet",
 }
 
+/** W15.14: what each profile stands for, in one sentence */
+const PROFILE_HINTS: Record<string, string> = {
+  conservative: "Konservativ: höhere Reserve, strengere Kaufschwellen, kleiner Gewinnhandel, früher Stop-Loss.",
+  balanced: "Ausgewogen: die Standardwerte.",
+  aggressive: "Offensiv: keine Reserve, Kredit auch für Gewinnhandel, mehr Gebote, späterer Stop-Loss.",
+}
+
 const PROFILE_LABELS: Record<string, string> = {
   conservative: "Konservativ",
   balanced: "Ausgewogen (Standard)",
   aggressive: "Offensiv",
 }
 const OPTION_LABELS: Record<string, string> = {
-  minGain: "Mindest-Plus Punkte",
-  maxCostPerPoint: "€ je Punkt",
-  minAvgEdge: "Schnitt besser %",
-  minPlay: "Einsatzquote %",
-  lineupShare: "Budget je Startelf-Gebot %",
-  profitShare: "Gewinnhandel gesamt %",
-  reserve: "Reserve €",
-  coverMaxPrice: "Ersatz höchstens €",
-  dailyBids: "Gebote/Tag",
-  dailySales: "Verkäufe/Tag",
-  stopLoss: "Wochen-Stop-Loss €",
-  sellWindow: "Verkaufsfenster Min.",
-  starterLock: "Stammspieler-Sperre Min.",
-  minRoi: "Mindestrendite %",
-  creditMode: "Kredit (0/1/2)",
-  trailingStop: "Trailing-Stop %",
-  positionStop: "Positions-Stop %",
-  maxHoldDays: "Halten Tage",
+  minGain: "Mindest-Plus der Elf",
+  maxCostPerPoint: "Preis je Punkt",
+  minAvgEdge: "Schnitt besser",
+  minPlay: "Einsatzquote",
+  lineupShare: "Budget je Startelf-Gebot",
+  profitShare: "Gewinnhandel gesamt",
+  reserve: "Reserve",
+  coverMaxPrice: "Ersatz höchstens",
+  dailyBids: "Gebote",
+  dailySales: "Verkäufe",
+  stopLoss: "Wochen-Stop-Loss",
+  sellWindow: "Verkaufsfenster",
+  starterLock: "Stammspieler-Sperre",
+  minRoi: "Mindestrendite",
+  creditMode: "Kredit",
+  trailingStop: "Trailing-Stop",
+  positionStop: "Positions-Stop",
+  maxHoldDays: "Haltedauer",
   shadow: "Schattentransfers",
   rescueOverride: "Notfallregel",
   sellRatio: "Verkaufsquote %",
   upgradeCrossPosition: "Formationswechsel nach Punkten",
   benchStrategy: "Ersatzbank",
-  creditUtilization: "Kreditauslastung %",
+  creditUtilization: "Kreditauslastung",
   snapshotDays: "Snapshot-Aufbewahrung",
   snapshotLimit: "Neue Snapshots pro Runde",
   roomBidExtra: "Gebotsaufschlag nach Platzverkauf",
@@ -471,16 +479,19 @@ const OPTION_LABELS: Record<string, string> = {
 /** Profiles never change these: switches and facts about Kickbase, not strategy */
 const PROFILE_KEEPS: (keyof TraderOptions)[] = ["shadow", "rescueOverride", "sellRatio", "upgradeCrossPosition", "benchStrategy", "creditUtilization", "snapshotDays", "snapshotLimit", "roomBidExtra", "turnSharePct"]
 
-function ProfilePicker({ current, onApply }: { current: TraderOptions; onApply: (next: TraderOptions) => void }) {
+function ProfilePicker({ current, onApply, switches }: { current: TraderOptions; onApply: (next: TraderOptions) => void; switches: { profit: boolean; live: boolean } }) {
   const profiles = useTraderProfiles()
   const [name, setName] = useState("")
   const chosen = name && profiles.data ? profiles.data[name] : null
-  const changes = chosen
+  const changed = chosen
     ? (Object.keys(chosen) as (keyof TraderOptions)[]).filter(
         (key) => !PROFILE_KEEPS.includes(key) && chosen[key] !== current[key],
       )
     : []
-  const show = (value: unknown) => (typeof value === "number" ? value.toLocaleString("de-DE") : String(value))
+  // W15.14: unit and direction of risk per value, the overall direction and conflicts, before applying
+  const impact = chosen ? impactOf(current, chosen, changed) : []
+  const next = chosen ? { ...chosen, ...Object.fromEntries(PROFILE_KEEPS.map((key) => [key, current[key]])) } as TraderOptions : null
+  const problems = next ? conflicts(next, switches) : []
   return (
     <div className="rounded-xl border border-line p-3 text-sm">
       <label className="block">
@@ -496,37 +507,35 @@ function ProfilePicker({ current, onApply }: { current: TraderOptions; onApply: 
       </label>
       {chosen && (
         <div className="mt-2 space-y-2">
-          {changes.length === 0 ? (
+          {impact.length === 0 ? (
             <p className="text-muted">Deine Einstellungen entsprechen schon diesem Profil.</p>
           ) : (
             <>
+              <p className="text-xs font-medium">{PROFILE_HINTS[name] ?? ""} Gegenüber jetzt: {verdict(impact)}.</p>
               <ul className="space-y-0.5 text-xs">
-                {changes.map((key) => (
-                  <li key={key}>
-                    {OPTION_LABELS[key] ?? key}: <span className="text-muted line-through">{show(current[key])}</span> → {show(chosen[key])}
+                {impact.map((c) => (
+                  <li key={c.key}>
+                    {OPTION_LABELS[c.key] ?? c.key}: <span className="text-muted line-through">{c.before}</span> → {c.after}{" "}
+                    <span className={cn("text-muted", c.risk === "mehr Risiko" && "text-down")}>({c.risk})</span>
                   </li>
                 ))}
               </ul>
+              {problems.length > 0 && (
+                <ul role="alert" className="space-y-0.5 rounded-lg border border-down/40 p-2 text-xs text-down">
+                  {problems.map((text) => <li key={text}>Konflikt: {text}</li>)}
+                </ul>
+              )}
+              <p className="text-xs text-muted">Schalter (Schattentransfers, Notfallregel, Live) und Sicherheitsprüfungen bleiben unverändert.</p>
               <Button
                 size="sm"
                 onClick={() => {
-                  onApply({
-                    ...chosen,
-                    shadow: current.shadow,
-                    rescueOverride: current.rescueOverride,
-                    sellRatio: current.sellRatio,
-                    upgradeCrossPosition: current.upgradeCrossPosition,
-                    benchStrategy: current.benchStrategy,
-                    creditUtilization: current.creditUtilization,
-                    snapshotLimit: current.snapshotLimit,
-                    snapshotDays: current.snapshotDays,
-                    roomBidExtra: current.roomBidExtra,
-                    turnSharePct: current.turnSharePct,
-                  })
+                  if (!next) return
+                  if (problems.length && !window.confirm(`Trotz ${problems.length} Konflikt${problems.length === 1 ? "" : "en"} übernehmen?\n\n${problems.join("\n")}`)) return
+                  onApply(next)
                   setName("")
                 }}
               >
-                {changes.length} Werte übernehmen
+                {impact.length} Werte übernehmen
               </Button>
             </>
           )}
