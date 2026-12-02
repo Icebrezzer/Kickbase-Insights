@@ -17,7 +17,8 @@ Status: `done` · `partial` (Teil umgesetzt, Rest offen) · `open` · `blocked` 
 | W15.09 Lernstichprobe | P1 | done | – |  | check_w15_sample 10 (SQLite) / 11 (PG), Pipeline, W14-Learning, Adaptive | deterministisch, geschichtet nach Tag × Preisklasse × Entscheidung |
 | W15.10 Datenqualität | P1 | done | – |  | check_w15_data_quality 22, Smoke, alle Backend-Suites | DATA_STALE neu (S18); /api/data-quality; UI folgt W15.16/18 |
 | W15.11 Lernvalidierung | P1 | partial | 09 |  | check_learning_data 29 (13 neu) | Werkzeug fertig; reale Validierung datenabhängig, nicht ausgeführt |
-| W15.12–W15.17 UI | P2 | open | 02, 03 | | | |
+| W15.12 Navigation | P2 | done | 02 | | navigation.test (4), tsc, Build, UI-Regressionen 30/0 lokal | 5 Bereiche, URLs unverändert, Live-Punkt sichtbar |
+| W15.13–W15.17 UI | P2 | open | 02, 03 | | | |
 | W15.18–W15.22 Manager | P2 | open | 10 | | | |
 | W15.23–W15.26 Trading | P2 | open | 07 | | | nur What-if/Shadow |
 | W15.27–W15.29 Perf/Betrieb | P1/P2 | open | – | | | |
@@ -218,3 +219,17 @@ Geprüft wurden nur Kombinationen ohne bisherigen Test. Vorhanden und weiter gr�
   - Champion-Challenger: Ligastrategie gegen die je Trainingsfenster gewählte. Ein Herausforderer wird nur genannt, wenn er in der Mehrheit der Folds besser ist – auf allen **und** nur auf bestätigten Ausgängen – und das Mindestmaß des Backtests (100 Ausgänge, 14 Tage, 3 Folds) erreicht ist. Keine Übernahme durch das Tool.
 - **Status `partial`:** Werkzeug fertig und synthetisch getestet. Die **reale Validierung ist datenabhängig** und nicht ausgeführt (kein realer Export in der Sitzung; reale Exporte werden nicht ins Repo gelegt). Ausführen: `python -I tools/autotrader/learning_data.py export.json`.
 - **Tests:** `check_learning_data` 29 (13 neu: Folds/Embargo, Herausforderer, Reproduzierbarkeit, Vorteil nur auf abgeleiteten Ausgängen, unbekannt zählt nicht, Ligastrategie bleibt, Look-ahead, zu wenig Daten, Altexport).
+
+## W15.12 – Navigationsstruktur
+
+- **Befund:**
+  - Mobile Leiste: Heute, Markt, Mein Team, Finanzen, Liga – der Trader war nur über „Mehr“ erreichbar.
+  - Der Live-Indikator hing am Eintrag `/live`, der weder in der mobilen Leiste noch in der Sidebar stand. Er war praktisch nie sichtbar.
+  - Bereichszuordnung (`GROUPS`) und aktive Markierung waren doppelt und unvollständig gepflegt; Deep Links wie `/liga/manager/:id` markierten mobil keinen Bereich.
+- **Lösung:**
+  - `lib/navigation.ts`: fünf Bereiche – **Heute, Team, Markt, Trader, Liga** – mit ihren Seiten; `areaOf()` für alle URLs inklusive Deep Links.
+  - Mobile Leiste und Desktop-Sidebar zeigen dieselben fünf Bereiche. Der Bereich bleibt auf jeder seiner Seiten markiert (`aria-current`). Unterseiten stehen als Reiter über der Seite.
+  - Finanzen: Desktop eigener Eintrag, mobil erster Eintrag unter „Mehr“ und Reiter im Bereich Markt.
+  - Live-Punkt am Bereich Team (mit Screenreader-Text) und am Reiter „Live“.
+  - Alle Routen und URLs unverändert.
+- **Tests:** `navigation.test.mjs` (4: Reihenfolge, jede Route genau einmal erreichbar, Deep Links, Live-Punkt an erreichbarem Eintrag); tsc und Build. UI-Regressionen (`tools/ui-audit/regressions.mjs`) lokal gegen die Demo: 30 Screens, 0 Fehler. Sichtprüfung 390 px und 1440 px.

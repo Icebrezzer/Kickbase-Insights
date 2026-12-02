@@ -26,7 +26,7 @@ import {
   Trophy,
   Users,
 } from "lucide-react"
-import { Suspense, useEffect, useRef, useState } from "react"
+import { Fragment, Suspense, useEffect, useRef, useState } from "react"
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router"
 import { useLeaguePreference, useLogout, useMe, useStatus } from "@/api/hooks"
 import type { League } from "@/api/types"
@@ -34,50 +34,47 @@ import { cn } from "@/lib/cn"
 import { relativeTime } from "@/lib/format"
 import { useNow } from "@/lib/hooks"
 import { useLeague } from "@/lib/league"
+import { AREAS, areaOf, EXTRA_PATHS, QUICK_PATHS, showsLive } from "@/lib/navigation"
 import { type Theme, useTheme } from "@/lib/theme"
 import { Avatar, KickbaseMark } from "./kickbase"
 import { PlayerSheet } from "./PlayerSheet"
 import { Sheet } from "./Sheet"
 import { Badge, Skeleton } from "./ui"
 
-type NavItem = { to: string; label: string; short?: string; icon: LucideIcon; end?: boolean; primary?: boolean }
+type NavItem = { to: string; label: string; icon: LucideIcon; end?: boolean }
 
 const NAV: NavItem[] = [
-  { to: "/", label: "Heute", icon: LayoutDashboard, end: true, primary: true },
-  { to: "/spieltag", label: "Mein Team", icon: CalendarClock, primary: true },
-  { to: "/markt", label: "Transfermarkt", short: "Markt", icon: Store, primary: true },
+  { to: "/", label: "Heute", icon: LayoutDashboard, end: true },
+  { to: "/spieltag", label: "Mein Team", icon: CalendarClock },
+  { to: "/markt", label: "Transfermarkt", icon: Store },
   { to: "/live", label: "Live", icon: Radio },
-  { to: "/liga", label: "Liga", icon: Trophy, primary: true },
+  { to: "/liga", label: "Liga", icon: Trophy },
   { to: "/konkurrenz", label: "Konkurrenz", icon: Swords },
   { to: "/spieler", label: "Spieler", icon: Users },
   { to: "/merkliste", label: "Watchlist", icon: Star },
   { to: "/vergleich", label: "Vergleich", icon: Scale },
   { to: "/fair-value", label: "Fair Value", icon: BadgeEuro },
-  { to: "/transfers", label: "Finanzen", icon: ArrowLeftRight, primary: true },
-  { to: "/planer", label: "Aufstellungsplaner", short: "Planer", icon: ClipboardList },
-  { to: "/automatik", label: "Automatik & Push", short: "Automatik", icon: Bot },
+  { to: "/transfers", label: "Finanzen", icon: ArrowLeftRight },
+  { to: "/planer", label: "Aufstellungsplaner", icon: ClipboardList },
+  { to: "/automatik", label: "Trader & Automatik", icon: Bot },
   { to: "/status", label: "Status", icon: Activity },
 ]
 
-const GROUPS = [
-  ["/markt", "/spieler", "/merkliste", "/vergleich", "/fair-value"],
-  ["/spieltag", "/planer", "/live"],
-  ["/liga", "/konkurrenz"],
-]
+const item = (path: string) => NAV.find((entry) => entry.to === path)!
 
+/** The pages of the current area, as tabs above the page (W15.12) */
 function SectionNav() {
   const { pathname } = useLocation()
-  const group = GROUPS.find((paths) => paths.some((path) => pathname === path || pathname.startsWith(`${path}/`)))
-  if (!group) return null
+  const area = areaOf(pathname)
+  if (!area || area.paths.length < 2) return null
   return (
-    <nav aria-label="Bereiche" className="mb-6 flex flex-wrap gap-2">
-      {group.map((path) => {
-        const item = NAV.find((entry) => entry.to === path)!
-        return <NavLink key={path} to={path} end className={({ isActive }) => cn(
+    <nav aria-label={`Bereich ${area.label}`} className="mb-6 flex flex-wrap gap-2">
+      {area.paths.map(item).map((entry) => (
+        <NavLink key={entry.to} to={entry.to} end className={({ isActive }) => cn(
           "inline-flex min-h-11 items-center gap-2 rounded-lg border px-3 text-sm transition-colors",
           isActive ? "border-line bg-surface-2 text-fg" : "border-transparent text-muted hover:bg-surface",
-        )}><item.icon size={16} strokeWidth={1.5} />{item.label}</NavLink>
-      })}
+        )}><entry.icon size={16} strokeWidth={1.5} />{entry.label}{entry.to === "/live" && <LiveDot className="ml-1" />}</NavLink>
+      ))}
     </nav>
   )
 }
@@ -123,7 +120,9 @@ export function AppShell() {
       <BottomNav />
       <Sheet open={moreOpen} onClose={() => setMoreOpen(false)} title="Mehr">
         <nav className="grid gap-1 p-3">
-          {NAV.filter((item) => !item.primary).map((item) => (
+          {/* Finances first, then every page that is not an area's start page */}
+          {[...QUICK_PATHS, ...NAV.map((entry) => entry.to).filter((to) => !QUICK_PATHS.includes(to) && !AREAS.some((area) => area.home === to))]
+            .map(item).map((item) => (
             <NavLink
               key={item.to}
               to={item.to}
@@ -136,6 +135,7 @@ export function AppShell() {
             >
               <item.icon className="size-5 text-muted" />
               {item.label}
+              {item.to === "/live" && <LiveDot />}
             </NavLink>
           ))}
         </nav>
@@ -157,6 +157,8 @@ export function AppShell() {
 
 function Sidebar() {
   const { data: status } = useStatus()
+  const { pathname } = useLocation()
+  const current = areaOf(pathname)
   return (
     <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-line bg-surface lg:flex">
       <Link to="/" className="flex items-center gap-3 px-5 pt-6 pb-4">
@@ -166,28 +168,24 @@ function Sidebar() {
       <div className="px-3 pb-3">
         <LeagueSwitcher />
       </div>
-      <nav className="flex-1 space-y-0.5 overflow-y-auto px-3">
-        {["/", "/markt", "/spieltag", "/transfers", "/liga", "/automatik", "/status"].map((path) => NAV.find((item) => item.to === path)!).map((item) => (
-          <NavLink
-            key={item.to}
-            to={item.to}
-            end={item.end}
-            className={({ isActive }) =>
-              cn(
-                "flex h-10 items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors",
-                isActive ? "bg-accent-soft text-fg" : "text-muted hover:bg-surface-2 hover:text-fg",
-              )
-            }
-          >
-            {({ isActive }) => (
-              <>
-                <item.icon className={cn("size-[18px]", isActive && "text-accent")} />
-                {item.label}
-                {item.to === "/live" && <LiveDot />}
-              </>
-            )}
-          </NavLink>
-        ))}
+      <nav aria-label="Hauptnavigation" className="flex-1 space-y-0.5 overflow-y-auto px-3">
+        {/* W15.12: the five areas (marked on each of their pages), finances one click away, then status */}
+        {[...AREAS.map((area) => ({ area, entry: item(area.home) })), ...[...QUICK_PATHS, ...EXTRA_PATHS].map((to) => ({ area: null, entry: item(to) }))]
+          .map(({ area, entry }) => {
+            const active = area ? current?.key === area.key : pathname === entry.to
+            return (
+              <Fragment key={entry.to}>
+                {!area && entry.to === QUICK_PATHS[0] && <div className="my-2 border-t border-line" />}
+                <Link to={entry.to} aria-current={active ? "page" : undefined}
+                  className={cn("flex h-10 items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors",
+                    active ? "bg-accent-soft text-fg" : "text-muted hover:bg-surface-2 hover:text-fg")}>
+                  <entry.icon className={cn("size-[18px]", active && "text-accent")} />
+                  {area?.label ?? entry.label}
+                  {area && showsLive(area) && <LiveDot label />}
+                </Link>
+              </Fragment>
+            )
+          })}
       </nav>
       <div className="space-y-3 border-t border-line p-4">
         <SyncIndicator />
@@ -372,36 +370,38 @@ function TopBar({ onLeagues, onMore }: { onLeagues: () => void; onMore: () => vo
   )
 }
 
+/** W15.12: the five areas; an area stays marked on each of its pages, deep links included */
 function BottomNav() {
-  const location = useLocation()
-  const itemClass = (active: boolean) =>
-    cn(
-      "flex flex-1 flex-col items-center justify-center gap-1 text-[11px] font-medium",
-      active ? "text-accent" : "text-muted",
-    )
+  const { pathname } = useLocation()
+  const current = areaOf(pathname)
   return (
-    <nav className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/90 backdrop-blur-lg lg:hidden">
+    <nav aria-label="Hauptnavigation" className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/90 backdrop-blur-lg lg:hidden">
       <div className="mx-auto flex h-16 max-w-lg">
-        {["/", "/markt", "/spieltag", "/transfers", "/liga"].map((path) => NAV.find((item) => item.to === path)!).map((item) => (
-          <NavLink key={item.to} to={item.to} end={item.end} className={({ isActive }) => itemClass(isActive || !!GROUPS.find((paths) => paths[0] === item.to)?.includes(location.pathname))}>
-            <span className="relative">
-              <item.icon className="size-[22px]" />
-              {item.to === "/live" && <LiveDot className="absolute -top-0.5 -right-1" />}
-            </span>
-            {item.short ?? item.label}
-          </NavLink>
-        ))}
+        {AREAS.map((area) => {
+          const Icon = item(area.home).icon
+          const active = current?.key === area.key
+          return (
+            <Link key={area.key} to={area.home} aria-current={active ? "page" : undefined}
+              className={cn("flex min-w-0 flex-1 flex-col items-center justify-center gap-1 text-[11px] font-medium", active ? "text-accent" : "text-muted")}>
+              <span className="relative">
+                <Icon className="size-[22px]" />
+                {showsLive(area) && <LiveDot className="absolute -top-0.5 -right-1" label />}
+              </span>
+              {area.label}
+            </Link>
+          )
+        })}
       </div>
     </nav>
   )
 }
 
-/** Pulses while a real match of the current matchday is running */
-function LiveDot({ className }: { className?: string }) {
+/** Pulses while a real match of the current matchday is running; `label` names it for screen readers */
+function LiveDot({ className, label }: { className?: string; label?: boolean }) {
   const { data } = useStatus()
   if (!data?.liveNow) return null
   return (
-    <span className={cn("relative ml-auto flex size-2", className)}>
+    <span className={cn("relative ml-auto flex size-2", className)} role={label ? "img" : undefined} aria-label={label ? "Live: ein Spiel läuft" : undefined}>
       <span className="absolute inline-flex size-full animate-ping rounded-full bg-down opacity-60" />
       <span className="relative inline-flex size-2 rounded-full bg-down" />
     </span>
