@@ -23,6 +23,7 @@ import {
   type TraderDashboard,
 } from "@/api/hooks"
 import { ShadowIntelligence } from "@/components/ShadowIntelligence"
+import { WhatIfPanel } from "@/components/WhatIfPanel"
 import { StrategyStudio } from "@/components/StrategyStudio"
 import { useLeagueId } from "@/lib/league"
 import type { AutomationSettings, TraderOptions } from "@/api/types"
@@ -68,7 +69,12 @@ export default function Automation() {
             <ForecastCard />
           </>
         )}
-        {tab === "expert" && <ShadowIntelligence />}
+        {tab === "expert" && (
+          <>
+            <WhatIfPanel />
+            <ShadowIntelligence />
+          </>
+        )}
       </div>
     </>
   )

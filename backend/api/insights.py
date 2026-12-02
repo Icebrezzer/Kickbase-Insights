@@ -56,7 +56,7 @@ from api.schemas import (
     ValueSplitOut,
     WatchedPlayerOut,
 )
-from core import achievements, analytics, auctions, coach, learning, player_rating, squad_plan
+from core import achievements, analytics, auctions, coach, combinations, learning, player_rating, squad_plan
 from db.models import (
     AchievementSnapshot,
     Battle,
@@ -1080,6 +1080,23 @@ class Insights:
             )
         result.sort(key=lambda o: (o.blocked is not None, -((o.margin or 0) + o.points_gain * 10_000)))
         return result
+
+    def transfer_combinations(self, locked: set[str]) -> dict:
+        """W15.23: What-if of buys with sales for the viewer, never traded. `locked`: players a rule
+        keeps from being sold."""
+        if not self.viewer_id:
+            return {"combinations": [], "names": {}}
+        market = {p.id: p for p in self.market(balances=False) if p.seller_id != self.viewer_id}
+        own_ids = [pid for pid, e in self._squad().items() if e.manager_id == self.viewer_id]
+        context = load_context(self.session, self.league.competition_id, own_ids, datetime.now(UTC))
+        own = list(self.session.exec(select(Player).where(Player.id.in_(own_ids))))
+        held = [combinations.Held(p.id, p.position, context.expectation(p.id, p.position, p.status, p.team_id, p.average_points).expected,
+                                  p.market_value, p.team_id, p.id in locked) for p in own]
+        offers = [combinations.Offer(p.id, p.position, p.expected_points or 0.0, p.bid_low or p.price or p.market_value, p.team_id)
+                  for p in market.values()]
+        rows = combinations.search(held, offers, self.own_budget(), self.max_squad, self.max_per_club)
+        names = {p.id: p.last_name for p in own} | {p.id: p.last_name for p in market.values()}
+        return {"combinations": rows, "names": names}
 
     def watchlist(self, scouted: list[ScoutedPlayer]) -> list[WatchedPlayerOut]:
         """Add players to the viewer's watchlist."""

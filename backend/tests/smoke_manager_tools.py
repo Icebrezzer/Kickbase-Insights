@@ -384,6 +384,19 @@ def main() -> None:
         check(not any(a.purpose == "rescue" for a in far_on), "flag on: still nothing days before the deadline")
         client.put("/api/automation/trader/flags", json={"flags": {"early_repayment": "off"}})
 
+        ### W15.23: combinations only with the flag; off computes nothing, shadow shows, nothing is traded
+        off = client.get("/api/automation/trader/combinations").json()
+        check(off == {"stage": "off", "combinations": [], "names": {}}, f"W15.23: flag off, nothing computed ({off})")
+        client.put("/api/automation/trader/flags", json={"flags": {"transfer_combinations": "shadow"}})
+        trades_before = client.get("/api/automation/trader").json()
+        combos = client.get("/api/automation/trader/combinations")
+        body = combos.json()
+        check(combos.status_code == 200 and body["stage"] == "shadow"
+              and all(set(c["buys"]) <= set(body["names"]) and c["points_gain"] > 0 for c in body["combinations"]),
+              f"W15.23: shadow shows combinations ({len(body.get('combinations', []))})")
+        check(client.get("/api/automation/trader").json() == trades_before, "W15.23: showing combinations changes no trade")
+        client.put("/api/automation/trader/flags", json={"flags": {"transfer_combinations": "off"}})
+
         ### Exit system: a profit position bought three days ago is judged every round, and an exit
         ### verdict on an unprotected player becomes one sale
         bench_player = next(c for c in squad_x.players[::-1])

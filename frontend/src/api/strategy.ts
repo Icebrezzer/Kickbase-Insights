@@ -26,6 +26,20 @@ export type WhatIf = {
   changes: ConfigChange[]
 }
 
+/** W15.23: buys with sales as a What-if, only computed while the flag is not off */
+export type Combination = {
+  buys: string[]
+  sells: string[]
+  points_gain: number
+  cost: number
+  proceeds: number
+  net: number
+  budget_after: number | null
+  feasible: boolean
+  blocked: string[]
+}
+export type Combinations = { stage: FlagStage; combinations: Combination[]; names: Record<string, string> }
+
 const json = (method: string, body: unknown): RequestInit => ({
   method,
   headers: { "Content-Type": "application/json" },
@@ -51,7 +65,14 @@ const AFTER_CONFIG = ["trader-config", "automation-settings", "trader", "trader-
 
 export const useTraderFlags = () => useLeague<TraderFlags>("trader-flags", "/automation/trader/flags")
 export const useSetTraderFlags = () =>
-  useLeagueMutation<TraderFlags, { flags: Record<string, FlagStage>; confirm_live?: boolean }>("/automation/trader/flags", "PUT", ["trader-flags", "trader-dashboard"])
+  useLeagueMutation<TraderFlags, { flags: Record<string, FlagStage>; confirm_live?: boolean }>("/automation/trader/flags", "PUT", [
+    "trader-flags",
+    "trader-dashboard",
+    "trader-whatif",
+  ])
+
+/** W15.23–26: the What-if analyses share one key prefix, so a flag change refreshes them */
+export const useCombinations = () => useLeague<Combinations>("trader-whatif", "/automation/trader/combinations")
 
 export const usePlayerRules = () => useLeague<PlayerRules>("player-rules", "/automation/trader/player-rules")
 export const useSetPlayerRules = () =>

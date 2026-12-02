@@ -48,7 +48,7 @@ from core import flags as feature_flags
 from core import strategy_config
 from core.trader import PLAYER_RULES, PROFILES, Learned, Options, check_player_rules
 from core.trader import profile as profile_options
-from db.models import utcnow
+from db.models import UserAutomation, utcnow
 from kickbase import KickbaseClient
 from sync.automation import SettingsConflict
 from sync.shadow_report import shadow_report
@@ -464,6 +464,18 @@ async def put_trader_flags(state: StateDep, league_id: LeagueIdDep, viewer: View
     automation = _automation(state)
     async with automation._lock(viewer.user_id, league_id): # Never in the middle of a trading round
         return await asyncio.to_thread(automation.trader.set_flags, viewer.user_id, league_id, changes)
+
+
+@router.get("/automation/trader/combinations")
+def trader_combinations(state: StateDep, session: SessionDep, league: LeagueDep, viewer: ViewerDep) -> dict:
+    """W15.23: transfer combinations as a What-if, behind the flag `transfer_combinations` (off: nothing
+    computed). Every stage only shows; nothing here is planned or sent to Kickbase."""
+    row = session.get(UserAutomation, (viewer.user_id, league.id))
+    stage = feature_flags.load(row.trader_flags if row else {})["transfer_combinations"]
+    if stage == feature_flags.OFF:
+        return {"stage": stage, "combinations": [], "names": {}}
+    locked = {pid for pid, rule in ((row.trader_player_rules or {}) if row else {}).items() if rule in PLAYER_RULES}
+    return {"stage": stage, **insights(state, session, league, viewer).transfer_combinations(locked)}
 
 
 def _config_out(row) -> dict:

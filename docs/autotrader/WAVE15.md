@@ -28,7 +28,8 @@ Status: `done` · `partial` (Teil umgesetzt, Rest offen) · `open` · `blocked` 
 | W15.20 Spielerbewertung | P2 | done | 10 | | check_w15_player_rating 10, Smoke, alle Backend-Suites, UI-Regressionen 38/0 | analytisch; fehlende Daten benannt, nie geschätzt |
 | W15.21 Transferziele/Kaderplanung | P2 | done | 20 | | check_w15_squad_plan 14, Smoke (+6), squadPlan.test (2), Migration, PG-Settings 24, UI-Regressionen 38/0 | neue Tabelle transfertarget; nur Analyse, nichts an Kickbase |
 | W15.22 Multi-Liga-Cockpit | P2 | done | 02 | | check_w15_cockpit 16, Smoke, cockpit.test (2), UI-Regressionen 38/0 | nur Lesen; Modus je Liga, Server-Kill-Switch gewinnt; inaktive markiert |
-| W15.23–W15.26 Trading | P2 | open | 07 | | | nur What-if/Shadow |
+| W15.23 Transferkombinationen | P2 | done | 07 | | check_w15_combinations 14, Smoke (+3), whatIf.test (2), alle Backend-Suites, Migration, UI-Regressionen 38/0 | Flag `transfer_combinations` (off); nur Anzeige, Trader liest es nie |
+| W15.24–W15.26 Trading | P2 | open | 07 | | | nur What-if/Shadow |
 | W15.27–W15.29 Perf/Betrieb | P1/P2 | open | – | | | |
 | W15.30 Abschluss | P1 | open | alle | | | |
 
@@ -403,3 +404,19 @@ Geprüft wurden nur Kombinationen ohne bisherigen Test. Vorhanden und weiter gr�
 - **Tests:**
   - `check_w15_cockpit` (16): zwei Nutzer × drei Ligen, fremde Liga unsichtbar, Gebote/Konto/unbestätigte Aktionen je Nutzer und Liga, Modus je Liga, Kill-Switch, inaktive Liga;
   - Smoke, `cockpit.test`, UI-Regressionen 38/0, Sichtprüfung 390 px (Demo hat 2 Ligen).
+
+## W15.23 – Transferkombinationen (What-if)
+
+- **Befund:** `/planner/buys` bewertete nur Einzelkäufe. Ein Kauf, der an vollem Kader, Vereinslimit oder Kontostand scheitert, galt als „blockiert“, auch wenn er zusammen mit einem Verkauf machbar wäre. `upgrade_financing` und `capital_rotation` decken je einen Spezialfall im Trader ab, aber keine freie Kombination.
+- **Lösung:** `core/combinations.py` (rein) sucht bis zu 2 Käufe mit bis zu 2 Verkäufen.
+  - **Suchraum:** die 8 besten Angebote nach Einzelgewinn und die 6 schwächsten verkaufbaren Spieler, also höchstens 36 × 22 Bewertungen.
+  - **Bewertung:** jede Kombination mit `coach.best_eleven`. Verkäufe zum Marktwert (Sofortverkauf); Spielerregeln (nie verkaufen / nur Rettung) sperren den Verkauf.
+  - **Prüfungen:** Kadergröße, Vereinslimit (nur Vereine der Käufe), Kontostand. Ein unbekannter Kontostand ist nie „machbar“.
+  - **Auswahl:** je Kaufmenge die beste Variante: machbar, wenige Verkäufe, mehr Punkte, schwächste Verkäufe, geringere Nettokosten. Ausgabe der Top 10.
+  - **Flag `transfer_combinations`** (Standard `off`: nichts wird berechnet). Jede andere Stufe zeigt nur an. `sync/` und `core/trader.py` importieren das Modul nicht (im Test geprüft).
+- **Endpunkt:** `GET /api/automation/trader/combinations`. Die UI-Karte im Experten-Reiter erscheint nur bei aktivem Flag.
+- **Grenzen:** Betrachtet wird nur das nächste Spiel mit aktuellem Status. Ein verletzter Leistungsträger kann so als Verkauf vorgeschlagen werden; der Marktwertverlauf wird nicht bewertet.
+- **Tests:**
+  - `check_w15_combinations` (14): Einzelkauf, voller Kader, Budget durch Verkauf, unbekanntes Budget, Spielerregeln, Vereinslimit, zwei Käufe, kein Vorschlag ohne Gewinn, Deterministik, Flag Standard off, Trader liest nicht;
+  - Smoke: off berechnet nichts, shadow zeigt, Trader unverändert;
+  - `whatIf.test`, UI-Regressionen 38/0, Sichtprüfung 390 px.

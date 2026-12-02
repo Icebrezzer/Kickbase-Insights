@@ -107,6 +107,8 @@ jobs:
         run: python tests/check_w15_squad_plan.py
       - name: Multi-league cockpit, every league and user kept apart (W15.22)
         run: python tests/check_w15_cockpit.py
+      - name: Transfer combinations, What-if only behind a flag (W15.23)
+        run: python tests/check_w15_combinations.py
       - name: Upgrade from the release before Auto-Trader 3.0 (E11.06)
         run: |
           mkdir -p /tmp/old
