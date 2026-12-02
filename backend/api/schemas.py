@@ -587,6 +587,19 @@ class CheckOut(Schema):
     message: str
 
 
+class ReadinessItemOut(Schema):
+    code: str
+    text: str
+
+
+class ReadinessOut(Schema):
+    """W15.19: critical (hard risks, no score), limited or ready; hard and soft risks apart"""
+    state: str
+    score: int | None = None
+    hard: list[ReadinessItemOut] = []
+    soft: list[ReadinessItemOut] = []
+
+
 class CoachOut(Schema):
     """Everything about the viewer's next matchday in one answer."""
     matchday: MatchdayOut | None = None
@@ -607,6 +620,7 @@ class CoachOut(Schema):
     league_forecast: list[LeagueForecastOut] = []
     updates_to_matchday: int = 0
     sell_ratio: float | None = None # What Kickbase paid for instant sales against the market value
+    readiness: ReadinessOut | None = None
 
 
 class LineupApplyOut(Schema):

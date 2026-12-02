@@ -6,7 +6,7 @@
 import { AlertTriangle, BadgeEuro, CheckCircle2, Info, Lock, Save, ShieldAlert, TrendingDown, XCircle } from "lucide-react"
 import { useMemo, useState } from "react"
 import { useApplyLineup, useCoach, useSell, useTeamMap } from "@/api/hooks"
-import type { Check, Coach, SquadPlayer } from "@/api/types"
+import type { Check, Coach, Readiness, SquadPlayer } from "@/api/types"
 import { Dialog } from "@/components/Dialog"
 import { Avatar, Money, PlayerAvatar, PlayerCell, TeamLogo } from "@/components/kickbase"
 import { PitchLines } from "@/components/Pitch"
@@ -59,6 +59,8 @@ function MatchdayView({ coach }: { coach: Coach }) {
         />
       </Card>
 
+      {coach.readiness && <ReadinessCard readiness={coach.readiness} />}
+
       <Checks checks={coach.checks} />
 
       {coach.rescue && <Rescue coach={coach} byId={byId} onSell={setSelling} />}
@@ -73,6 +75,42 @@ function MatchdayView({ coach }: { coach: Coach }) {
 
       <SellDialog player={selling} budget={coach.budget} ratio={coach.sellRatio} onClose={() => setSelling(null)} />
     </div>
+  )
+}
+
+const READINESS_LABEL = { critical: "Nicht bereit", limited: "Eingeschränkt bereit", ready: "Bereit" } as const
+
+/** W15.19: the matchday readiness. Hard risks first and apart; no score while one of them is open */
+function ReadinessCard({ readiness }: { readiness: Readiness }) {
+  const { state, score, hard, soft } = readiness
+  return (
+    <Card>
+      <CardHeader
+        title={
+          <span className="inline-flex items-center gap-2">
+            {state === "critical" ? <XCircle className="size-4 text-down" /> : state === "limited" ? <AlertTriangle className="size-4 text-warn" /> : <CheckCircle2 className="size-4 text-up" />}
+            Spieltagsbereitschaft: {READINESS_LABEL[state]}
+          </span>
+        }
+        description={score == null ? "Harte Risiken offen – kein Gesamtwert, bis sie behoben sind." : `${score} von 100${soft.length ? ` · ${soft.length} Einschränkung${soft.length === 1 ? "" : "en"}` : ""}`}
+      />
+      {(hard.length > 0 || soft.length > 0) && (
+        <div className="space-y-3 px-4 pb-4 text-sm sm:px-5">
+          {hard.length > 0 && (
+            <div>
+              <p className="mb-1 text-xs font-semibold text-down">Harte Risiken</p>
+              <ul className="space-y-1">{hard.map((item) => <li key={item.code} className="flex gap-2"><XCircle className="mt-0.5 size-4 shrink-0 text-down" aria-hidden />{item.text}</li>)}</ul>
+            </div>
+          )}
+          {soft.length > 0 && (
+            <div>
+              <p className="mb-1 text-xs font-semibold text-muted">Einschränkungen</p>
+              <ul className="space-y-1">{soft.map((item) => <li key={item.code} className="flex gap-2"><AlertTriangle className="mt-0.5 size-4 shrink-0 text-warn" aria-hidden />{item.text}</li>)}</ul>
+            </div>
+          )}
+        </div>
+      )}
+    </Card>
   )
 }
 

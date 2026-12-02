@@ -126,6 +126,9 @@ def main() -> None:
         check(len(view["squad"]) > 0, f"coach squad has {len(view['squad'])} players")
         check(len(view["bestLineup"]) == 11, f"best eleven has {len(view['bestLineup'])} players")
         check(bool(view["checks"]), "coach has checks")
+        ready = view["readiness"]
+        check(ready["state"] in ("critical", "limited", "ready") and (ready["score"] is None) == bool(ready["hard"]),
+              f"W15.19: readiness, no score with a hard risk ({ready})")
         check("sellAdvice" in view and "leagueForecast" in view, "coach has sell advice and league forecast")
         check(len(view["leagueForecast"]) > 1, f"league forecast for {len(view['leagueForecast'])} managers")
         check(any(p["expected"]["playProbability"] is not None for p in view["squad"]), "squad has start probabilities")

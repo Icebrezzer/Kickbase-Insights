@@ -35,6 +35,7 @@ from api.schemas import (
     LeagueForecastOut,
     LineupApplyOut,
     MatchdayOut,
+    ReadinessOut,
     RescueOut,
     ScoutRunOut,
     SellAdviceOut,
@@ -42,7 +43,7 @@ from api.schemas import (
     SquadPlayerOut,
 )
 from auth.accounts import Accounts
-from core import analytics, coach
+from core import analytics, coach, data_quality, readiness
 from core.config import Settings
 from db import Lease, try_lease
 from db.models import (
@@ -784,6 +785,7 @@ class AutomationService:
             rescue = RescueOut(**asdict(plan), expected_loss=plan.expected_loss)
 
         checks = self._checks(real_budget, saved, best, saved_expected, expectations, stored, squad, upcoming, live)
+        ready = await self._readiness(league, user_id, client, now, real_budget, saved, best, saved_expected, expectations, squad, upcoming, source)
         if source == "ranking":
             checks.append(CheckOut(
                 level="info",
@@ -872,7 +874,34 @@ class AutomationService:
             league_forecast=league_forecast,
             updates_to_matchday=updates,
             sell_ratio=ratio,
+            readiness=ReadinessOut(**ready),
         )
+
+    async def _readiness(self, league, user_id, client, now, budget, saved, best, saved_expected, expectations, squad, upcoming, source) -> dict:
+        """W15.19: the matchday readiness from the coach's facts plus the own bids due before the deadline"""
+        try:
+            market = await client.market(league.id)
+            deadline = upcoming.deadline if upcoming else None
+            ### A bid whose end is unknown counts as due: unknown is not "after the deadline"
+            bids_due = sum(
+                bid for p in market.players if (bid := p.own_bid(user_id)) is not None
+                and (deadline is None or p.expires_in is None or now + timedelta(seconds=p.expires_in) <= deadline)
+            )
+        except KickbaseAuthError:
+            raise
+        except KickbaseError as e:
+            log.info("Open bids for the readiness not readable: %s", e)
+            bids_due = None
+        names = {p.id: p.last_name for p in squad.players}
+        fielded = [pid for pid in saved if pid in expectations]
+        return readiness.assess(readiness.Facts(
+            fielded=len(fielded),
+            out=[names.get(pid, pid) for pid in fielded if expectations[pid].availability == 0],
+            doubtful=[names.get(pid, pid) for pid in fielded if 0 < expectations[pid].availability < 1],
+            budget=budget, bids_due=bids_due, lineup_known=source == "kickbase",
+            schedule_stale=data_quality.deadline_stale(now, league.synced_at),
+            better_by=0.0 if best.same_players(saved) else max(best.expected - saved_expected, 0.0),
+        ))
 
     def _checks(self, budget, saved, best, saved_expected, expectations, stored, squad, upcoming, live) -> list[CheckOut]:
         checks: list[CheckOut] = []

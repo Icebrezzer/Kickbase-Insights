@@ -24,7 +24,8 @@ Status: `done` · `partial` (Teil umgesetzt, Rest offen) · `open` · `blocked` 
 | W15.16 UI-Zustände | P2 | done | 12 | | uiState.test (3), UI-Regression Veraltet-Zustände, Regressionen 38/0 | fehlgeschlagener Refetch markiert; Ligadaten-Hinweis global |
 | W15.17 Interaktion/A11y | P2 | done | 12–16 | | UI-Regressionen 38 Screens / 8 Regressionen / 0 Fehler (lokal, Chromium) | Pfeiltasten in Reitern, 24-px-Ziele, keine Einblendanimation in Live/Trader |
 | W15.18 Daily Action Center | P2 | done | 10, 16 | | actions.test (4), UI-Regressionen 38/0 | priorisiert, dedupliziert, mit Grund/Stand/Link; keine Ausführung |
-| W15.19–W15.22 Manager | P2 | open | 10 | | | |
+| W15.19 Spieltagsbereitschaft | P2 | done | 18 | | check_w15_readiness 12, Smoke, UI-Regressionen 38/0 | harte Risiken getrennt, kein Score bei hartem Risiko |
+| W15.20–W15.22 Manager | P2 | open | 10 | | | |
 | W15.23–W15.26 Trading | P2 | open | 07 | | | nur What-if/Shadow |
 | W15.27–W15.29 Perf/Betrieb | P1/P2 | open | – | | | |
 | W15.30 Abschluss | P1 | open | alle | | | |
@@ -331,3 +332,22 @@ Geprüft wurden nur Kombinationen ohne bisherigen Test. Vorhanden und weiter gr�
   - **Jede Empfehlung:** Priorität als Wort (Dringend/Wichtig/Hinweis), Grund, Datenstand (Uhrzeit), Deep Link. Es gibt keinen Ausführen-Knopf.
 - **Grenzen:** Der Coach fragt Kickbase live (bisher nur auf „Mein Team“); die Startseite ruft ihn jetzt auch auf, Cache 60 s. Messung folgt in W15.27.
 - **Tests:** `actions.test.mjs` (4: leer, Reihenfolge und Pflichtfelder, Deduplizierung über zwei Quellen, Daten und Gebote). UI-Regressionen lokal 38/0; Sichtprüfung 1440 px mit Demo-Daten (5 Einträge).
+
+## W15.19 – Spieltagsbereitschaft
+
+- **Befund:** Die Coach-Prüfungen waren eine flache Textliste (ok/warn/error) ohne Gesamtbewertung. Offene Gebote, die vor der Deadline enden, fehlten ganz. In der Demo hätten Zuschläge zu −24 Mio. € geführt, während „Budget ausgeglichen“ angezeigt wurde. Ein veralteter Spielplan und eine nicht lesbare Elf flossen nicht ein.
+- **Lösung:** `core/readiness.py` (deterministisch, rein).
+  - **Harte Risiken** → Zustand `critical`, **kein Score**:
+    - Elf unvollständig;
+    - Startelfspieler fällt aus;
+    - Kontostand negativ oder unbekannt;
+    - Kontostand nach allen Geboten vor der Deadline negativ.
+  - **Einschränkungen** (−15 Punkte je Fall, Zustand `limited`):
+    - Einsatz fraglich;
+    - offene Gebote nicht lesbar (unbekannt ≠ 0);
+    - Elf aus der Rangliste;
+    - Spielplan veraltet (W15.10);
+    - bessere Elf möglich.
+  - **Anbindung:** `coach_view` liest dafür zusätzlich den Markt (eigene Gebote, Ende ≤ Deadline; unbekanntes Ende zählt mit) und liefert `readiness` in `/api/coach`. „Mein Team“ zeigt die Karte mit harten Risiken getrennt, Symbol und Text.
+- **Kosten:** ein zusätzlicher Kickbase-Request (Markt) je Coach-Aufruf; fällt er aus, wird die Bewertung „eingeschränkt“.
+- **Tests:** `check_w15_readiness` (12: jedes harte Risiko einzeln ohne Score, Einschränkungen, unbekannte Gebote, Deterministik, Text mit Euro-Betrag) und Smoke (`/api/coach` liefert `readiness`, Score nur ohne hartes Risiko); UI-Regressionen 38/0; Sichtprüfung 390 px.

@@ -444,6 +444,14 @@ export type SquadPlayer = {
 
 export type Check = { level: "ok" | "info" | "warn" | "error"; message: string }
 
+/** W15.19: hard risks apart; with one of them the state is critical and there is no score */
+export type Readiness = {
+  state: "critical" | "limited" | "ready"
+  score: number | null
+  hard: { code: string; text: string }[]
+  soft: { code: string; text: string }[]
+}
+
 export type Coach = {
   matchday: { day: number; firstKickoff: string; deadline: string } | null
   liveDay: number | null
@@ -465,6 +473,7 @@ export type Coach = {
     enough: boolean
   } | null
   checks: Check[]
+  readiness?: Readiness | null
   lineupSource: "kickbase" | "ranking"
   sellAdvice: { playerId: string; reason: string; expectedDrop: number; inBest: boolean }[]
   leagueForecast: {
