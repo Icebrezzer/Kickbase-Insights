@@ -40,6 +40,17 @@ export type Combination = {
 }
 export type Combinations = { stage: FlagStage; combinations: Combination[]; names: Record<string, string> }
 
+/** W15.24: where the capital is; values in euros, shares of the total, unknown stays null */
+export type CapitalView = {
+  stage: FlagStage
+  buckets?: { key: string; value: number | null; share: number | null }[]
+  total?: number
+  realized_per_euro_day?: number | null
+  positions?: { player_id: string; paid: number; market_value: number; unrealized: number; days: number; per_euro_day: number | null; slow: boolean }[]
+  surplus?: string[]
+  names?: Record<string, string>
+}
+
 const json = (method: string, body: unknown): RequestInit => ({
   method,
   headers: { "Content-Type": "application/json" },
@@ -69,9 +80,11 @@ export const useSetTraderFlags = () =>
     "trader-flags",
     "trader-dashboard",
     "trader-whatif",
+    "trader-whatif-capital",
   ])
 
 /** W15.23–26: the What-if analyses share one key prefix, so a flag change refreshes them */
+export const useCapital = () => useLeague<CapitalView>("trader-whatif-capital", "/automation/trader/capital")
 export const useCombinations = () => useLeague<Combinations>("trader-whatif", "/automation/trader/combinations")
 
 export const usePlayerRules = () => useLeague<PlayerRules>("player-rules", "/automation/trader/player-rules")

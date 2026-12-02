@@ -1,15 +1,68 @@
-import { useCombinations } from "@/api/strategy"
+import { useCapital, useCombinations } from "@/api/strategy"
 import { Card, CardHeader, QueryState } from "@/components/ui"
 import { cn } from "@/lib/cn"
 import { compactMoney, decimal } from "@/lib/format"
-import { blockedText, comboText } from "@/lib/whatIf"
+import { BUCKET_LABEL, blockedText, comboText, perDayText } from "@/lib/whatIf"
 
 /**
  * W15.23–26: the What-if analyses of the expert view. Each one is computed only while its feature flag is
  * not off, and none of them trades: they show what the trader could do, never what it does.
  */
 export function WhatIfPanel() {
-  return <CombinationsCard />
+  return (
+    <>
+      <CombinationsCard />
+      <CapitalCard />
+    </>
+  )
+}
+
+function CapitalCard() {
+  const query = useCapital()
+  if (query.data?.stage === "off") return null
+  return (
+    <Card>
+      <CardHeader title="Kapitaleffizienz" description="What-if: wo dein Kapital steckt und wie stark Gewinnpositionen arbeiten. Nur Anzeige." />
+      <div className="space-y-3 p-4 pt-3 text-sm sm:px-5">
+        <QueryState query={query}>
+          {(data) => (
+            <>
+              <ul className="grid grid-cols-1 gap-x-6 gap-y-1 text-xs tabular-nums sm:grid-cols-2">
+                {(data.buckets ?? []).map((bucket) => (
+                  <li key={bucket.key} className="flex justify-between gap-2">
+                    <span className="text-muted">{BUCKET_LABEL[bucket.key] ?? bucket.key}</span>
+                    <span className={cn(bucket.value != null && bucket.value < 0 && "text-down")}>
+                      {bucket.value != null ? compactMoney(bucket.value) : "unbekannt"}
+                      {bucket.share != null ? ` · ${Math.round(bucket.share * 100)} %` : ""}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              <p className="text-xs text-muted">Realisierte Rendite bisher: {perDayText(data.realized_per_euro_day)}</p>
+              {(data.positions ?? []).length > 0 && (
+                <ul className="divide-y divide-line">
+                  {data.positions!.map((p) => (
+                    <li key={p.player_id} className="flex justify-between gap-3 py-1.5 text-xs">
+                      <span>
+                        {data.names?.[p.player_id] ?? "Unbekannt"} · {decimal(p.days)} Tage
+                        {p.slow && <span className="ml-1 text-down">langsamer als bisher realisiert</span>}
+                      </span>
+                      <span className="shrink-0 tabular-nums">
+                        {compactMoney(p.unrealized)} · {perDayText(p.per_euro_day)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {(data.surplus ?? []).length > 0 && (
+                <p className="text-xs text-muted">Überhang (über Startelf und Reserve): {data.surplus!.map((id) => data.names?.[id] ?? "Unbekannt").join(", ")}</p>
+              )}
+            </>
+          )}
+        </QueryState>
+      </div>
+    </Card>
+  )
 }
 
 function CombinationsCard() {

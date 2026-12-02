@@ -397,6 +397,15 @@ def main() -> None:
         check(client.get("/api/automation/trader").json() == trades_before, "W15.23: showing combinations changes no trade")
         client.put("/api/automation/trader/flags", json={"flags": {"transfer_combinations": "off"}})
 
+        ### W15.24: capital efficiency only with the flag
+        check(client.get("/api/automation/trader/capital").json() == {"stage": "off"}, "W15.24: flag off, nothing computed")
+        client.put("/api/automation/trader/flags", json={"flags": {"capital_efficiency": "shadow"}})
+        cap = client.get("/api/automation/trader/capital").json()
+        check(cap.get("stage") == "shadow" and [b["key"] for b in cap["buckets"]] == ["eleven", "reserves", "surplus", "profit", "bids", "cash"],
+              f"W15.24: capital buckets ({str(cap)[:200]})")
+        check(client.get("/api/automation/trader").json() == trades_before, "W15.24: showing capital changes no trade")
+        client.put("/api/automation/trader/flags", json={"flags": {"capital_efficiency": "off"}})
+
         ### Exit system: a profit position bought three days ago is judged every round, and an exit
         ### verdict on an unprotected player becomes one sale
         bench_player = next(c for c in squad_x.players[::-1])

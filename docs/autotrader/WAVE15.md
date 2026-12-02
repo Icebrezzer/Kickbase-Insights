@@ -29,7 +29,8 @@ Status: `done` · `partial` (Teil umgesetzt, Rest offen) · `open` · `blocked` 
 | W15.21 Transferziele/Kaderplanung | P2 | done | 20 | | check_w15_squad_plan 14, Smoke (+6), squadPlan.test (2), Migration, PG-Settings 24, UI-Regressionen 38/0 | neue Tabelle transfertarget; nur Analyse, nichts an Kickbase |
 | W15.22 Multi-Liga-Cockpit | P2 | done | 02 | | check_w15_cockpit 16, Smoke, cockpit.test (2), UI-Regressionen 38/0 | nur Lesen; Modus je Liga, Server-Kill-Switch gewinnt; inaktive markiert |
 | W15.23 Transferkombinationen | P2 | done | 07 | | check_w15_combinations 14, Smoke (+3), whatIf.test (2), alle Backend-Suites, Migration, UI-Regressionen 38/0 | Flag `transfer_combinations` (off); nur Anzeige, Trader liest es nie |
-| W15.24–W15.26 Trading | P2 | open | 07 | | | nur What-if/Shadow |
+| W15.24 Kapitaleffizienz | P2 | done | 07 | | check_w15_capital 13, Smoke (+3), whatIf.test (3), alle Backend-Suites, UI-Regressionen 38/0 | Flag `capital_efficiency` (off); nur Anzeige |
+| W15.25–W15.26 Trading | P2 | open | 07 | | | nur What-if/Shadow |
 | W15.27–W15.29 Perf/Betrieb | P1/P2 | open | – | | | |
 | W15.30 Abschluss | P1 | open | alle | | | |
 
@@ -420,3 +421,13 @@ Geprüft wurden nur Kombinationen ohne bisherigen Test. Vorhanden und weiter gr�
   - `check_w15_combinations` (14): Einzelkauf, voller Kader, Budget durch Verkauf, unbekanntes Budget, Spielerregeln, Vereinslimit, zwei Käufe, kein Vorschlag ohne Gewinn, Deterministik, Flag Standard off, Trader liest nicht;
   - Smoke: off berechnet nichts, shadow zeigt, Trader unverändert;
   - `whatIf.test`, UI-Regressionen 38/0, Sichtprüfung 390 px.
+
+## W15.24 – Kapitaleffizienz (What-if)
+
+- **Befund:** Rückblickend gab es nur die realisierte Rendite je Euro und Tag (`_stats`). Wo das Kapital *jetzt* gebunden ist, war nicht zu sehen: Elf, nötige Reserve, Überhang auf der Bank, offene Gewinnpositionen, offene Gebote, freies Geld. Ebenso fehlte, ob eine offene Gewinnposition langsamer arbeitet als bisher realisiert.
+- **Lösung:** `core/capital.py` (rein).
+  - **Töpfe:** Startelf (`best_eleven`); Reserve, das heißt Bankspieler bis zur Soll-Tiefe aus W15.21 (`MIN_ROW` + 1); Überhang; Gewinnpositionen (letzter gewonnener Profit-Kauf ohne folgenden Verkauf); offene Gebote; frei = Kontostand − Gebote. Jeweils mit Anteil; ein unbekannter Kontostand bleibt unbekannt.
+  - **Gewinnpositionen:** unrealisiert, Haltetage, Rendite je Euro und Tag. „Langsam“ heißt unter der realisierten Rendite, ohne Vergleichswert nur bei Verlust.
+  - **Flag `capital_efficiency`** (Standard `off`: nichts berechnet), Endpunkt `GET /api/automation/trader/capital`, Karte im Experten-Reiter. Der Trader liest das Modul nicht.
+- **Grenzen:** Der Überhang folgt den erwarteten Punkten des nächsten Spiels. Ein verletzter Stammspieler erscheint daher als Überhang, nicht als Reserve.
+- **Tests:** `check_w15_capital` (13: jeder Spieler in genau einem Topf, Reserve/Überhang, Gebote/frei, Anteile, schnelle/langsame Position, unbekanntes Budget, Deterministik, Flag, Trader liest nicht), Smoke (+3), `whatIf.test`, UI-Regressionen 38/0, Sichtprüfung 390 px.

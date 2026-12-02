@@ -478,6 +478,17 @@ def trader_combinations(state: StateDep, session: SessionDep, league: LeagueDep,
     return {"stage": stage, **insights(state, session, league, viewer).transfer_combinations(locked)}
 
 
+@router.get("/automation/trader/capital")
+def trader_capital(state: StateDep, session: SessionDep, league: LeagueDep, viewer: ViewerDep) -> dict:
+    """W15.24: capital efficiency as a What-if, behind the flag `capital_efficiency` (off: nothing computed)."""
+    row = session.get(UserAutomation, (viewer.user_id, league.id))
+    stage = feature_flags.load(row.trader_flags if row else {})["capital_efficiency"]
+    if stage == feature_flags.OFF:
+        return {"stage": stage}
+    realized = _automation(state).trader._stats(viewer.user_id, league.id)["return_per_euro_day"]
+    return {"stage": stage, **insights(state, session, league, viewer).capital_view(realized)}
+
+
 def _config_out(row) -> dict:
     return {"version": row.version, "active": row.active, "created_at": row.created_at.isoformat(), "created_by": row.created_by,
             "note": row.note, "schema_version": row.schema_version}

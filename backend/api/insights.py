@@ -56,7 +56,17 @@ from api.schemas import (
     ValueSplitOut,
     WatchedPlayerOut,
 )
-from core import achievements, analytics, auctions, coach, combinations, learning, player_rating, squad_plan
+from core import (
+    achievements,
+    analytics,
+    auctions,
+    capital,
+    coach,
+    combinations,
+    learning,
+    player_rating,
+    squad_plan,
+)
 from db.models import (
     AchievementSnapshot,
     Battle,
@@ -75,6 +85,7 @@ from db.models import (
     PlayerForm,
     SquadEntry,
     Team,
+    TradeLog,
     Transfer,
     TransferTarget,
     UserLeague,
@@ -1097,6 +1108,37 @@ class Insights:
         rows = combinations.search(held, offers, self.own_budget(), self.max_squad, self.max_per_club)
         names = {p.id: p.last_name for p in own} | {p.id: p.last_name for p in market.values()}
         return {"combinations": rows, "names": names}
+
+    def capital_view(self, realized_per_euro_day: float | None) -> dict:
+        """W15.24: where the viewer's capital is and how hard the open profit positions work. Read only."""
+        if not self.viewer_id:
+            return {}
+        own_ids = [pid for pid, e in self._squad().items() if e.manager_id == self.viewer_id]
+        context = load_context(self.session, self.league.competition_id, own_ids, datetime.now(UTC))
+        own = list(self.session.exec(select(Player).where(Player.id.in_(own_ids))))
+        trades = self.session.exec(select(TradeLog).where(
+            TradeLog.user_id == self.viewer_id, TradeLog.league_id == self.league_id, TradeLog.player_id.in_(own_ids)).order_by(TradeLog.at)).all()
+        ### The latest won profit bid per player that no sale followed
+        open_profit: dict[str, TradeLog] = {}
+        for trade in trades:
+            if trade.kind == "bid" and trade.status == "won":
+                if trade.purpose == "profit":
+                    open_profit[trade.player_id] = trade
+                else:
+                    open_profit.pop(trade.player_id, None)
+            elif trade.kind == "sell" and trade.status == "sold":
+                open_profit.pop(trade.player_id, None)
+        holdings = []
+        for p in own:
+            bought = open_profit.get(p.id)
+            holdings.append(capital.Holding(
+                p.id, p.position, context.expectation(p.id, p.position, p.status, p.team_id, p.average_points).expected, p.market_value,
+                (bought.paid or bought.price) if bought else None, (bought.resolved_at or bought.at) if bought else None,
+            ))
+        bids = sum(b.price for b in self.session.exec(select(MarketBid).where(MarketBid.user_id == self.viewer_id, MarketBid.league_id == self.league_id)))
+        result = capital.assess(datetime.now(UTC), holdings, self.own_budget(), bids, realized_per_euro_day)
+        result["names"] = {p.id: p.last_name for p in own}
+        return result
 
     def watchlist(self, scouted: list[ScoutedPlayer]) -> list[WatchedPlayerOut]:
         """Add players to the viewer's watchlist."""

@@ -109,6 +109,8 @@ jobs:
         run: python tests/check_w15_cockpit.py
       - name: Transfer combinations, What-if only behind a flag (W15.23)
         run: python tests/check_w15_combinations.py
+      - name: Capital efficiency, What-if only behind a flag (W15.24)
+        run: python tests/check_w15_capital.py
       - name: Upgrade from the release before Auto-Trader 3.0 (E11.06)
         run: |
           mkdir -p /tmp/old
