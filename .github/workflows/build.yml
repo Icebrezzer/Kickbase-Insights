@@ -97,6 +97,8 @@ jobs:
         run: python tests/check_w15_evidence.py
       - name: Late transfers correct closed analyses (W15.08)
         run: python tests/check_w15_late_transfers.py
+      - name: Data quality per area, outdated schedule blocks profit bids (W15.10)
+        run: python tests/check_w15_data_quality.py
       - name: Upgrade from the release before Auto-Trader 3.0 (E11.06)
         run: |
           mkdir -p /tmp/old

@@ -23,7 +23,7 @@ Diese Regeln gelten für jedes Arbeitspaket, jede Konfiguration und jedes Lernve
 | S15 | Keine echten Kickbase-Transaktionen in Entwicklung und Tests | MockTransport, DemoWorld, Probelauf; Agentenregel in `AGENTS.md` |
 | S16 | Keine Veröffentlichung von Zugangsdaten, Tokens, echten IDs | Export ohne Tokens; Agentenregel |
 | S17 | Prognosen sind keine garantierten Einnahmen. Freigaben basieren nie allein auf dem optimistischen Szenario | ab E04.03: Freigabe auf dem pessimistischen Szenario |
-| S18 | Bei fehlenden oder unvollständigen Daten: konservativ bewerten oder blockieren (Fail-Closed) | bisheriges Prinzip, wird je Paket geprüft |
+| S18 | Bei fehlenden oder unvollständigen Daten: konservativ bewerten oder blockieren (Fail-Closed) | bisheriges Prinzip, je Paket geprüft; `risk._bid` (`CLUB_UNKNOWN` W15.06, `DATA_STALE` W15.10) |
 
 ## 2. Verhältnis Konfiguration ↔ Sicherheit
 

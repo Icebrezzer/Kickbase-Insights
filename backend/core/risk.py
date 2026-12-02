@@ -49,6 +49,7 @@ FINANCE_DOUBLE_COUNTED = "FINANCE_DOUBLE_COUNTED" # The sale already backs the c
 COLLATERAL_NO_SALES = "COLLATERAL_NO_SALES" # Not enough sales left before the repay phase for every collateral
 ### Wave 15
 CLUB_UNKNOWN = "CLUB_UNKNOWN" # W15.06 (S18): the player's club is not known, the club limit cannot be checked
+DATA_STALE = "DATA_STALE" # W15.10 (S18): the schedule behind the deadline is outdated: no profit bid, no credit
 
 
 class Planned(Protocol):
@@ -98,6 +99,8 @@ class Context:
     credit_utilization: int = 100
     liquidation_ids: set[str] = field(default_factory=set)
     collateral_sales: int | None = None
+    ### W15.10: the deadline comes from an outdated schedule, so the trading phase is unknown
+    deadline_stale: bool = False
 
 
 def conditional_credit(purpose: str, expires_at: datetime | None, ctx_phase: str, deadline: datetime | None, mode: int,
@@ -216,6 +219,8 @@ def _bid(action: Planned, ctx: Context, phase: str, squad: list[t.Candidate], op
     profit = action.purpose == "profit"
     if profit and target.expires_at is None:
         return AUCTION_UNKNOWN
+    if profit and ctx.deadline_stale:
+        return DATA_STALE
     if profit and (phase == "final" or (phase == "repay" and ctx.deadline is not None and target.expires_at <= ctx.deadline)):
         return PHASE
     if bids_left <= 0:
@@ -227,7 +232,8 @@ def _bid(action: Planned, ctx: Context, phase: str, squad: list[t.Candidate], op
     if clubs[ctx.club_of.get(action.player_id)] + 1 > ctx.max_club:
         return CLUB_FULL
     ### Worst case: every open and new bid is won. Planned sales bring nothing yet
-    allowed = credit_for(action.purpose, target.expires_at, phase, ctx.deadline, ctx.credit, ctx.credit_mode) + conditional
+    ### W15.10: without a current schedule no overdraft: the phase that would allow it is not known
+    allowed = 0 if ctx.deadline_stale else credit_for(action.purpose, target.expires_at, phase, ctx.deadline, ctx.credit, ctx.credit_mode) + conditional
     worst = ctx.budget - sum(open_bids.values()) - sum(new_bids.values()) - action.price
     if worst < ctx.reserve - allowed:
         return OVER_BUDGET

@@ -10,6 +10,7 @@ import os
 import sys
 import tempfile
 import time
+from datetime import timedelta as _timedelta
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -29,6 +30,8 @@ from fastapi.testclient import TestClient  # noqa: E402
 from api.app import create_app  # noqa: E402
 from core.config import Settings  # noqa: E402
 from kickbase.demo import DEMO_EMAIL, DEMO_PASSWORD  # noqa: E402
+
+ONE_DAY = _timedelta(days=1)
 
 
 def check(condition: bool, message: str) -> None:
@@ -194,6 +197,13 @@ def main() -> None:
         slots = 18 - len(squad_now.players) - sum(1 for p in market_now.players if p.own_bid("1001") is not None)
         check(any(a.purpose == "lineup" for a in rich), "a lineup purchase is planned when money is there")
         check(sum(1 for a in rich if a.kind == "bid") <= max(slots, 0) + sum(1 for a in rich if a.kind == "sell"), "bids fit the free squad slots")
+        ### W15.10: an outdated schedule (no league sync for a day) allows no profit bid; the eleven is still filled
+        outdated = league.model_copy(update={"synced_at": utcnow() - ONE_DAY})
+        stale_plan, _ = state.automation.trader._plan(outdated, state.automation.get_settings("1001", "4242"), squad_now, 200_000_000, market_now, utcnow())
+        check(not any(a.purpose == "profit" for a in stale_plan) and any(a.purpose == "lineup" for a in stale_plan),
+              "outdated schedule: lineup purchases only, no profit bid")
+        quality = client.get("/api/data-quality").json()
+        check(quality["blocking"] == [] and {a["key"] for a in quality["areas"]} >= {"deadline", "budget"}, "data quality: freshly synced, nothing blocks")
 
         ### Empty squad: the eleven first, one keeper at most, nothing for profit or the bench yet
         empty = squad_now.model_copy(update={"players": []})

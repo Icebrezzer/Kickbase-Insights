@@ -12,7 +12,7 @@ import threading
 from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine, Iterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response
@@ -54,7 +54,7 @@ from api.schemas import (
     WatchOut,
 )
 from auth.accounts import Accounts, LoginError, Viewer
-from core import analytics, coach
+from core import analytics, coach, data_quality
 from core.config import Settings
 from db import hold, trade_lock_name
 from db.models import League, LeagueSeason, SyncRun, UserLeague, utcnow
@@ -407,6 +407,27 @@ async def trigger_sync(
 @router.get("/leagues", response_model=list[LeagueOut])
 def leagues(state: StateDep, session: SessionDep, viewer: ViewerDep) -> list[LeagueOut]:
     return _me(session, viewer, state.settings).leagues
+
+
+def league_quality(session: Session, league: League, user_id: str | None, now: datetime) -> dict:
+    """W15.10: freshness, completeness and source of every data area of this league for this user"""
+    season = session.get(LeagueSeason, league.id)
+    member = session.get(UserLeague, (user_id, league.id)) if user_id else None
+    transfers_at = season.transfers_synced_at if season else None
+    seen = {
+        "squad": league.synced_at, "market": league.synced_at, "deadline": league.synced_at,
+        "budget": member.budget_updated_at if member else None,
+        "transfers": transfers_at,
+        "forecasts": league.market_values_updated_at,
+    }
+    ### The transfers are complete when the last league sync also read every transfer list
+    complete = {"transfers": None if transfers_at is None or league.synced_at is None else transfers_at >= league.synced_at}
+    return data_quality.assess(now, seen, complete)
+
+
+@router.get("/data-quality")
+def data_quality_view(session: SessionDep, league: LeagueDep, viewer: ViewerDep) -> dict:
+    return league_quality(session, league, viewer.user_id, utcnow())
 
 
 @router.get("/teams", response_model=list[TeamOut])

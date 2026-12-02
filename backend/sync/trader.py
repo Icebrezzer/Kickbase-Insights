@@ -45,6 +45,7 @@ from core import (
     analytics,
     auctions,
     coach,
+    data_quality,
     finance,
     flags,
     learning,
@@ -1029,7 +1030,7 @@ class TraderService:
                 used_collateral=claimed_before, repay_from=repay_from, player_rules=rules, rule_locked=rule_locked,
                 ### Wave 14A: the max bid, the utilization for collaterals, the credit's sales, the sales before the repay phase
                 team_value=team_value, credit_utilization=opts.credit_utilization, liquidation_ids=liquid_ids,
-                collateral_sales=collateral_sales_before,
+                collateral_sales=collateral_sales_before, deadline_stale=data_quality.deadline_stale(now, league.synced_at),
             )
             codes = risk.validate(planned_actions, ctx)
             approved = [replace(a, config_version=config_version) for a, code in zip(planned_actions, codes, strict=True) if code is None]

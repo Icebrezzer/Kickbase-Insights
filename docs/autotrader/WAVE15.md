@@ -15,7 +15,7 @@ Status: `done` · `partial` (Teil umgesetzt, Rest offen) · `open` · `blocked` 
 | W15.07 Evidenzmodell | P1 | done | 04 |  | check_w15_evidence 11, evidence.test, Shadow-Unittests, Pipeline, Smoke, learning_data-Tool | 4 Klassen in API, Export, UI; autonom nur bestätigt |
 | W15.08 Verspätete Transfers | P1 | done | 07 |  | check_w15_late_transfers 4, Shadow-Unittests, Evidenz, Lernen, Smoke, Migration | Migration leagueseason.transfers_synced_at; ShadowDaily nicht korrigiert |
 | W15.09 Lernstichprobe | P1 | done | – |  | check_w15_sample 10 (SQLite) / 11 (PG), Pipeline, W14-Learning, Adaptive | deterministisch, geschichtet nach Tag × Preisklasse × Entscheidung |
-| W15.10 Datenqualität | P1 | open | – | | | |
+| W15.10 Datenqualität | P1 | done | – |  | check_w15_data_quality 22, Smoke, alle Backend-Suites | DATA_STALE neu (S18); /api/data-quality; UI folgt W15.16/18 |
 | W15.11 Lernvalidierung | P1 | open | 09 | | | reale Validierung datenabhängig |
 | W15.12–W15.17 UI | P2 | open | 02, 03 | | | |
 | W15.18–W15.22 Manager | P2 | open | 10 | | | |
@@ -195,3 +195,15 @@ Geprüft wurden nur Kombinationen ohne bisherigen Test. Vorhanden und weiter gr�
   - Bestätigte Ausgänge werden nie wieder geöffnet; ohne neue Evidenz keine Änderung (keine Schleife).
 - **Grenzen:** Archivierte Tagesaggregate (`ShadowDaily`) werden nicht nachträglich korrigiert. Der geänderte Sync-Pfad (`sync/service.py`) ist per Review geprüft, nicht gegen die echte API.
 - **Tests:** `check_w15_late_transfers` (4: API-Ausfall ohne Ableitung, späte Korrektur genau einmal, Flag aus, keine Wiederöffnung ohne Evidenz); `check_shadow_storage` angepasst (Version-1-Zeile wird korrigiert); Shadow-Unittests, Evidenz, Lernen, Smoke, Migration grün.
+
+## W15.10 – Datenqualitätsmodell
+
+- **Befund:**
+  - Es gab keine strukturierte Auskunft über Aktualität, Herkunft und Vollständigkeit der Daten; nur einzelne Zeitstempel (`league.synced_at`, `budget_updated_at`, …).
+  - Die Deadline (Handelsphase, Kredit) kommt aus dem Spielplan des letzten Liga-Syncs. Fiel der Sync länger aus, rechnete der Trader mit einem womöglich verschobenen Spieltag weiter – inklusive Profitgeboten mit Kredit. Kader, Kontostand und Markt liest der Trader dagegen vor jeder Aktion live.
+- **Lösung:**
+  - `core/data_quality.py`: sechs Bereiche (Kader, Kontostand, Transfermarkt, Transferverlauf, Prognosen, Deadline) mit Quelle, Zeitpunkt, Alter, Höchstalter, Vollständigkeit und Status `fresh`/`stale`/`incomplete`/`missing`. Ohne Zeitstempel = `missing` (nie 0, nie frisch). `blocking` nennt sicherheitsrelevante Bereiche, die nicht frisch sind.
+  - API `GET /api/data-quality` je Liga und Nutzer; Kontostand nur des Betrachters. Transferverlauf `incomplete`, wenn der letzte Liga-Sync die Transfers nicht vollständig las (W15.08).
+  - Risk Engine (S18, kein Flag – reine Verschärfung): Spielplan älter als 12 h (zwei verpasste Syncs) oder nie synchronisiert → neuer Reason Code `DATA_STALE` für Profitgebote und kein Kredit für jedes Gebot. Aufstellungsgebote aus eigenem Geld und Verkäufe (auch Rettung) bleiben möglich. UI-Text „Spielplan veraltet“. Mit aktuellem Spielplan bit-identisch.
+- **Grenzen:** UI-Anzeige der Bereiche folgt mit W15.16/W15.18.
+- **Tests:** `check_w15_data_quality` (22: Modell, Risk Engine, Ligasicht mit SQLite); Smoke (veralteter Spielplan → nur Aufstellungskäufe; Endpunkt); alle Backend-Suites grün.

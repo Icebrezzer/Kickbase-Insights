@@ -633,6 +633,7 @@ const RISK_LABELS: Record<string, string> = {
   SQUAD_FULL: "Kader wäre voll",
   CLUB_FULL: "Vereinslimit",
   CLUB_UNKNOWN: "Verein unbekannt",
+  DATA_STALE: "Spielplan veraltet",
   DAILY_BIDS: "Tageslimit Gebote",
   DAILY_SALES: "Tageslimit Verkäufe",
   BLOCKED: "gesperrt (Rückkauf oder unklarer Aufruf)",
