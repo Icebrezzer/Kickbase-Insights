@@ -157,8 +157,30 @@ def main() -> None:
         watch = client.get("/api/watchlist").json()
         check(all(pid in {w["id"] for w in watch} for pid in added), "added players are on the watchlist")
 
+        ### W15.21: squad planning over the watchlist, priorities stored per user and league
+        plan = client.get("/api/squad-plan")
+        check(plan.status_code == 200 and len(plan.json()["positions"]) == 4 and len(plan.json()["capital"]) == 3,
+              f"W15.21: squad plan answers ({plan.status_code} {plan.text[:200]})")
+        if watch:
+            first = watch[0]["id"]
+            check(client.put(f"/api/squad-plan/targets/{first}", json={"priority": 5}).status_code == 422, "W15.21: priority 1-3 only")
+            check(client.put(f"/api/squad-plan/targets/{first}", json={"priority": 1}).status_code == 200, "W15.21: priority saved")
+            rows = {t["playerId"]: t for t in client.get("/api/squad-plan").json()["targets"]}
+            check(first not in rows or rows[first]["priority"] == 1, f"W15.21: priority used in the plan ({rows.get(first)})")
+            from sqlmodel import Session as DbSession
+
+            from db.models import TransferTarget
+            with DbSession(app.state.kbi.engine) as s:
+                check(s.get(TransferTarget, ("1001", "4242", first)) is not None, "W15.21: stored for this user and league only")
+
         if added:
+            client.put(f"/api/squad-plan/targets/{added[0]}", json={"priority": 3})
             client.delete(f"/api/watchlist/{added[0]}")
+            from sqlmodel import Session as DbSession
+
+            from db.models import TransferTarget
+            with DbSession(app.state.kbi.engine) as s:
+                check(s.get(TransferTarget, ("1001", "4242", added[0])) is None, "W15.21: unwatching drops the priority")
             again = client.post("/api/automation/scout")
             check(again.status_code == 200, "second scouting run answers (cooldown)")
 

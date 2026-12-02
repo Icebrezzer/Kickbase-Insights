@@ -328,6 +328,15 @@ class AutoScout(SQLModel, table=True):
     dismissed: bool = False
 
 
+class TransferTarget(SQLModel, table=True):
+    """W15.21: the personal priority of a wish player (on the Kickbase watchlist). Changes nothing at Kickbase."""
+    user_id: str = Field(primary_key=True)
+    league_id: str = Field(primary_key=True)
+    player_id: str = Field(primary_key=True)
+    priority: int = 2 # 1 must have, 2 want, 3 maybe
+    updated_at: datetime = Field(default_factory=utcnow, sa_type=UTCDateTime)
+
+
 class PlayerForm(SQLModel, table=True):
     """Points of a player's matches this season from `/performance`, as `[day, points, minutes]`,
     newest first. Matches the player did not play in have 0 points."""

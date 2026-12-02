@@ -156,6 +156,19 @@ export type PlayerRating = {
   notes: string[]
 }
 
+/** W15.21: analytic squad planning over the watchlist; nothing is sent to Kickbase */
+export type SquadPlan = {
+  formation: string
+  budget: number | null
+  positions: { position: number; available: number; needed: number; state: "gap" | "thin" | "ok"; weakestStarter: number | null; bestGain: number | null }[]
+  targetPositions: number[]
+  targets: { playerId: string; priority: 1 | 2 | 3; fit: number | null; ahead: number | null; price: number | null; listed: boolean; available: boolean }[]
+  /** Cumulative per priority: 1 = must have, up to 3 = everything on the list */
+  capital: { priority: number; players: number; cost: number; unknownPrices: number; shortfall: number | null }[]
+  replacements: { playerId: string; benchId: string | null; targetId: string | null }[]
+  names: Record<string, string>
+}
+
 export type Rival = {
   managerId: string
   name: string

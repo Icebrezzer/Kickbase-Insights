@@ -11,6 +11,7 @@ import type {
   Learning,
   ManagerDetail,
   Rivals,
+  SquadPlan,
   Coach,
   ForecastQuality,
   LineupApplied,
@@ -253,12 +254,32 @@ export const useWatchlist = () => useLeagueQuery<WatchedPlayer[]>(["watchlist"],
 export function useWatch() {
   const client = useQueryClient()
   const leagueId = useLeagueId()
-  const refresh = () => client.invalidateQueries({ queryKey: ["watchlist"] })
+  const refresh = () => {
+    client.invalidateQueries({ queryKey: ["watchlist"] })
+    client.invalidateQueries({ queryKey: ["squad-plan"] })
+  }
   const change = (method: "PUT" | "DELETE") => (playerId: string) =>
     api<{ watched: boolean }>(withLeague(`/watchlist/${playerId}`, leagueId), { method })
   const add = useMutation({ mutationFn: change("PUT"), onSuccess: refresh })
   const remove = useMutation({ mutationFn: change("DELETE"), onSuccess: refresh })
   return { add, remove }
+}
+
+export const useSquadPlan = () => useLeagueQuery<SquadPlan>(["squad-plan"], "/squad-plan")
+
+/** W15.21: the personal priority of a wish player, stored in the app only */
+export function useTargetPriority() {
+  const client = useQueryClient()
+  const leagueId = useLeagueId()
+  return useMutation({
+    mutationFn: ({ playerId, priority }: { playerId: string; priority: number }) =>
+      api<{ priority: number }>(withLeague(`/squad-plan/targets/${playerId}`, leagueId), {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ priority }),
+      }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["squad-plan", leagueId] }),
+  })
 }
 
 export function useTriggerSync() {

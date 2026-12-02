@@ -250,6 +250,55 @@ class WatchOut(Schema):
     watched: bool
 
 
+class PositionNeedOut(Schema):
+    position: int
+    available: int
+    needed: int
+    state: str # gap, thin, ok
+    weakest_starter: float | None
+    best_gain: float | None
+
+
+class PlanTargetOut(Schema):
+    player_id: str
+    priority: int
+    fit: float | None
+    ahead: float | None
+    price: int | None
+    listed: bool
+    available: bool
+
+
+class CapitalNeedOut(Schema):
+    priority: int
+    players: int
+    cost: int
+    unknown_prices: int
+    shortfall: int | None
+
+
+class ReplacementOut(Schema):
+    player_id: str
+    bench_id: str | None
+    target_id: str | None
+
+
+class SquadPlanOut(Schema):
+    """W15.21: analytic squad planning; nothing here is sent to Kickbase"""
+    formation: str
+    budget: int | None
+    positions: list[PositionNeedOut]
+    target_positions: list[int]
+    targets: list[PlanTargetOut]
+    capital: list[CapitalNeedOut]
+    replacements: list[ReplacementOut]
+    names: dict[str, str]
+
+
+class TargetPriorityIn(Schema):
+    priority: int = Field(ge=1, le=3)
+
+
 class FairPlayerOut(PlayerOut):
     games: int
     fair_value: int

@@ -26,7 +26,7 @@ Status: `done` · `partial` (Teil umgesetzt, Rest offen) · `open` · `blocked` 
 | W15.18 Daily Action Center | P2 | done | 10, 16 | | actions.test (4), UI-Regressionen 38/0 | priorisiert, dedupliziert, mit Grund/Stand/Link; keine Ausführung |
 | W15.19 Spieltagsbereitschaft | P2 | done | 18 | | check_w15_readiness 12, Smoke, UI-Regressionen 38/0 | harte Risiken getrennt, kein Score bei hartem Risiko |
 | W15.20 Spielerbewertung | P2 | done | 10 | | check_w15_player_rating 10, Smoke, alle Backend-Suites, UI-Regressionen 38/0 | analytisch; fehlende Daten benannt, nie geschätzt |
-| W15.21 Transferziele/Kaderplanung | P2 | open | 20 | | | |
+| W15.21 Transferziele/Kaderplanung | P2 | done | 20 | | check_w15_squad_plan 14, Smoke (+6), squadPlan.test (2), Migration, PG-Settings 24, UI-Regressionen 38/0 | neue Tabelle transfertarget; nur Analyse, nichts an Kickbase |
 | W15.22 Multi-Liga-Cockpit | P2 | open | 02 | | | |
 | W15.23–W15.26 Trading | P2 | open | 07 | | | nur What-if/Shadow |
 | W15.27–W15.29 Perf/Betrieb | P1/P2 | open | – | | | |
@@ -367,3 +367,23 @@ Geprüft wurden nur Kombinationen ohne bisherigen Test. Vorhanden und weiter gr�
 - **UI:** eine Zeile „Für dein Team“ in der Marktkarte, Hinweise als Tooltip. Keine Handelslogik, kein Flag nötig.
 - **Kosten:** eine zusätzliche DB-Abfrage (eigene Spieler) je Marktaufruf; Kontext lädt eigene Spieler mit.
 - **Tests:** `check_w15_player_rating` (10: Fit, fehlender Kader/Einsatz/Spielplan, Unsicherheitsstufen, Preis 0, Vereinslimit, Deterministik), Smoke (`rating` an jedem Marktspieler), UI-Regressionen 38/0, Sichtprüfung 390 px.
+
+## W15.21 – Transferziele und Kaderplanung
+
+- **Befund:** Watchlist (Kickbase), Auto-Scouting und Planer gab es bereits. Es fehlten aber:
+  - persönliche Prioritäten;
+  - eine Ableitung, welche Positionen Bedarf haben;
+  - was die Wunschspieler zusammen kosten, gemessen am Kontostand;
+  - wer einen Ausfall ersetzt.
+- **Lösung:** `core/squad_plan.py` (rein, deterministisch) und `Insights.squad_plan()`. Neu sind `GET /api/squad-plan` und `PUT /api/squad-plan/targets/{id}` (Priorität 1–3).
+  - **Wunschspieler** = Kickbase-Watchlist, keine zweite Liste. Die Priorität (Muss/Wunsch/Vielleicht, ohne Eintrag „Wunsch“) wird je Nutzer und Liga in der neuen Tabelle `transfertarget` gespeichert (einzige Migration, über `create_all`). Beim Entfernen von der Watchlist wird sie gelöscht.
+  - **Zielpositionen:** Eine Position hat eine Lücke, wenn weniger fitte Spieler da sind als die kleinste Reihe aller Formationen; sie ist dünn ohne Reservisten. Zusätzlich zählt jede Position, auf der ein Wunschspieler die Elf verbessert (Fit wie W15.20).
+  - **Mehrspieltag:** Mittel der nächsten 3 Spiele je Ziel (`ahead`).
+  - **Kapitalbedarf:** kumuliert je Priorität. Unbekannte Preise werden gezählt, nicht als 0 gerechnet; ohne Kontostand ist die Lücke „unbekannt“. Eigene Watchlist-Spieler zählen nicht als Kauf.
+  - **Ersatz:** für jeden nicht einsetzbaren Kaderspieler der beste fitte Bankspieler und der beste verfügbare Wunschspieler seiner Position.
+- **UI:** Karte „Kaderplanung“ auf der Watchlist-Seite (wird nur dort geladen) mit Prioritätsauswahl. Keine Handelslogik, kein Flag.
+- **Kosten:** ein zusätzlicher Kickbase-Request (Watchlist) beim Öffnen der Watchlist-Seite → Kandidat für W15.27.
+- **Tests:**
+  - `check_w15_squad_plan` (14): Lücke/dünn, Reihenfolge, Fit, Kapital mit unbekanntem Preis/Kontostand, Ersatz, Deterministik;
+  - Smoke: Endpunkt, Priorität nur 1–3, Speicherung je Nutzer/Liga, Löschen beim Entfernen;
+  - `squadPlan.test`, Migration alter Release, PG-Settings, UI-Regressionen 38/0, Sichtprüfung 390 px.

@@ -56,7 +56,7 @@ from api.schemas import (
     ValueSplitOut,
     WatchedPlayerOut,
 )
-from core import achievements, analytics, auctions, coach, learning, player_rating
+from core import achievements, analytics, auctions, coach, learning, player_rating, squad_plan
 from db.models import (
     AchievementSnapshot,
     Battle,
@@ -76,6 +76,7 @@ from db.models import (
     SquadEntry,
     Team,
     Transfer,
+    TransferTarget,
     UserLeague,
 )
 from kickbase.models import ScoutedPlayer
@@ -869,6 +870,47 @@ class Insights:
             pos, e = expected[pid]
             weakest[pos] = min(weakest.get(pos, e), e)
         return weakest
+
+    def squad_plan(self, scouted: list[ScoutedPlayer]) -> dict:
+        """W15.21: target positions, wish players by priority, capital need and replacements for the
+        viewer. Wish players are the Kickbase watchlist; priorities are stored here, per user and league."""
+        squad = self._squad()
+        own_ids = [pid for pid, e in squad.items() if self.viewer_id and e.manager_id == self.viewer_id]
+        wish_ids = [entry.id for entry in scouted]
+        ids = list(dict.fromkeys([*own_ids, *wish_ids]))
+        players = {p.id: p for p in self.session.exec(select(Player).where(Player.id.in_(ids)))}
+        listings = self._market()
+        priorities = {
+            t.player_id: t.priority
+            for t in self.session.exec(select(TransferTarget).where(
+                TransferTarget.user_id == (self.viewer_id or ""), TransferTarget.league_id == self.league_id))
+        }
+        context = load_context(self.session, self.league.competition_id, ids, datetime.now(UTC))
+
+        def expected(p: Player) -> float:
+            return context.expectation(p.id, p.position, p.status, p.team_id, p.average_points).expected
+
+        def available(status: int) -> bool:
+            return coach.STATUS_AVAILABILITY.get(status, 0) > 0
+
+        members = [squad_plan.Member(p.id, p.position, expected(p), available(p.status), p.market_value)
+                   for pid in own_ids if (p := players.get(pid)) is not None]
+        targets = []
+        for entry in scouted:
+            p = players.get(entry.id)
+            listing = listings.get(entry.id)
+            price = (listing.price if listing and listing.price else None) or (p.market_value if p else round(entry.market_value)) or None
+            targets.append(squad_plan.Target(
+                entry.id, p.position if p else entry.position, priorities.get(entry.id, squad_plan.DEFAULT_PRIORITY),
+                expected(p) if p else None,
+                context.expectation_ahead(p.id, p.position, p.status, p.team_id, p.average_points) if p else None,
+                available(p.status if p else entry.status), price, listing is not None, owned=entry.id in own_ids,
+            ))
+        result = squad_plan.plan(members, targets, self.own_budget())
+        names = {entry.id: entry.last_name for entry in scouted}
+        names.update({pid: p.last_name for pid, p in players.items()})
+        result["names"] = names
+        return result
 
     def lost_auctions(self) -> list[LostAuctionOut]:
         """Auctions the viewer bid in and another manager won."""

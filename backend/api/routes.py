@@ -42,10 +42,12 @@ from api.schemas import (
     PlayerDetailOut,
     PlayerMatchesOut,
     PlayerOut,
+    SquadPlanOut,
     StatusOut,
     SyncRunOut,
     SyncStatus,
     SyncTriggerOut,
+    TargetPriorityIn,
     TeamOut,
     TransferOut,
     TurnoverOut,
@@ -57,7 +59,7 @@ from auth.accounts import Accounts, LoginError, Viewer
 from core import analytics, coach, data_quality
 from core.config import Settings
 from db import hold, trade_lock_name
-from db.models import League, LeagueSeason, SyncRun, UserLeague, utcnow
+from db.models import League, LeagueSeason, SyncRun, TransferTarget, UserLeague, utcnow
 from kickbase import KickbaseAuthError, KickbaseClient, KickbaseError
 from sync.scheduler import Scheduler
 from sync.service import SyncService
@@ -703,9 +705,43 @@ async def unwatch(
 ) -> WatchOut:
     """Removes a player from the viewer's watchlist at Kickbase."""
     await ask_kickbase(state, viewer, lambda client: client.remove_scouted_player(league_id, player_id))
+    ### W15.21: the priority goes with the wish player
+    with Session(state.engine) as session:
+        if (target := session.get(TransferTarget, (viewer.user_id, league_id, player_id))) is not None:
+            session.delete(target)
+            session.commit()
     if state.automation is not None:
         await asyncio.to_thread(state.automation.dismiss_scout, viewer.user_id, league_id, player_id)
     return WatchOut(watched=False)
+
+
+@router.get("/squad-plan", response_model=SquadPlanOut)
+async def squad_plan(state: StateDep, league: LeagueDep, viewer: ViewerDep) -> dict:
+    """W15.21: target positions, wish players (the Kickbase watchlist) by priority, capital need and
+    replacements. Analytic only."""
+    scouted = await ask_kickbase(state, viewer, lambda client: client.scouted_players(league.id))
+
+    def build() -> dict:
+        with Session(state.engine) as session:
+            return insights(state, session, league, viewer).squad_plan(scouted.players)
+
+    return await asyncio.to_thread(build)
+
+
+@router.put("/squad-plan/targets/{player_id}", response_model=TargetPriorityIn)
+def set_target_priority(
+    state: StateDep, league_id: LeagueIdDep, viewer: ViewerDep, player_id: PlayerIdPath, body: TargetPriorityIn
+) -> TargetPriorityIn:
+    """W15.21: the personal priority of a wish player. Stored here only, idempotent."""
+    with Session(state.engine) as session:
+        row = session.get(TransferTarget, (viewer.user_id, league_id, player_id))
+        if row is None:
+            row = TransferTarget(user_id=viewer.user_id, league_id=league_id, player_id=player_id)
+        row.priority = body.priority
+        row.updated_at = utcnow()
+        session.add(row)
+        session.commit()
+    return body
 
 
 @router.get("/live/players/{player_id}", response_model=LivePlayerOut)
