@@ -2,10 +2,11 @@
  * UI components for the frontend, including cards, headers, buttons, badges, segmented controls, and chips.
 */
 
-import { AlertTriangle, Inbox, Loader2, RefreshCw, Search, X } from "lucide-react"
+import { AlertTriangle, CircleHelp, Clock, FlaskConical, Inbox, Loader2, PauseCircle, RefreshCw, Search, X } from "lucide-react"
 import type { ButtonHTMLAttributes, ComponentProps, CSSProperties, ReactNode } from "react"
 import { ApiError } from "@/api/client"
 import { cn } from "@/lib/cn"
+import { STATE_LABEL, type UiState } from "@/lib/uiState"
 
 export function Card({ className, ...props }: ComponentProps<"section">) {
   return <section className={cn("rounded-2xl border border-line bg-surface shadow-xs", className)} {...props} />
@@ -273,7 +274,30 @@ export function ErrorState({ error, onRetry }: { error: unknown; onRetry?: () =>
   )
 }
 
-/** Renders loading and error states of a query, and `children` once the data is there */
+const STATE_ICON = { stale: Clock, paused: PauseCircle, unknown: CircleHelp, demo: FlaskConical, error: AlertTriangle } as const
+
+/** W15.16: a state of the shown data in words and with an icon, never by colour alone */
+export function StateNote({ state, children, action, className }: {
+  state: "stale" | "paused" | "unknown" | "demo" | "error"
+  children: ReactNode
+  action?: ReactNode
+  className?: string
+}) {
+  const Icon = STATE_ICON[state]
+  return (
+    <div role={state === "error" || state === "stale" ? "status" : undefined}
+      className={cn("flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl border px-3 py-2 text-sm",
+        state === "error" ? "border-down/40 text-down" : state === "demo" ? "border-line text-muted" : "border-amber-500/40 text-amber-800 dark:text-amber-200", className)}>
+      <Icon className="size-4 shrink-0" aria-hidden />
+      <span className="font-semibold">{STATE_LABEL[state as UiState]}:</span>
+      <span className="min-w-0">{children}</span>
+      {action}
+    </div>
+  )
+}
+
+/** Renders loading and error states of a query, and `children` once the data is there. W15.16: when a
+ *  refresh failed, the last data stays visible but is marked as outdated, with a retry */
 export function QueryState<T>({
   query,
   children,
@@ -283,6 +307,16 @@ export function QueryState<T>({
   children: (data: T) => ReactNode
   skeleton?: ReactNode
 }) {
+  if (query.data !== undefined && query.error) {
+    return (
+      <>
+        <StateNote state="stale" className="mb-3" action={<Button size="sm" onClick={() => query.refetch()}>Erneut versuchen</Button>}>
+          Aktualisierung fehlgeschlagen, angezeigt wird der letzte geladene Stand.
+        </StateNote>
+        {children(query.data)}
+      </>
+    )
+  }
   if (query.data !== undefined) return <>{children(query.data)}</>
   if (query.error) return <ErrorState error={query.error} onRetry={() => query.refetch()} />
   return <>{skeleton ?? <TableSkeleton />}</>

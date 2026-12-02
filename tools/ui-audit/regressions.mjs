@@ -56,6 +56,32 @@ try {
   await page.waitForURL("**/login")
   assert.equal((await context.request.get(`${BASE}/api/auth/me`)).status(), 401)
   results.push({ regression: "logout network failure stays authenticated; successful 204 logs out", passed: true })
+  // W15.16: a failed refresh keeps the last data but says it is outdated; outdated league data is said on every page
+  await context.request.post(`${BASE}/api/auth/login`, { data: { email: "demo@demo.de", password: "demo" } })
+  await page.goto(BASE + "/markt", { waitUntil: "networkidle" })
+  let run = 1000
+  const marketUrl = url => url.pathname === "/api/market"
+  await page.route(marketUrl, route => route.fulfill({ status: 404, json: { detail: "weg" } }))
+  await page.route("**/api/status*", async route => {
+    const body = await (await route.fetch()).json()
+    body.sync.lastRun = { ...body.sync.lastRun, id: run++ }
+    body.sync.running = true
+    await route.fulfill({ json: body })
+  })
+  // The status is polled every 30 s; returning to the tab refetches it (stale after 5 s)
+  await page.waitForTimeout(5_500)
+  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")))
+  await page.getByText("Aktualisierung fehlgeschlagen, angezeigt wird der letzte geladene Stand.").waitFor({ timeout: 40_000 })
+  assert.ok(await page.locator("main table, main li").count() > 0, "the last data stays visible")
+  await page.unroute(marketUrl)
+  await page.unroute("**/api/status*")
+  await page.route("**/api/data-quality*", route => route.fulfill({ json: { at: "", blocking: ["deadline"], areas: [
+    { key: "deadline", label: "Deadline", source: "", status: "stale", safety: true, at: null, age_minutes: 900, max_age_minutes: 720, complete: null, text: "" }] } }))
+  await page.goto(BASE + "/spieler", { waitUntil: "networkidle" })
+  await page.getByText("Deadline: letzter vollständiger Stand vor 15 Std. Der Trader bietet bis dahin nicht auf Gewinn.").waitFor()
+  await page.unroute("**/api/data-quality*")
+  results.push({ regression: "stale states: failed refresh marked, outdated league data noted on every page", passed: true })
+
   // W15.15: the pitch upright and sideways: inside the screen, no overlapping slots, no cut names, at most
   // 400 px high when held sideways (before: 693 px on a 390 px screen; 740x360 still scrolls 30 px, a narrower
   // pitch overlaps the rows)

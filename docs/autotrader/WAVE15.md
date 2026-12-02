@@ -21,7 +21,8 @@ Status: `done` · `partial` (Teil umgesetzt, Rest offen) · `open` · `blocked` 
 | W15.13 Trader Control Center | P2 | done | 12 | | traderTabs.test (3), Smoke, UI-Regressionen 38/0 lokal (+1 Reiter-Regression) | 5 Reiter mit URL; Steuerzentrale oben; Push bei Handel |
 | W15.14 Strategie-UX | P2 | done | 13 | | strategyImpact.test (2), tsc, UI-Regressionen 38/0 | Einheit + Risikorichtung je Wert, Konflikte vor Übernahme |
 | W15.15 Mobile Aufstellung | P2 | done | 12 | | UI-Regression Spielfeld 9 Größen (hoch/quer), Regressionen 38/0 | quer: 693 → 390 px hoch, keine Überlappung |
-| W15.16–W15.17 UI | P2 | open | 02, 03 | | | |
+| W15.16 UI-Zustände | P2 | done | 12 | | uiState.test (3), UI-Regression Veraltet-Zustände, Regressionen 38/0 | fehlgeschlagener Refetch markiert; Ligadaten-Hinweis global |
+| W15.17 Interaktion/A11y | P2 | open | 12–16 | | | |
 | W15.18–W15.22 Manager | P2 | open | 10 | | | |
 | W15.23–W15.26 Trading | P2 | open | 07 | | | nur What-if/Shadow |
 | W15.27–W15.29 Perf/Betrieb | P1/P2 | open | – | | | |
@@ -288,3 +289,18 @@ Geprüft wurden nur Kombinationen ohne bisherigen Test. Vorhanden und weiter gr�
   - Spielfeld innerhalb des Bildschirms, keine überlappenden Plätze, keine abgeschnittenen Namen;
   - quer höchstens 400 px hoch.
   - Lokal grün (38 Screens, 6 Regressionen, 0 Fehler). WebKit/iOS-Safe-Area nur über CI-`audit.mjs` (iPhone-Profile), lokal nicht ausgeführt.
+
+## W15.16 – Konsistente UI-Zustände
+
+- **Bestand:** Laden, Leer und Fehler laufen schon einheitlich über `QueryState`, `EmptyState` und `ErrorState`. Geld, Zahlen und Datum formatiert zentral `lib/format.ts`; „–“ steht für unbekannt.
+- **Befunde:**
+  - **Veraltete Daten als aktuell:** Schlug eine Aktualisierung fehl (z. B. nach einem Sync), zeigte `QueryState` den alten Stand ohne jeden Hinweis.
+  - **Veraltete Ligadaten:** Sie waren nur auf der Statusseite erkennbar (Sync-Zeit), obwohl der Trader seit W15.10 dann nicht auf Gewinn bietet.
+  - **Nur Farbe:** Mobil war der Sync-Status nur ein farbiger Punkt; der Text war versteckt und nur als `title` vorhanden.
+- **Lösung:**
+  - `lib/uiState.ts`: ein Vokabular für Laden, Leer, Fehler, Veraltet, Pausiert, Unbekannt und Demo; `staleNotice()` formuliert den Ligadaten-Hinweis.
+  - `StateNote` (`ui.tsx`): Zustand immer als Wort plus Symbol, Farbe nur zusätzlich; `role=status` für Fehler und Veraltet.
+  - `QueryState`: Hat ein Refetch einen Fehler, aber es gibt Daten, erscheint „Veraltet: Aktualisierung fehlgeschlagen …“ mit „Erneut versuchen“ über dem letzten Stand.
+  - **AppShell:** Ist Kader, Transfermarkt oder Deadline laut `/api/data-quality` (W15.10) nicht frisch, steht über jeder Seite ein Hinweis mit Alter und Folge für den Trader.
+  - **Sync-Status:** mobil als Screenreader-Text (`sr-only`), nicht nur als Punkt.
+- **Tests:** `uiState.test.mjs` (3). Neue UI-Regression: Ein gemockter 404 beim Refetch zeigt den Hinweis und lässt die Daten stehen; eine veraltete Deadline zeigt den Hinweis auf einer beliebigen Seite. Regressionen lokal 38 Screens, 7 Regressionen, 0 Fehler.

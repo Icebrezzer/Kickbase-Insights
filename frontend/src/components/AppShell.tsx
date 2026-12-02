@@ -28,18 +28,19 @@ import {
 } from "lucide-react"
 import { Fragment, Suspense, useEffect, useRef, useState } from "react"
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router"
-import { useLeaguePreference, useLogout, useMe, useStatus } from "@/api/hooks"
+import { useDataQuality, useLeaguePreference, useLogout, useMe, useStatus } from "@/api/hooks"
 import type { League } from "@/api/types"
 import { cn } from "@/lib/cn"
 import { relativeTime } from "@/lib/format"
 import { useNow } from "@/lib/hooks"
 import { useLeague } from "@/lib/league"
 import { AREAS, areaOf, EXTRA_PATHS, QUICK_PATHS, showsLive } from "@/lib/navigation"
+import { staleNotice } from "@/lib/uiState"
 import { type Theme, useTheme } from "@/lib/theme"
 import { Avatar, KickbaseMark } from "./kickbase"
 import { PlayerSheet } from "./PlayerSheet"
 import { Sheet } from "./Sheet"
-import { Badge, Skeleton } from "./ui"
+import { Badge, Skeleton, StateNote } from "./ui"
 
 type NavItem = { to: string; label: string; icon: LucideIcon; end?: boolean }
 
@@ -105,6 +106,7 @@ export function AppShell() {
       <main className="px-4 pt-4 pb-28 sm:px-6 lg:ml-64 lg:px-8 lg:pt-8 lg:pb-12 2xl:px-10">
         <div className="mx-auto max-w-[1760px]">
           <SectionNav />
+          <StaleLeagueNote />
           {/* W15.02: a league switch starts the page afresh, so no draft, preview or open dialog carries over */}
           <div key={`${location.pathname}|${scope}`} className="animate-page-enter">
           <Suspense fallback={<PageSkeleton />}>
@@ -397,6 +399,14 @@ function BottomNav() {
   )
 }
 
+/** W15.16: outdated league data is said above every page, not only on the status page */
+function StaleLeagueNote() {
+  const quality = useDataQuality()
+  const text = staleNotice(quality.data?.areas)
+  if (!text) return null
+  return <StateNote state="stale" className="mb-4">{text} <Link to="/status" className="font-medium underline">Status</Link></StateNote>
+}
+
 /** Pulses while a real match of the current matchday is running; `label` names it for screen readers */
 function LiveDot({ className, label }: { className?: string; label?: boolean }) {
   const { data } = useStatus()
@@ -441,7 +451,8 @@ function SyncIndicator({ compact }: { compact?: boolean }) {
       )}
     >
       <span className={cn("size-2 shrink-0 rounded-full", dot)} />
-      <span className={cn("truncate", compact && "hidden sm:inline")}>{label}</span>
+      {/* W15.16: the state in words for screen readers too, the dot alone is only a colour */}
+      <span className={cn("truncate", compact && "sr-only sm:not-sr-only")}>{label}</span>
     </Link>
   )
 }
