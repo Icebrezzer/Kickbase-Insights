@@ -45,7 +45,7 @@ from api.schemas import (
     TraderOut,
 )
 from core import flags as feature_flags
-from core import strategy_config
+from core import strategy_config, strategy_health
 from core.trader import PLAYER_RULES, PROFILES, Learned, Options, check_player_rules
 from core.trader import profile as profile_options
 from db.models import UserAutomation, utcnow
@@ -497,6 +497,18 @@ async def trader_exits(state: StateDep, session: SessionDep, league_id: LeagueId
     if stage == feature_flags.OFF:
         return {"stage": stage}
     return {"stage": stage, **await asyncio.to_thread(_automation(state).trader.exit_plans, viewer.user_id, league_id)}
+
+
+@router.get("/automation/trader/health")
+async def trader_health(state: StateDep, session: SessionDep, league_id: LeagueIdDep, viewer: ViewerDep) -> dict:
+    """W15.26: strategy health check, behind the flag `strategy_health` (off: nothing computed). Findings
+    only; no setting is changed and no safety limit is ever suggested to be loosened."""
+    row = session.get(UserAutomation, (viewer.user_id, league_id))
+    stage = feature_flags.load(row.trader_flags if row else {})["strategy_health"]
+    if stage == feature_flags.OFF:
+        return {"stage": stage}
+    stats = await asyncio.to_thread(_automation(state).trader._stats, viewer.user_id, league_id)
+    return {"stage": stage, **strategy_health.assess(stats), "stats": stats}
 
 
 def _config_out(row) -> dict:

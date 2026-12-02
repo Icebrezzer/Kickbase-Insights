@@ -415,6 +415,16 @@ def main() -> None:
         check(client.get("/api/automation/trader").json() == trades_before, "W15.25: showing exits changes no trade")
         client.put("/api/automation/trader/flags", json={"flags": {"exit_strategies": "off"}})
 
+        ### W15.26: strategy health only with the flag, findings only
+        check(client.get("/api/automation/trader/health").json() == {"stage": "off"}, "W15.26: flag off, nothing computed")
+        settings_before = client.get("/api/automation/settings").json()
+        client.put("/api/automation/trader/flags", json={"flags": {"strategy_health": "shadow"}})
+        health = client.get("/api/automation/trader/health").json()
+        check(health.get("stage") == "shadow" and health["state"] in ("ok", "note", "warn") and isinstance(health["findings"], list),
+              f"W15.26: health check ({health.get('state')}, {[f['code'] for f in health.get('findings', [])]})")
+        check(client.get("/api/automation/settings").json() == settings_before, "W15.26: the check changes no setting")
+        client.put("/api/automation/trader/flags", json={"flags": {"strategy_health": "off"}})
+
         ### Exit system: a profit position bought three days ago is judged every round, and an exit
         ### verdict on an unprotected player becomes one sale
         bench_player = next(c for c in squad_x.players[::-1])

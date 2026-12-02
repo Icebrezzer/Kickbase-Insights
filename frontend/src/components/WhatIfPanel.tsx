@@ -1,4 +1,4 @@
-import { useCapital, useCombinations, useExitPlans } from "@/api/strategy"
+import { useCapital, useCombinations, useExitPlans, useStrategyHealth } from "@/api/strategy"
 import { Card, CardHeader, QueryState } from "@/components/ui"
 import { cn } from "@/lib/cn"
 import { compactMoney, decimal } from "@/lib/format"
@@ -11,6 +11,7 @@ import { BUCKET_LABEL, blockedText, comboText, perDayText } from "@/lib/whatIf"
 export function WhatIfPanel() {
   return (
     <>
+      <HealthCard />
       <CombinationsCard />
       <CapitalCard />
       <ExitsCard />
@@ -99,6 +100,37 @@ function CapitalCard() {
               {(data.surplus ?? []).length > 0 && (
                 <p className="text-xs text-muted">Überhang (über Startelf und Reserve): {data.surplus!.map((id) => data.names?.[id] ?? "Unbekannt").join(", ")}</p>
               )}
+            </>
+          )}
+        </QueryState>
+      </div>
+    </Card>
+  )
+}
+
+const HEALTH_LABEL = { ok: "Unauffällig", note: "Hinweise", warn: "Prüfen" } as const
+
+function HealthCard() {
+  const query = useStrategyHealth()
+  if (query.data?.stage === "off") return null
+  return (
+    <Card>
+      <CardHeader title="Strategie-Gesundheit" description="Befunde aus deinen Statistiken. Es wird nichts verstellt, Sicherheitsgrenzen bleiben." />
+      <div className="p-4 pt-3 text-sm sm:px-5">
+        <QueryState query={query}>
+          {(data) => (
+            <>
+              <p className={cn("font-medium", data.state === "warn" ? "text-down" : data.state === "ok" ? "text-up" : undefined)}>
+                {HEALTH_LABEL[data.state ?? "ok"]}
+              </p>
+              <ul className="mt-1 space-y-1.5">
+                {(data.findings ?? []).map((finding) => (
+                  <li key={finding.code}>
+                    <span className={cn(finding.severity === "warn" && "text-down")}>{finding.text}</span>
+                    <span className="block text-xs text-muted">{finding.check}</span>
+                  </li>
+                ))}
+              </ul>
             </>
           )}
         </QueryState>

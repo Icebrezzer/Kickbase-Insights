@@ -31,7 +31,7 @@ Status: `done` · `partial` (Teil umgesetzt, Rest offen) · `open` · `blocked` 
 | W15.23 Transferkombinationen | P2 | done | 07 | | check_w15_combinations 14, Smoke (+3), whatIf.test (2), alle Backend-Suites, Migration, UI-Regressionen 38/0 | Flag `transfer_combinations` (off); nur Anzeige, Trader liest es nie |
 | W15.24 Kapitaleffizienz | P2 | done | 07 | | check_w15_capital 13, Smoke (+3), whatIf.test (3), alle Backend-Suites, UI-Regressionen 38/0 | Flag `capital_efficiency` (off); nur Anzeige |
 | W15.25 Rollen/Ausstiege | P2 | done | 07 | | check_w15_exits 14, Smoke (+3), alle Backend-Suites inkl. Trader/Safety/Audit, Migration, UI-Regressionen 38/0 | Flag `exit_strategies` (off); Schwellen = `exit_reason` |
-| W15.26 Strategie-Gesundheit | P2 | open | 07 | | | nur What-if/Shadow |
+| W15.26 Strategie-Gesundheit | P2 | done | 07 | | check_w15_health 14, Smoke (+3), UI-Regressionen 38/0 | Flag `strategy_health` (off); nur Befunde, lockert nie eine Grenze |
 | W15.27–W15.29 Perf/Betrieb | P1/P2 | open | – | | | |
 | W15.30 Abschluss | P1 | open | alle | | | |
 
@@ -448,3 +448,16 @@ Geprüft wurden nur Kombinationen ohne bisherigen Test. Vorhanden und weiter gr�
 - **Tests:**
   - `check_w15_exits` (14): **Gegenprobe gegen `exit_reason`**: beim angezeigten Stop-/Trailing-Wert feuert der Trader, 10.000 € darüber nicht; dazu Restlaufzeit, kein Trailing ohne Gewinnhoch, Rollen, Schutz, Flag;
   - Smoke (+3), alle Backend-Suites inkl. Trader/Safety/Audit, Migration, Sichtprüfung (Demo ohne Trader-Runde: Hinweis).
+
+## W15.26 – Strategie-Gesundheitscheck (What-if)
+
+- **Befund:** Das Dashboard zeigte die Statistiken (Gewinnquote, Aufschlag, Ergebnis, Datenvollständigkeit, gestoppte Ideen, gefährdete Spieltage, Haltedauer, Rendite). Eine Einordnung, was davon zusammen nicht passt, fehlte.
+- **Lösung:** `core/strategy_health.py` (rein) liest `_stats` und liefert Befunde mit Schwere (Hinweis/Prüfen) und einer **Prüfrichtung**, aber keinen Einstellwert.
+  - **Befunde:** zu wenig Daten (unter 10 Auktionen oder 5 Verkäufen; dann kein Urteil aus Quoten); niedrige Gewinnquote; Überzahlen; negatives Ergebnis; unbekannte Ergebnisse; drohendes Minus; häufig gestoppt; langsames Kapital.
+  - **Sicherheit:** Bei Grenzen (Reserve, Stops, Risk Engine) sagt der Befund ausdrücklich „nicht lockern/aufweichen/senken“ (S1). Automatisch geändert wird nichts.
+  - **Flag `strategy_health`** (Standard `off`), Endpunkt `GET /api/automation/trader/health`, Karte im Experten-Reiter.
+- **Tests:** `check_w15_health` (14: gesund ohne Befund, wenig Daten ohne Urteil, jeder Befund einzeln, fehlende Statistik ohne erfundenen Befund, nur Befunde ohne Einstellwert, kein Vorschlag zum Lockern einer Sicherheitsgrenze, Flag, Trader liest nicht), Smoke (+3, Einstellungen unverändert), Sichtprüfung.
+
+### Gemeinsam für W15.23–W15.26
+
+Alle vier Analysen sind standardmäßig aus und werden dann nicht berechnet; jede Stufe ≠ off zeigt nur an. Die Planungsrunden lesen keines der Module (je Test geprüft). Ein Flag-Wechsel aktualisiert die Karten (gemeinsamer Query-Präfix `trader-whatif`).

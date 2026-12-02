@@ -59,6 +59,13 @@ export type ExitPlans = {
   players?: { player_id: string; name: string | null; value: number | null; verdict: string | null; role: string; strategy: string; triggers: ExitTrigger[]; protected: boolean }[]
 }
 
+/** W15.26: findings only; nothing here changes a setting */
+export type StrategyHealth = {
+  stage: FlagStage
+  state?: "ok" | "note" | "warn"
+  findings?: { code: string; severity: "note" | "warn"; text: string; check: string }[]
+}
+
 const json = (method: string, body: unknown): RequestInit => ({
   method,
   headers: { "Content-Type": "application/json" },
@@ -90,9 +97,11 @@ export const useSetTraderFlags = () =>
     "trader-whatif",
     "trader-whatif-capital",
     "trader-whatif-exits",
+    "trader-whatif-health",
   ])
 
 /** W15.23–26: the What-if analyses share one key prefix, so a flag change refreshes them */
+export const useStrategyHealth = () => useLeague<StrategyHealth>("trader-whatif-health", "/automation/trader/health")
 export const useExitPlans = () => useLeague<ExitPlans>("trader-whatif-exits", "/automation/trader/exits")
 export const useCapital = () => useLeague<CapitalView>("trader-whatif-capital", "/automation/trader/capital")
 export const useCombinations = () => useLeague<Combinations>("trader-whatif", "/automation/trader/combinations")
