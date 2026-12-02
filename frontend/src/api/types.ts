@@ -169,6 +169,23 @@ export type SquadPlan = {
   names: Record<string, string>
 }
 
+/** W15.22: one league of the user, read only; keys stay snake_case as the endpoint returns plain rows */
+export type CockpitLeague = {
+  league_id: string
+  name: string
+  inactive: boolean
+  mode: "off" | "dry_run" | "live"
+  budget: number | null
+  own_bids: number
+  own_bid_sum: number
+  unsettled: number
+  data_blocking: string[]
+  data_stale: string[]
+  deadline: string | null
+  deadline_soon: boolean
+  attention: string[]
+}
+
 export type Rival = {
   managerId: string
   name: string

@@ -8,6 +8,7 @@ import type {
   AutomationSettings,
   BidResult,
   BuyOption,
+  CockpitLeague,
   Learning,
   ManagerDetail,
   Rivals,
@@ -263,6 +264,12 @@ export function useWatch() {
   const add = useMutation({ mutationFn: change("PUT"), onSuccess: refresh })
   const remove = useMutation({ mutationFn: change("DELETE"), onSuccess: refresh })
   return { add, remove }
+}
+
+/** W15.22: all leagues of the user at a glance; only loaded with two or more leagues */
+export function useCockpit(enabled: boolean) {
+  const userId = useMe().data?.user.id ?? null
+  return useQuery({ queryKey: ["cockpit", userId], queryFn: () => api<CockpitLeague[]>("/cockpit"), enabled: enabled && userId !== null, staleTime: 60_000 })
 }
 
 export const useSquadPlan = () => useLeagueQuery<SquadPlan>(["squad-plan"], "/squad-plan")

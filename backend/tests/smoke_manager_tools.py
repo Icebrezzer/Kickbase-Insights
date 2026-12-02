@@ -157,6 +157,11 @@ def main() -> None:
         watch = client.get("/api/watchlist").json()
         check(all(pid in {w["id"] for w in watch} for pid in added), "added players are on the watchlist")
 
+        ### W15.22: the cockpit lists the viewer's leagues, each with its own mode
+        cockpit = client.get("/api/cockpit")
+        leagues = [r["league_id"] for r in cockpit.json()] if cockpit.status_code == 200 else []
+        check(leagues[:1] == ["4242"] and len(set(leagues)) == len(leagues), f"W15.22: cockpit ({cockpit.status_code} {leagues})")
+
         ### W15.21: squad planning over the watchlist, priorities stored per user and league
         plan = client.get("/api/squad-plan")
         check(plan.status_code == 200 and len(plan.json()["positions"]) == 4 and len(plan.json()["capital"]) == 3,

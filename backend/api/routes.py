@@ -17,7 +17,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response
 from sqlalchemy import Engine
-from sqlmodel import Session, select
+from sqlmodel import Session, func, select
 
 from api.insights import Insights
 from api.live import LiveService
@@ -57,9 +57,22 @@ from api.schemas import (
 )
 from auth.accounts import Accounts, LoginError, Viewer
 from core import analytics, coach, data_quality
+from core.cockpit import row as cockpit_row
 from core.config import Settings
+from core.trader import UNSETTLED
 from db import hold, trade_lock_name
-from db.models import League, LeagueSeason, SyncRun, TransferTarget, UserLeague, utcnow
+from db.models import (
+    Fixture,
+    League,
+    LeagueSeason,
+    MarketBid,
+    SyncRun,
+    TradeLog,
+    TransferTarget,
+    UserAutomation,
+    UserLeague,
+    utcnow,
+)
 from kickbase import KickbaseAuthError, KickbaseClient, KickbaseError
 from sync.scheduler import Scheduler
 from sync.service import SyncService
@@ -430,6 +443,37 @@ def league_quality(session: Session, league: League, user_id: str | None, now: d
 @router.get("/data-quality")
 def data_quality_view(session: SessionDep, league: LeagueDep, viewer: ViewerDep) -> dict:
     return league_quality(session, league, viewer.user_id, utcnow())
+
+
+@router.get("/cockpit")
+def cockpit(state: StateDep, session: SessionDep, viewer: ViewerDep) -> list[dict]:
+    """W15.22: one row per league of the viewer. Every value is read for exactly this user and league;
+    read only, the live switch stays per league in the trader settings."""
+    now = utcnow()
+    result = []
+    for league_id in viewer.league_ids:
+        league = session.get(League, league_id)
+        if league is None:
+            continue
+        member = session.get(UserLeague, (viewer.user_id, league_id))
+        settings = session.get(UserAutomation, (viewer.user_id, league_id))
+        bids = session.exec(select(MarketBid).where(MarketBid.user_id == viewer.user_id, MarketBid.league_id == league_id)).all()
+        unsettled = session.exec(select(func.count()).select_from(TradeLog).where(
+            TradeLog.user_id == viewer.user_id, TradeLog.league_id == league_id, TradeLog.status.in_(UNSETTLED))).one()
+        fixtures = [coach.FixtureInfo(f.day, f.kickoff, f.status, f.team1_id, f.team2_id, f.id)
+                    for f in session.exec(select(Fixture).where(Fixture.competition_id == league.competition_id))]
+        upcoming = coach.next_matchday(fixtures, now)
+        quality = league_quality(session, league, viewer.user_id, now)
+        result.append(cockpit_row(
+            now=now, league_id=league.id, name=league.name, inactive=bool(member and member.inactive),
+            server_on=state.settings.automation.trader, trader=bool(settings and settings.trader),
+            live=bool(settings and settings.trader_live), budget=member.budget if member else None,
+            own_bids=len(bids), own_bid_sum=sum(b.price for b in bids), unsettled=unsettled,
+            data_blocking=quality["blocking"],
+            data_stale=[a["label"] for a in quality["areas"] if a["status"] != "fresh"],
+            deadline=upcoming.deadline if upcoming else None,
+        ))
+    return result
 
 
 @router.get("/teams", response_model=list[TeamOut])

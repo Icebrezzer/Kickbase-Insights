@@ -4,6 +4,7 @@ import { Link } from "react-router"
 import { useBattles, useCoach, useDataQuality, useFixtures, useManagers, useMarket, usePlayers, useStatus, useTraderDashboard, useTransfers } from "@/api/hooks"
 import type { Manager, Player } from "@/api/types"
 import { Avatar, Delta, PlayerCell, TeamLogo } from "@/components/kickbase"
+import { CockpitCard } from "@/components/CockpitCard"
 import { MatchRow } from "@/components/matches"
 import { usePlayerSheet } from "@/components/PlayerSheet"
 import { Badge, Card, CardHeader, EmptyState, ErrorState, QueryState, Segmented, Skeleton, Stat } from "@/components/ui"
@@ -35,6 +36,8 @@ export default function Dashboard() {
       </div>
 
       <ActionCenter />
+
+      <CockpitCard />
 
       <OwnStats own={own} total={managers.data?.length} loading={managers.isPending} />
 

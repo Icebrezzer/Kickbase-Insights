@@ -27,7 +27,7 @@ Status: `done` · `partial` (Teil umgesetzt, Rest offen) · `open` · `blocked` 
 | W15.19 Spieltagsbereitschaft | P2 | done | 18 | | check_w15_readiness 12, Smoke, UI-Regressionen 38/0 | harte Risiken getrennt, kein Score bei hartem Risiko |
 | W15.20 Spielerbewertung | P2 | done | 10 | | check_w15_player_rating 10, Smoke, alle Backend-Suites, UI-Regressionen 38/0 | analytisch; fehlende Daten benannt, nie geschätzt |
 | W15.21 Transferziele/Kaderplanung | P2 | done | 20 | | check_w15_squad_plan 14, Smoke (+6), squadPlan.test (2), Migration, PG-Settings 24, UI-Regressionen 38/0 | neue Tabelle transfertarget; nur Analyse, nichts an Kickbase |
-| W15.22 Multi-Liga-Cockpit | P2 | open | 02 | | | |
+| W15.22 Multi-Liga-Cockpit | P2 | done | 02 | | check_w15_cockpit 16, Smoke, cockpit.test (2), UI-Regressionen 38/0 | nur Lesen; Modus je Liga, Server-Kill-Switch gewinnt; inaktive markiert |
 | W15.23–W15.26 Trading | P2 | open | 07 | | | nur What-if/Shadow |
 | W15.27–W15.29 Perf/Betrieb | P1/P2 | open | – | | | |
 | W15.30 Abschluss | P1 | open | alle | | | |
@@ -387,3 +387,19 @@ Geprüft wurden nur Kombinationen ohne bisherigen Test. Vorhanden und weiter gr�
   - `check_w15_squad_plan` (14): Lücke/dünn, Reihenfolge, Fit, Kapital mit unbekanntem Preis/Kontostand, Ersatz, Deterministik;
   - Smoke: Endpunkt, Priorität nur 1–3, Speicherung je Nutzer/Liga, Löschen beim Entfernen;
   - `squadPlan.test`, Migration alter Release, PG-Settings, UI-Regressionen 38/0, Sichtprüfung 390 px.
+
+## W15.22 – Multi-Liga-Cockpit
+
+- **Befund:** Pro Liga gab es Ligawechsel und „inaktiv“-Markierung (Nutzer/Liga). Ob in einer anderen Liga Handlungsbedarf besteht, war nur durch Umschalten zu sehen: Probelauf oder live, unbestätigte Aktionen, Daten, Kontostand. Der Live-Schalter liegt bereits je Nutzer und Liga (`UserAutomation`-PK); einen gemeinsamen Schalter gibt es nicht und gibt es auch weiterhin nicht.
+- **Lösung:** `core/cockpit.py` (rein) und `GET /api/cockpit`. Eine Zeile je Liga des Viewers (`viewer.league_ids`); jeder Wert wird mit `user_id` **und** `league_id` gelesen:
+  - Modus (aus/Probelauf/live; der Server-Kill-Switch gewinnt);
+  - Kontostand (unbekannt bleibt unbekannt);
+  - eigene Gebote und Summe;
+  - unbestätigte Aktionen (`UNSETTLED`);
+  - Datenqualität (W15.10);
+  - nächste Deadline.
+  - Hinweise: unbestätigte Aktionen, blockierende Daten, Kontostand unbekannt/negativ, Gebote über dem Kontostand. Inaktive Ligen werden gelistet und markiert, melden aber nichts.
+- **UI:** Karte „Deine Ligen“ auf „Heute“, nur bei ≥ 2 Ligen (sonst keine Abfrage). Ein Tipp öffnet die Liga; es wird nichts geschaltet. Query-Key enthält die Nutzer-ID.
+- **Tests:**
+  - `check_w15_cockpit` (16): zwei Nutzer × drei Ligen, fremde Liga unsichtbar, Gebote/Konto/unbestätigte Aktionen je Nutzer und Liga, Modus je Liga, Kill-Switch, inaktive Liga;
+  - Smoke, `cockpit.test`, UI-Regressionen 38/0, Sichtprüfung 390 px (Demo hat 2 Ligen).
