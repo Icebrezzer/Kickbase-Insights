@@ -133,7 +133,8 @@ export function DataTable<T>({
                           type="button"
                           onClick={header.column.getToggleSortingHandler()}
                           className={cn(
-                            "inline-flex items-center gap-1 hover:text-fg",
+                            // W15.17: at least 24 px to tap (WCAG 2.5.8)
+                            "inline-flex min-h-6 items-center gap-1 hover:text-fg",
                             meta?.align === "right" && "flex-row-reverse text-right",
                             sorted && "text-fg",
                           )}

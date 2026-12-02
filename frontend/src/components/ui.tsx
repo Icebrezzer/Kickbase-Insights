@@ -102,12 +102,27 @@ export function Segmented<T extends string>({
   return (
     <div className={className}>
       {/* Wraps on narrow screens instead of scrolling sideways, so every option stays in view */}
-      <div role="tablist" className="inline-flex max-w-full flex-wrap gap-1 rounded-xl border border-line bg-surface-2 p-1">
+      {/* W15.17: the tab pattern: arrow keys, Home and End move the choice, Tab leaves the row */}
+      <div
+        role="tablist"
+        className="inline-flex max-w-full flex-wrap gap-1 rounded-xl border border-line bg-surface-2 p-1"
+        onKeyDown={(event) => {
+          const index = options.findIndex((option) => option.value === value)
+          const next = { ArrowRight: index + 1, ArrowDown: index + 1, ArrowLeft: index - 1, ArrowUp: index - 1, Home: 0, End: options.length - 1 }[event.key]
+          if (next === undefined) return
+          event.preventDefault()
+          const target = options[(next + options.length) % options.length]
+          onChange(target.value)
+          const buttons = event.currentTarget.querySelectorAll<HTMLButtonElement>("[role=tab]")
+          buttons[(next + options.length) % options.length]?.focus()
+        }}
+      >
         {options.map((option) => (
           <button
             key={option.value}
             type="button"
             role="tab"
+            tabIndex={value === option.value ? 0 : -1}
             aria-selected={value === option.value}
             onClick={() => onChange(option.value)}
             className={cn(

@@ -264,7 +264,7 @@ function MiniTable({ managers }: { managers?: Manager[] }) {
       <CardHeader
         title="Tabelle"
         action={
-          <Link to="/liga" className="inline-flex items-center gap-1 text-sm font-medium text-accent hover:underline">
+          <Link to="/liga" className="inline-flex min-h-6 items-center gap-1 text-sm font-medium text-accent hover:underline">
             Liga <ArrowRight className="size-3.5" />
           </Link>
         }
@@ -275,7 +275,7 @@ function MiniTable({ managers }: { managers?: Manager[] }) {
             <li key={manager.id} className={cn("flex items-center gap-3 px-4 py-2.5 sm:px-5", manager.isSelf && "bg-accent-soft/50")}>
               <span className="w-5 text-right text-sm font-semibold text-muted tabular-nums">{manager.placement ?? index + 1}</span>
               <Avatar name={manager.name} image={manager.image} size={28} />
-              <Link to={`/liga/manager/${manager.id}`} className="min-w-0 flex-1 truncate text-sm font-medium hover:text-accent">
+              <Link to={`/liga/manager/${manager.id}`} className="min-h-6 min-w-0 flex-1 truncate py-0.5 text-sm font-medium hover:text-accent">
                 {manager.name}
               </Link>
               <span className="text-right text-sm tabular-nums">
@@ -299,7 +299,7 @@ function Matchday() {
       <CardHeader
         title={query.data?.day ? `${query.data.day}. Spieltag` : "Spieltag"}
         action={
-          <Link to="/live" className="inline-flex items-center gap-1 text-sm font-medium text-accent hover:underline">
+          <Link to="/live" className="inline-flex min-h-6 items-center gap-1 text-sm font-medium text-accent hover:underline">
             Live <ArrowRight className="size-3.5" />
           </Link>
         }
@@ -330,7 +330,7 @@ function RecentTransfers() {
       <CardHeader
         title="Letzte Transfers"
         action={
-          <Link to="/transfers?tab=feed" className="inline-flex items-center gap-1 text-sm font-medium text-accent hover:underline">
+          <Link to="/transfers?tab=feed" className="inline-flex min-h-6 items-center gap-1 text-sm font-medium text-accent hover:underline">
             Alle <ArrowRight className="size-3.5" />
           </Link>
         }
@@ -378,7 +378,7 @@ function BattleLeaders() {
         title="Battles"
         description="Wer gerade vorne liegt"
         action={
-          <Link to="/liga?tab=battles" className="inline-flex items-center gap-1 text-sm font-medium text-accent hover:underline">
+          <Link to="/liga?tab=battles" className="inline-flex min-h-6 items-center gap-1 text-sm font-medium text-accent hover:underline">
             Alle <ArrowRight className="size-3.5" />
           </Link>
         }

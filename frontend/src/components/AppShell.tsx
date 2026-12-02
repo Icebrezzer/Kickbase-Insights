@@ -85,6 +85,7 @@ export function AppShell() {
   const [leaguesOpen, setLeaguesOpen] = useState(false)
   const location = useLocation()
   const { league, scope } = useLeague()
+  const calm = location.pathname === "/live" || areaOf(location.pathname)?.key === "trader"
   useSyncWatcher()
 
   // Close the sheets whenever navigation happens or the league changes
@@ -108,7 +109,8 @@ export function AppShell() {
           <SectionNav />
           <StaleLeagueNote />
           {/* W15.02: a league switch starts the page afresh, so no draft, preview or open dialog carries over */}
-          <div key={`${location.pathname}|${scope}`} className="animate-page-enter">
+          {/* W15.17: no entrance animation in the live and trading views, they refresh while being watched */}
+          <div key={`${location.pathname}|${scope}`} className={cn(!calm && "animate-page-enter")}>
           <Suspense fallback={<PageSkeleton />}>
             <Outlet />
           </Suspense>

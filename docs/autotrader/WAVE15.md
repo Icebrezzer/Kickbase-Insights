@@ -22,7 +22,7 @@ Status: `done` · `partial` (Teil umgesetzt, Rest offen) · `open` · `blocked` 
 | W15.14 Strategie-UX | P2 | done | 13 | | strategyImpact.test (2), tsc, UI-Regressionen 38/0 | Einheit + Risikorichtung je Wert, Konflikte vor Übernahme |
 | W15.15 Mobile Aufstellung | P2 | done | 12 | | UI-Regression Spielfeld 9 Größen (hoch/quer), Regressionen 38/0 | quer: 693 → 390 px hoch, keine Überlappung |
 | W15.16 UI-Zustände | P2 | done | 12 | | uiState.test (3), UI-Regression Veraltet-Zustände, Regressionen 38/0 | fehlgeschlagener Refetch markiert; Ligadaten-Hinweis global |
-| W15.17 Interaktion/A11y | P2 | open | 12–16 | | | |
+| W15.17 Interaktion/A11y | P2 | done | 12–16 | | UI-Regressionen 38 Screens / 8 Regressionen / 0 Fehler (lokal, Chromium) | Pfeiltasten in Reitern, 24-px-Ziele, keine Einblendanimation in Live/Trader |
 | W15.18–W15.22 Manager | P2 | open | 10 | | | |
 | W15.23–W15.26 Trading | P2 | open | 07 | | | nur What-if/Shadow |
 | W15.27–W15.29 Perf/Betrieb | P1/P2 | open | – | | | |
@@ -304,3 +304,20 @@ Geprüft wurden nur Kombinationen ohne bisherigen Test. Vorhanden und weiter gr�
   - **AppShell:** Ist Kader, Transfermarkt oder Deadline laut `/api/data-quality` (W15.10) nicht frisch, steht über jeder Seite ein Hinweis mit Alter und Folge für den Trader.
   - **Sync-Status:** mobil als Screenreader-Text (`sr-only`), nicht nur als Punkt.
 - **Tests:** `uiState.test.mjs` (3). Neue UI-Regression: Ein gemockter 404 beim Refetch zeigt den Hinweis und lässt die Daten stehen; eine veraltete Deadline zeigt den Hinweis auf einer beliebigen Seite. Regressionen lokal 38 Screens, 7 Regressionen, 0 Fehler.
+
+## W15.17 – Interaktions- und Accessibility-Tests
+
+- **Befunde (gemessen, 390 px):**
+  - **Zu kleine Ziele (WCAG 2.5.8, unter 24 px):** Sortierknöpfe der Tabellen (16 px), `<summary>`-Zeilen (20 px), Manager- und „Alle“/„Live“-Links auf „Heute“ (20 px).
+  - **Reiter ohne Pfeiltasten:** Die Reiterleisten (`Segmented`, `role=tablist`) reagierten nicht auf Pfeiltasten, jeder Reiter war ein eigener Tab-Stopp.
+  - **Einblendanimation:** Sie lief auch in Live- und Trader-Ansicht.
+- **Lösung:**
+  - `Segmented` folgt dem ARIA-Tab-Muster: Pfeiltasten, Home und End; nur der gewählte Reiter ist im Tab-Fluss.
+  - Mindesthöhe 24 px für Tabellenkopf-Knöpfe, `summary` und die Links; keine Einblendanimation unter `/live` und im Trader-Bereich. `prefers-reduced-motion` gilt weiter global.
+- **Tests:** neue Interaktions-Regression in `tools/ui-audit/regressions.mjs`, Desktop und Mobil:
+  - **Tastatur:** Pfeil und End wechseln Reiter samt URL; der Fokus ist sichtbar.
+  - **Speichern:** Ein Schalter bleibt nach Neuladen gespeichert. Ein 409 zeigt „Nicht gespeichert“ und ändert nichts; danach wird zurückgestellt.
+  - **Menü-Dialog:** Der Fokus geht hinein, Escape schließt, der Fokus kehrt zum Auslöser zurück; Finanzen steht oben.
+  - **Ligawechsel:** Der Kopf zeigt die andere Liga; danach wird zurückgewechselt.
+  - **Ziele:** keine unter 24 px auf 9 Seiten; Links im Fließtext und visuell versteckte Eingaben sind ausgenommen.
+- **Lokal ausgeführt (Chromium):** 38 Screens, 8 Regressionen, 0 Fehler. `audit.mjs` (WebKit/iPhone/iPad) lokal **nicht ausgeführt**, nur in CI.

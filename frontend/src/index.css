@@ -105,6 +105,10 @@
 }
 
 @layer base {
+  /* W15.17: every disclosure row is at least 24 px to tap (WCAG 2.5.8) */
+  summary {
+    min-height: 1.5rem;
+  }
   html {
     -webkit-tap-highlight-color: transparent;
     text-size-adjust: 100%;

@@ -82,6 +82,77 @@ try {
   await page.unroute("**/api/data-quality*")
   results.push({ regression: "stale states: failed refresh marked, outdated league data noted on every page", passed: true })
 
+  // W15.17: real interactions: keyboard, dialog focus, saving and its error, league switch, touch targets, calm views
+  await context.request.post(`${BASE}/api/auth/login`, { data: { email: "demo@demo.de", password: "demo" } })
+  await page.goto(BASE + "/automatik", { waitUntil: "networkidle" })
+  await page.getByRole("tab", { name: "Übersicht", exact: true }).focus()
+  await page.keyboard.press("ArrowRight")
+  await page.waitForURL(url => url.searchParams.get("bereich") === "handel")
+  assert.equal(await page.evaluate(() => document.activeElement?.textContent), "Handel", "arrow key moves focus with the choice")
+  await page.keyboard.press("End")
+  await page.waitForURL(url => url.searchParams.get("bereich") === "experten")
+  assert.notEqual(await page.evaluate(() => getComputedStyle(document.activeElement).outlineStyle), "none", "keyboard focus is visible")
+  assert.equal(await page.locator(".animate-page-enter").count(), 0, "no entrance animation in the trader view")
+
+  // Saving: a switch persists; a conflict says "nicht gespeichert" and shows the stored state
+  await page.goto(BASE + "/automatik?bereich=handel", { waitUntil: "networkidle" })
+  const sell = page.getByRole("switch").nth(3)
+  const before = await sell.getAttribute("aria-checked")
+  const saved = page.waitForResponse(r => r.url().includes("/api/automation/settings") && r.request().method() === "PUT")
+  await sell.click()
+  assert.equal((await saved).status(), 200)
+  await page.reload({ waitUntil: "networkidle" })
+  assert.notEqual(await page.getByRole("switch").nth(3).getAttribute("aria-checked"), before, "the change is stored")
+  await page.route(url => url.pathname === "/api/automation/settings", route => route.request().method() === "PUT"
+    ? route.fulfill({ status: 409, json: { detail: "Die Einstellungen wurden inzwischen woanders geändert." } }) : route.continue())
+  await page.getByRole("switch").nth(3).click()
+  await page.getByRole("alert").filter({ hasText: "Nicht gespeichert" }).waitFor()
+  await page.unrouteAll({ behavior: "wait" })
+  await page.reload({ waitUntil: "networkidle" })
+  assert.notEqual(await page.getByRole("switch").nth(3).getAttribute("aria-checked"), before, "a refused save changes nothing")
+  await page.getByRole("switch").nth(3).click() // back to the start
+  await page.waitForResponse(r => r.url().includes("/api/automation/settings") && r.request().method() === "PUT")
+
+  // Mobile: the menu is a dialog that takes the focus and gives it back; the league switch reaches every page
+  const mobile = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: "block", hasTouch: true, isMobile: true })
+  await mobile.route("**/*", route => new URL(route.request().url()).origin === BASE ? route.continue() : route.abort())
+  await mobile.request.post(`${BASE}/api/auth/login`, { data: { email: "demo@demo.de", password: "demo" } })
+  const touch = await mobile.newPage()
+  await touch.goto(BASE + "/", { waitUntil: "networkidle" })
+  const menu = touch.getByRole("button", { name: "Weitere Bereiche und Einstellungen" })
+  await menu.click()
+  await touch.getByRole("dialog", { name: "Mehr" }).waitFor()
+  assert.ok(await touch.evaluate(() => !!document.activeElement?.closest("[role=dialog]")), "focus moves into the dialog")
+  assert.equal(await touch.getByRole("dialog", { name: "Mehr" }).getByRole("link").first().textContent(), "Finanzen", "finances first in the menu")
+  await touch.keyboard.press("Escape")
+  await touch.getByRole("dialog").waitFor({ state: "detached" })
+  assert.equal(await touch.evaluate(() => document.activeElement?.getAttribute("aria-label")), "Weitere Bereiche und Einstellungen", "focus returns to the menu button")
+  const first = await touch.locator("header").innerText()
+  await touch.getByRole("button", { name: "Liga wechseln" }).click()
+  const other = touch.getByRole("dialog", { name: "Liga wechseln" }).locator("button[aria-pressed=false]").first()
+  await other.click()
+  await touch.getByRole("dialog").waitFor({ state: "detached" })
+  await touch.waitForLoadState("networkidle")
+  assert.notEqual(await touch.locator("header").innerText(), first, "the header shows the other league")
+  await touch.getByRole("button", { name: "Liga wechseln" }).click()
+  await touch.getByRole("dialog", { name: "Liga wechseln" }).locator("button[aria-pressed=false]").first().click()
+  await touch.getByRole("dialog").waitFor({ state: "detached" })
+
+  // Touch targets of at least 24 px (WCAG 2.5.8); links inside running text and visually hidden inputs are exempt
+  for (const route of ["/", "/spieltag", "/markt", "/automatik", "/automatik?bereich=handel", "/planer", "/liga", "/live", "/transfers"]) {
+    await touch.goto(BASE + route, { waitUntil: "networkidle" })
+    const small = await touch.evaluate(() => [...document.querySelectorAll("button, a[href], select, input, [role=tab], summary")].filter(e => {
+      const r = e.getBoundingClientRect()
+      if (r.width <= 1 || r.height <= 1 || Math.min(r.width, r.height) >= 24) return false
+      if (e.tagName === "A" && getComputedStyle(e).display === "inline") return false
+      const label = e.closest("label")
+      return !(label && Math.min(label.getBoundingClientRect().width, label.getBoundingClientRect().height) >= 24)
+    }).map(e => `${e.tagName} ${(e.getAttribute("aria-label") || e.textContent || "").trim().slice(0, 30)}`))
+    assert.deepEqual(small, [], `${route}: touch targets below 24 px`)
+  }
+  await mobile.close()
+  results.push({ regression: "interactions: arrow keys in tabs, visible focus, save and refused save, menu dialog focus, league switch, touch targets, no animation in trader views", passed: true })
+
   // W15.15: the pitch upright and sideways: inside the screen, no overlapping slots, no cut names, at most
   // 400 px high when held sideways (before: 693 px on a 390 px screen; 740x360 still scrolls 30 px, a narrower
   // pitch overlaps the rows)
