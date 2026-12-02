@@ -14,7 +14,7 @@ Status: `done` · `partial` (Teil umgesetzt, Rest offen) · `open` · `blocked` 
 | W15.06 Limits | P1 | done | 01 |  | check_w15_limits 12, Finance/Stress/Rotation/W14-Finance (Fixture), Safety, Smoke | Risk Engine nur min(persönlich, hart); CLUB_UNKNOWN neu |
 | W15.07 Evidenzmodell | P1 | open | 04 | | | |
 | W15.08 Verspätete Transfers | P1 | open | 07 | | | |
-| W15.09 Lernstichprobe | P1 | open | – | | | |
+| W15.09 Lernstichprobe | P1 | done | – |  | check_w15_sample 10 (SQLite) / 11 (PG), Pipeline, W14-Learning, Adaptive | deterministisch, geschichtet nach Tag × Preisklasse × Entscheidung |
 | W15.10 Datenqualität | P1 | open | – | | | |
 | W15.11 Lernvalidierung | P1 | open | 09 | | | reale Validierung datenabhängig |
 | W15.12–W15.17 UI | P2 | open | 02, 03 | | | |
@@ -149,3 +149,19 @@ Geprüft wurden nur Kombinationen ohne bisherigen Test. Vorhanden und weiter gr�
 - **Tests:**
   - `check_w15_limits` mit 12 Prüfungen: persönlich lockerer oder strenger, geändertes Serverlimit, unbekanntes Limit, offene Gebote, mehrere gleichzeitige Zuschläge, vierter Vereinsspieler, unbekannter Verein.
   - In vier Finanz-Fixtures füllt `club_of` die Listungen jetzt wie der echte Trader. An den Erwartungen der Tests hat sich nichts geändert.
+
+## W15.09 – Deterministische Lernstichprobe
+
+- **Befund:** `observations()` las Snapshots mit `.limit(5000)` ohne Sortierung. Bei mehr als 5.000 analysierten Auktionen entschied die Datenbank, welche Auktionen in Lernvorschläge eingingen. Das Ergebnis hing von SQLite oder PostgreSQL und von der Einfügereihenfolge ab. Außerdem fehlte die Abdeckung der Papier-Trades für nicht gelesene Auktionen, sodass diese doppelt zählen konnten.
+- **Lösung:**
+  - Erst die Schlüssel aller analysierten Auktionen lesen. Daraus entsteht die Abdeckung der Papier-Trades, unabhängig von der Stichprobe.
+  - `sample_keys()` wählt reproduzierbar höchstens 5.000 aus.
+    - Die Schichten sind Marktwerttag × Preisklasse × Entscheidung (`reason`).
+    - Sie werden reihum bedient, innerhalb einer Schicht nach stabilem CRC32-Hash der Auktion.
+    - Ruhige Tage bleiben so vollständig erhalten; die Auswahl sind weder einfach die neuesten noch die ältesten Auktionen.
+  - Volle Zeilen werden sortiert und gestreamt gelesen (`yield_per`). Papier-Trades sind sortiert.
+  - Unterhalb des Limits ändert sich nichts außer der Reihenfolge.
+- **Tests:** `check_w15_sample` mit 6.200 Auktionen über 30 Tage:
+  - gleiche Auswahl bei umgekehrter und zufälliger Einfügereihenfolge;
+  - alle Tage, Preisklassen und Entscheidungen bleiben erhalten;
+  - identisch auf SQLite und PostgreSQL 16 (lokal ausgeführt).

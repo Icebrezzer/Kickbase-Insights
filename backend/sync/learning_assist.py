@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import logging
 import uuid
+import zlib
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
@@ -40,26 +41,68 @@ def _state_key(league_id: str, user_id: str) -> str:
     return f"learning-auto:{league_id}:{user_id}"
 
 
+### W15.09: at most this many analysed auctions feed one evaluation
+SAMPLE_LIMIT = 5000
+
+
+def sample_keys(rows: list[tuple[str, str, datetime, int, str]], limit: int = SAMPLE_LIMIT) -> list[tuple[str, str]]:
+    """W15.09: a reproducible choice of at most `limit` auctions from `(player, auction, first seen, value,
+    reason)`. The same rows give the same choice in any insert order and on any database. Above the limit
+    every market value day, price class and decision (reason) keeps its share: strata are served in turn,
+    and within one the order is a stable hash of the auction, not the newest or the oldest."""
+    keys = sorted({(r[0], r[1]): r for r in rows}.values(), key=lambda r: (r[0], r[1]))
+    if len(keys) <= limit:
+        return [(r[0], r[1]) for r in keys]
+    from core import coach
+
+    strata: dict[tuple, list[tuple[str, str]]] = {}
+    for player, auction, seen, value, reason in keys:
+        stratum = (analytics.market_value_day(seen), coach.price_class(value or 0), reason or "")
+        strata.setdefault(stratum, []).append((player, auction))
+    queues = [sorted(members, key=lambda k: (zlib.crc32(f"{k[0]}@{k[1]}".encode()), k)) for _, members in sorted(strata.items())]
+    chosen: list[tuple[str, str]] = []
+    depth = 0
+    while len(chosen) < limit:
+        for queue in queues:
+            if depth < len(queue):
+                chosen.append(queue[depth])
+                if len(chosen) == limit:
+                    break
+        depth += 1
+    return sorted(chosen)
+
+
 def observations(session: Session, league_id: str, user_id: str, since: datetime) -> list[dict]:
     """W14.08: one learning observation per auction. Shadow intelligence 2.0 (snapshot and its analysis)
     first; an older paper trade only when no analysed snapshot covers the same player and listing. Real
-    outcomes (own purchase, real lost bid) are marked as such; hypothetical gains are never realized ones."""
+    outcomes (own purchase, real lost bid) are marked as such; hypothetical gains are never realized ones.
+    W15.09: above SAMPLE_LIMIT analysed auctions a reproducible, stratified sample (`sample_keys`); every
+    analysed auction still covers its paper trades, sampled or not."""
     from core.shadow_intelligence import classify
     from db.models import DecisionSnapshot, ShadowAnalysis
 
     out: list[dict] = []
     covered: dict[str, list[tuple[datetime | None, datetime | None]]] = {}
-    pairs = session.exec(select(DecisionSnapshot, ShadowAnalysis).join(ShadowAnalysis, (DecisionSnapshot.user_id == ShadowAnalysis.user_id)
-        & (DecisionSnapshot.league_id == ShadowAnalysis.league_id) & (DecisionSnapshot.player_id == ShadowAnalysis.player_id)
-        & (DecisionSnapshot.auction == ShadowAnalysis.auction)).where(
-        DecisionSnapshot.user_id == user_id, DecisionSnapshot.league_id == league_id, DecisionSnapshot.first_seen >= since).limit(5000)).all()
-    for snap, record in pairs:
+    joined = (DecisionSnapshot.user_id == ShadowAnalysis.user_id) & (DecisionSnapshot.league_id == ShadowAnalysis.league_id) \
+        & (DecisionSnapshot.player_id == ShadowAnalysis.player_id) & (DecisionSnapshot.auction == ShadowAnalysis.auction)
+    scope = (DecisionSnapshot.user_id == user_id, DecisionSnapshot.league_id == league_id, DecisionSnapshot.first_seen >= since)
+    light = session.exec(select(DecisionSnapshot.player_id, DecisionSnapshot.auction, DecisionSnapshot.first_seen, DecisionSnapshot.value,
+                                DecisionSnapshot.reason, DecisionSnapshot.listed_at, DecisionSnapshot.expires_at)
+                         .join(ShadowAnalysis, joined).where(*scope)).all()
+    for player, _, seen, _, _, listed_at, expires_at in light:
+        covered.setdefault(player, []).append((listed_at or seen, expires_at))
+    chosen = set(sample_keys([(r[0], r[1], r[2], r[3], r[4]) for r in light]))
+    statement = select(DecisionSnapshot, ShadowAnalysis).join(ShadowAnalysis, joined).where(*scope) \
+        .order_by(DecisionSnapshot.first_seen, DecisionSnapshot.player_id, DecisionSnapshot.auction)
+    for snap, record in session.exec(statement.execution_options(yield_per=500)):
+        if (snap.player_id, snap.auction) not in chosen:
+            continue
         kind, net, finance = classify(snap.reason, record.inputs, record.result)
         out.append({"key": f"{snap.player_id}@{snap.auction}", "source": "analysis", "reason": snap.reason, "kind": kind, "net": net,
                     "finance": finance, "real": bool(record.result.get("own") or record.result.get("real_lost")), "at": snap.first_seen})
-        covered.setdefault(snap.player_id, []).append((snap.listed_at or snap.first_seen, snap.expires_at))
     for s in session.exec(select(ShadowTrade).where(ShadowTrade.league_id == league_id, ShadowTrade.user_id == user_id,
-                                                    ShadowTrade.kind == "buy", ShadowTrade.status == "done", ShadowTrade.at >= since)).all():
+                                                    ShadowTrade.kind == "buy", ShadowTrade.status == "done", ShadowTrade.at >= since)
+                          .order_by(ShadowTrade.at, ShadowTrade.player_id, ShadowTrade.id)).all():
         if any((start is None or start - timedelta(hours=1) <= s.at) and (end is None or s.at <= end + timedelta(hours=1))
                for start, end in covered.get(s.player_id, [])):
             continue # The same auction, already in the shadow intelligence
