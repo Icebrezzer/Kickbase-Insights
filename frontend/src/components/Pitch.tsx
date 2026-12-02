@@ -60,7 +60,8 @@ export function Pitch({ lineup, players, metric, selected, activePosition, onPic
   const avatar = Math.round(Math.min(64, Math.max(34, width / 8.5)))
 
   return (
-    <div ref={ref} className="relative aspect-[68/92] w-full overflow-hidden rounded-2xl shadow-inner select-none">
+    // W15.15: on a phone held sideways the pitch follows the screen height, never narrower than on the smallest phone upright
+    <div ref={ref} className="relative mx-auto aspect-[68/92] w-full overflow-hidden rounded-2xl shadow-inner select-none" style={{ maxWidth: PITCH_MAX_WIDTH }}>
       <PitchLines />
       {width > 0 &&
         ([4, 3, 2, 1] as const).map((position) => {
@@ -192,6 +193,10 @@ function SlotButton({
     </button>
   )
 }
+
+/** The width at which the pitch (68 x 92) is as high as the screen minus the compact bottom bar; at least 18rem,
+ *  below that names and values of neighbouring rows overlap (measured, see WAVE15.md W15.15) */
+export const PITCH_MAX_WIDTH = "max(18rem, calc((100dvh - 4rem) * 68 / 92))"
 
 const LENGTH = 92
 const STRIPES = 12

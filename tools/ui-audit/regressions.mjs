@@ -56,6 +56,36 @@ try {
   await page.waitForURL("**/login")
   assert.equal((await context.request.get(`${BASE}/api/auth/me`)).status(), 401)
   results.push({ regression: "logout network failure stays authenticated; successful 204 logs out", passed: true })
+  // W15.15: the pitch upright and sideways: inside the screen, no overlapping slots, no cut names, at most
+  // 400 px high when held sideways (before: 693 px on a 390 px screen; 740x360 still scrolls 30 px, a narrower
+  // pitch overlaps the rows)
+  for (const [width, height] of [[360, 740], [390, 844], [430, 932], [768, 1024], [1024, 768], [1440, 900], [740, 360], [844, 390], [932, 430]]) {
+    const phone = await browser.newContext({ viewport: { width, height }, serviceWorkers: "block", hasTouch: width < 1024 })
+    await phone.route("**/*", route => new URL(route.request().url()).origin === BASE ? route.continue() : route.abort())
+    await phone.request.post(`${BASE}/api/auth/login`, { data: { email: "demo@demo.de", password: "demo" } })
+    const view = await phone.newPage()
+    await view.goto(BASE + "/planer", { waitUntil: "networkidle" })
+    const m = await view.evaluate(() => {
+      const field = document.querySelector("div.aspect-\\[68\\/92\\]")
+      const p = field.getBoundingClientRect()
+      const slots = [...field.querySelectorAll("button")].map(b => b.getBoundingClientRect())
+      let overlaps = 0
+      for (let i = 0; i < slots.length; i++) for (let j = i + 1; j < slots.length; j++) {
+        const a = slots[i], b = slots[j]
+        if (a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1) overlaps++
+      }
+      return {
+        width: p.width, height: p.height, overflow: document.documentElement.scrollWidth - innerWidth, overlaps,
+        outside: slots.filter(b => b.left < p.left - 1 || b.right > p.right + 1 || b.top < p.top - 1 || b.bottom > p.bottom + 1).length,
+        cut: [...field.querySelectorAll("button > span:nth-of-type(2)")].filter(l => l.scrollWidth > l.clientWidth + 1).length,
+      }
+    })
+    assert.equal(m.overflow, 0, `${width}x${height}: horizontal overflow`)
+    assert.equal(m.overlaps + m.outside + m.cut, 0, `${width}x${height}: pitch slots overlap, leave the pitch or cut names (${JSON.stringify(m)})`)
+    if (height < 500) assert.ok(m.height <= 400, `${width}x${height}: pitch ${m.height} px high when held sideways`)
+    await phone.close()
+  }
+  results.push({ regression: "pitch at 360-1440 px upright and sideways: no overlap, no cut names, sideways at most 400 px high", passed: true })
   // W15.13: the parts of the trader page are tabs with their own URL; a reload keeps the part
   await context.request.post(`${BASE}/api/auth/login`, { data: { email: "demo@demo.de", password: "demo" } })
   await page.goto(BASE + "/automatik", { waitUntil: "networkidle" })

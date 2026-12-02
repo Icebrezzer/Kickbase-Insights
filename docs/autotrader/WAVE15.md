@@ -20,7 +20,8 @@ Status: `done` · `partial` (Teil umgesetzt, Rest offen) · `open` · `blocked` 
 | W15.12 Navigation | P2 | done | 02 | | navigation.test (4), tsc, Build, UI-Regressionen 30/0 lokal | 5 Bereiche, URLs unverändert, Live-Punkt sichtbar |
 | W15.13 Trader Control Center | P2 | done | 12 | | traderTabs.test (3), Smoke, UI-Regressionen 38/0 lokal (+1 Reiter-Regression) | 5 Reiter mit URL; Steuerzentrale oben; Push bei Handel |
 | W15.14 Strategie-UX | P2 | done | 13 | | strategyImpact.test (2), tsc, UI-Regressionen 38/0 | Einheit + Risikorichtung je Wert, Konflikte vor Übernahme |
-| W15.15–W15.17 UI | P2 | open | 02, 03 | | | |
+| W15.15 Mobile Aufstellung | P2 | done | 12 | | UI-Regression Spielfeld 9 Größen (hoch/quer), Regressionen 38/0 | quer: 693 → 390 px hoch, keine Überlappung |
+| W15.16–W15.17 UI | P2 | open | 02, 03 | | | |
 | W15.18–W15.22 Manager | P2 | open | 10 | | | |
 | W15.23–W15.26 Trading | P2 | open | 07 | | | nur What-if/Shadow |
 | W15.27–W15.29 Perf/Betrieb | P1/P2 | open | – | | | |
@@ -273,3 +274,17 @@ Geprüft wurden nur Kombinationen ohne bisherigen Test. Vorhanden und weiter gr�
     - Live ohne Reserve mit Kredit für Gewinnhandel.
   - **Unverändert:** Schalter (Schatten, Notfallregel, Live) und Sicherheitsprüfungen. Versionsvorschau, Validierung und Was-wäre-wenn im Strategy Studio bleiben wie gehabt. Flags zeigen dort weiter gespeicherte und wirksame Stufe („wirkt als …“).
 - **Tests:** `strategyImpact.test.mjs` (Einheiten, Richtung, Urteil, Konflikte), tsc, UI-Regressionen lokal 38/0, Sichtprüfung 390 px (Profil „Offensiv“).
+
+## W15.15 – Mobile Aufstellungsansicht
+
+- **Messung vorher:**
+  - **Hochformat:** 360/390/430/768/1024/1440 px ohne Befund – nichts außerhalb, keine Überlappung, keine abgeschnittenen Namen, kein horizontaler Überlauf.
+  - **Querformat** (740×360, 844×390, 932×430): Das Spielfeld war 512×693 px groß, bei 238–308 px nutzbarer Höhe; zusätzlich deckten der fixierte Kopf (56 px) und die Leiste (64 px) es ab.
+- **Lösung:**
+  - **Spielfeld** (`Pitch`, gilt auch für die Managerseite): Die Breite folgt der dynamischen Viewport-Höhe (`100dvh`), aber nie unter 18rem. Schmaler überlappen Werte und Avatare benachbarter Reihen und Namen werden abgeschnitten (gemessen bei 208–253 px).
+  - **Flaches Querformat** (Höhe ≤ 500 px): Der Kopf scrollt mit, die untere Leiste ist einzeilig (48 statt 64 px). Safe Areas (`pb-safe`, `viewport-fit=cover`) und der Abstand unter dem Inhalt bleiben.
+- **Ergebnis quer:** Spielfeld 288×390 px; bei 844×390 und 932×430 fast und bei 740×360 mit 30 px Scrollen sichtbar. Keine Überlappung, nichts abgeschnitten.
+- **Tests:** neue Regression in `tools/ui-audit/regressions.mjs` über 9 Größen (hoch und quer):
+  - Spielfeld innerhalb des Bildschirms, keine überlappenden Plätze, keine abgeschnittenen Namen;
+  - quer höchstens 400 px hoch.
+  - Lokal grün (38 Screens, 6 Regressionen, 0 Fehler). WebKit/iOS-Safe-Area nur über CI-`audit.mjs` (iPhone-Profile), lokal nicht ausgeführt.

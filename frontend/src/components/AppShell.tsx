@@ -340,7 +340,7 @@ function TopBar({ onLeagues, onMore }: { onLeagues: () => void; onMore: () => vo
   const { data: status } = useStatus()
   const switchable = leagues.length > 1
   return (
-    <header className="sticky top-0 z-30 border-b border-line bg-bg/85 backdrop-blur-lg lg:hidden">
+    <header className="sticky top-0 z-30 border-b border-line bg-bg/85 backdrop-blur-lg lg:hidden [@media(max-height:500px)]:static">
       <div className="flex h-14 items-center justify-between gap-3 px-4 sm:px-6">
         <button
           type="button"
@@ -376,13 +376,14 @@ function BottomNav() {
   const current = areaOf(pathname)
   return (
     <nav aria-label="Hauptnavigation" className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/90 backdrop-blur-lg lg:hidden">
-      <div className="mx-auto flex h-16 max-w-lg">
+      {/* W15.15: a phone held sideways keeps the bar, one line high, so it covers less of the page */}
+      <div className="mx-auto flex h-16 max-w-lg [@media(max-height:500px)]:h-12">
         {AREAS.map((area) => {
           const Icon = item(area.home).icon
           const active = current?.key === area.key
           return (
             <Link key={area.key} to={area.home} aria-current={active ? "page" : undefined}
-              className={cn("flex min-w-0 flex-1 flex-col items-center justify-center gap-1 text-[11px] font-medium", active ? "text-accent" : "text-muted")}>
+              className={cn("flex min-w-0 flex-1 flex-col items-center justify-center gap-1 text-[11px] font-medium [@media(max-height:500px)]:flex-row [@media(max-height:500px)]:gap-1.5", active ? "text-accent" : "text-muted")}>
               <span className="relative">
                 <Icon className="size-[22px]" />
                 {showsLive(area) && <LiveDot className="absolute -top-0.5 -right-1" label />}
