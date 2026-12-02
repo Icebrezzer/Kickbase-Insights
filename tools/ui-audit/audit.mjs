@@ -8,6 +8,8 @@ const OUT = process.env.OUT ?? "out"
 const ROUTES = [
   "/", "/spieltag", "/markt", "/konkurrenz", "/live", "/liga", "/spieler", "/merkliste", "/vergleich",
   "/fair-value", "/transfers", "/planer", "/automatik", "/status", "/liga/manager/1002",
+  // W15.13: the parts of the trader control center
+  "/automatik?bereich=handel", "/automatik?bereich=strategie", "/automatik?bereich=lernen", "/automatik?bereich=experten",
   ...(process.env.EXTRA_ROUTES ? process.env.EXTRA_ROUTES.split(",") : []),
 ]
 const TARGETS = [
@@ -65,7 +67,7 @@ for (const target of TARGETS) {
     for (const route of ROUTES) {
       await page.goto(BASE + route, { waitUntil: "networkidle" }).catch(() => {})
       await page.waitForTimeout(1200)
-      const name = `${target.name}-${scheme}${route === "/" ? "-home" : route.replaceAll("/", "-")}`
+      const name = `${target.name}-${scheme}${route === "/" ? "-home" : route.replace(/[/?=&]/g, "-")}`
       await page.screenshot({ path: `${OUT}/${name}.png`, fullPage: true })
       report.push({ name, ...(await page.evaluate(inspect)), errors: errors.splice(0) })
       if (route === "/planer" && ["iphone-15", "ipad", "desktop"].includes(target.name)) {

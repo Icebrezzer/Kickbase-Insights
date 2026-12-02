@@ -18,7 +18,8 @@ Status: `done` · `partial` (Teil umgesetzt, Rest offen) · `open` · `blocked` 
 | W15.10 Datenqualität | P1 | done | – |  | check_w15_data_quality 22, Smoke, alle Backend-Suites | DATA_STALE neu (S18); /api/data-quality; UI folgt W15.16/18 |
 | W15.11 Lernvalidierung | P1 | partial | 09 |  | check_learning_data 29 (13 neu) | Werkzeug fertig; reale Validierung datenabhängig, nicht ausgeführt |
 | W15.12 Navigation | P2 | done | 02 | | navigation.test (4), tsc, Build, UI-Regressionen 30/0 lokal | 5 Bereiche, URLs unverändert, Live-Punkt sichtbar |
-| W15.13–W15.17 UI | P2 | open | 02, 03 | | | |
+| W15.13 Trader Control Center | P2 | done | 12 | | traderTabs.test (3), Smoke, UI-Regressionen 38/0 lokal (+1 Reiter-Regression) | 5 Reiter mit URL; Steuerzentrale oben; Push bei Handel |
+| W15.14–W15.17 UI | P2 | open | 02, 03 | | | |
 | W15.18–W15.22 Manager | P2 | open | 10 | | | |
 | W15.23–W15.26 Trading | P2 | open | 07 | | | nur What-if/Shadow |
 | W15.27–W15.29 Perf/Betrieb | P1/P2 | open | – | | | |
@@ -233,3 +234,23 @@ Geprüft wurden nur Kombinationen ohne bisherigen Test. Vorhanden und weiter gr�
   - Live-Punkt am Bereich Team (mit Screenreader-Text) und am Reiter „Live“.
   - Alle Routen und URLs unverändert.
 - **Tests:** `navigation.test.mjs` (4: Reihenfolge, jede Route genau einmal erreichbar, Deep Links, Live-Punkt an erreichbarem Eintrag); tsc und Build. UI-Regressionen (`tools/ui-audit/regressions.mjs`) lokal gegen die Demo: 30 Screens, 0 Fehler. Sichtprüfung 390 px und 1440 px.
+
+## W15.13 – Trader Control Center
+
+- **Befund:** `/automatik` war eine lange Kartenfolge: Push-Einstellungen ganz oben, Live-Status, Pause und nächste Runde nur verstreut oder gar nicht sichtbar. Pause (Stop-Loss) stand nur in den Schutzregeln, die nächste Runde nirgends.
+- **Lösung (schrittweise, ohne Komponenten umzubauen):**
+  - **Reiter:** Übersicht · Handel · Strategie · Lernen · Experten, mit eigener URL (`/automatik?bereich=lernen`, `lib/traderTabs.ts`). `/automatik` öffnet die Übersicht; ein Neuladen behält den Reiter.
+  - **Steuerzentrale** über allen Reitern (nur lesend):
+    - Modus (Aus/Probelauf/Live, Serverschalter);
+    - Gewinnhandel aktiv/pausiert;
+    - Risiko & Daten: veraltete sicherheitsrelevante Daten (W15.10), drohendes Minus zum Anpfiff, blockierte Aktionen;
+    - nächste Runde und offene Gebote mit schlimmstem Fall.
+    - Schalter bleiben im Reiter Handel (ein Formular, keine konkurrierenden Speicherungen, W15.03).
+  - **Zuordnung:**
+    - Übersicht: Dashboard und Protokoll.
+    - Handel: Schalter, Trades, Push-Gerät – neben den Alarm-Schaltern, die es nutzen.
+    - Strategie: Studio.
+    - Lernen: Lernstand und Prognose.
+    - Experten: Shadow Intelligence.
+  - **Backend:** Das Dashboard liefert `paused` (Stop-Loss oder unzuverlässige Prognose) und `next_round` (letzte Runde + Intervall).
+- **Tests:** `traderTabs.test.mjs` (3), Smoke (`paused`, `next_round`), UI-Regressionen lokal: 38 Screens inklusive aller Reiter, 0 Fehler; neue Regression „Reiter-URL bleibt nach Neuladen“. `audit.mjs` fotografiert die Reiter mit. Sichtprüfung 390 px und 1440 px.

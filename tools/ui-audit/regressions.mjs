@@ -6,7 +6,7 @@ const BASE = process.env.BASE ?? "http://127.0.0.1:8765"
 assert.equal(new URL(BASE).hostname, "127.0.0.1")
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined })
 const results = []
-const routes = ["/", "/spieltag", "/markt", "/konkurrenz", "/live", "/liga", "/spieler", "/merkliste", "/vergleich", "/fair-value", "/transfers", "/planer", "/automatik", "/status", "/liga/manager/1002"]
+const routes = ["/", "/spieltag", "/markt", "/konkurrenz", "/live", "/liga", "/spieler", "/merkliste", "/vergleich", "/fair-value", "/transfers", "/planer", "/automatik", "/automatik?bereich=handel", "/automatik?bereich=strategie", "/automatik?bereich=lernen", "/automatik?bereich=experten", "/status", "/liga/manager/1002"]
 try {
   for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
     const context = await browser.newContext({ viewport, serviceWorkers: "block" })
@@ -31,7 +31,7 @@ try {
       bids: {ev: {won: 1, unknown: 1}}, sales: {hold_2: {count: 1, sum: 150000, median: 150000}},
       learning: {samples: 1, weight: .05, rate: 1},
     } }))
-    await page.goto(BASE + "/automatik", { waitUntil: "networkidle" })
+    await page.goto(BASE + "/automatik?bereich=experten", { waitUntil: "networkidle" })
     await page.getByText("Ausgänge nach Entscheidungsgrund", {exact: true}).click()
     await page.getByText(/BUDGET · Entgangener Gewinn · Finanzierung einzeln nicht finanzierbar/).waitFor()
     await page.getByText("Alternative Gebote", {exact: true}).click()
@@ -56,6 +56,16 @@ try {
   await page.waitForURL("**/login")
   assert.equal((await context.request.get(`${BASE}/api/auth/me`)).status(), 401)
   results.push({ regression: "logout network failure stays authenticated; successful 204 logs out", passed: true })
+  // W15.13: the parts of the trader page are tabs with their own URL; a reload keeps the part
+  await context.request.post(`${BASE}/api/auth/login`, { data: { email: "demo@demo.de", password: "demo" } })
+  await page.goto(BASE + "/automatik", { waitUntil: "networkidle" })
+  await page.getByText("Nächste Runde", { exact: true }).waitFor()
+  await page.getByRole("tab", { name: "Lernen", exact: true }).click()
+  await page.waitForURL(url => url.searchParams.get("bereich") === "lernen")
+  await page.reload({ waitUntil: "networkidle" })
+  assert.equal(await page.getByRole("tab", { name: "Lernen", exact: true }).getAttribute("aria-selected"), "true")
+  await page.getByText("Lernstand", { exact: true }).waitFor()
+  results.push({ regression: "trader tabs: URL per part, kept on reload, control summary on top", passed: true })
   await context.request.post(`${BASE}/api/auth/login`, { data: { email: "demo@demo.de", password: "demo" } })
   await page.goto(BASE, { waitUntil: "networkidle" })
   await context.clearCookies()

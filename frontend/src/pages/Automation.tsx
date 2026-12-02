@@ -5,6 +5,7 @@
 
 import { Bell, BellOff, CheckCircle2, Smartphone, XCircle } from "lucide-react"
 import { type ReactNode, useEffect, useState } from "react"
+import { useLocation, useNavigate } from "react-router"
 import {
   useAutomationEvents,
   useAutomationSettings,
@@ -13,6 +14,7 @@ import {
   usePushKey,
   useAutomationForm,
   useBacktest,
+  useDataQuality,
   useTrader,
   useTraderDashboard,
   useTraderImport,
@@ -24,28 +26,84 @@ import { ShadowIntelligence } from "@/components/ShadowIntelligence"
 import { StrategyStudio } from "@/components/StrategyStudio"
 import { useLeagueId } from "@/lib/league"
 import type { AutomationSettings, TraderOptions } from "@/api/types"
-import { Badge, Button, Card, CardHeader, EmptyState, PageHeader, QueryState, Stat } from "@/components/ui"
+import { Badge, Button, Card, CardHeader, EmptyState, PageHeader, QueryState, Segmented, Stat } from "@/components/ui"
 import { cn } from "@/lib/cn"
 import { compactMoney, dateTime, decimal, number, share } from "@/lib/format"
+import { useNow } from "@/lib/hooks"
+import { nextRoundText, searchFor, tabFrom, TRADER_TABS, type TraderTab } from "@/lib/traderTabs"
 import { currentSubscription, disablePush, enablePush, isIos, isStandalone, pushSupported, testPush } from "@/lib/push"
 
 export default function Automation() {
   const settings = useAutomationSettings()
+  const location = useLocation()
+  const navigate = useNavigate()
+  const tab = tabFrom(location.search)
+  const open = (next: TraderTab) => navigate({ search: searchFor(next, location.search) }, { replace: true })
   return (
     <>
-      <PageHeader title="Automatik" description="Was die App für dich erledigt – pro Liga, jederzeit abschaltbar." />
-      <div className="space-y-4">
-        <PushCard />
-        <QueryState query={settings}>{(data) => <SettingsCard initial={data} />}</QueryState>
-        <TraderDashboardCard />
-        <StrategyStudio />
-        <ShadowIntelligence />
-        <TraderCard />
-        <ForecastCard />
-        <LearningCard />
-        <EventsCard />
+      <PageHeader title="Trader & Automatik" description="Was die App für dich erledigt – pro Liga, jederzeit abschaltbar." />
+      {/* W15.13: the state that matters before anything else, on every part */}
+      <ControlSummary onOpen={open} />
+      <Segmented className="mb-4" value={tab} options={TRADER_TABS.map(({ value, label }) => ({ value, label }))} onChange={open} />
+      <div className="space-y-4" role="tabpanel" aria-label={TRADER_TABS.find((entry) => entry.value === tab)?.label}>
+        {tab === "overview" && (
+          <>
+            <TraderDashboardCard />
+            <EventsCard />
+          </>
+        )}
+        {tab === "trading" && (
+          <>
+            <QueryState query={settings}>{(data) => <SettingsCard initial={data} />}</QueryState>
+            <TraderCard />
+            {/* Push belongs to the alerts above: it is the device they are sent to */}
+            <PushCard />
+          </>
+        )}
+        {tab === "strategy" && <StrategyStudio />}
+        {tab === "learning" && (
+          <>
+            <LearningCard />
+            <ForecastCard />
+          </>
+        )}
+        {tab === "expert" && <ShadowIntelligence />}
       </div>
     </>
+  )
+}
+
+/** W15.13: trading mode, pause, risk and data, next round, open commitments; read-only, switches stay in "Handel" */
+function ControlSummary({ onOpen }: { onOpen: (tab: TraderTab) => void }) {
+  const settings = useAutomationSettings().data
+  const dashboard = useTraderDashboard().data
+  const quality = useDataQuality().data
+  const now = useNow()
+  const on = !!settings?.trader && settings.traderOnServer !== false
+  const mode = !settings ? "…" : !on ? "Aus" : settings.traderLive ? "Live" : "Probelauf"
+  const blocked = dashboard?.blocked?.length ?? 0
+  const stale = (quality?.blocking ?? []).map((key) => quality?.areas.find((area) => area.key === key)?.label ?? key)
+  const short = dashboard?.deadline_forecast?.status === "short"
+  const risk = stale.length ? `Daten veraltet: ${stale.join(", ")}` : short ? "Minus zum Anpfiff trotz geplanter Verkäufe"
+    : blocked ? `${blocked} Aktion${blocked === 1 ? "" : "en"} blockiert` : "keine Blockade"
+  return (
+    <Card className="mb-4">
+      <div className="grid grid-cols-2 gap-4 p-4 sm:p-5 lg:grid-cols-5">
+        <Stat label="Modus" value={<span className={mode === "Live" ? "text-up" : ""}>{mode}</span>}
+          hint={settings?.traderOnServer === false ? "auf dem Server abgeschaltet" : on ? (settings?.traderLive ? "bietet und verkauft wirklich" : "nur protokolliert") : "kein Handel"} />
+        <Stat label="Gewinnhandel" value={!on ? "–" : dashboard?.paused ? <span className="text-down">pausiert</span> : settings?.traderProfit ? "aktiv" : "aus"}
+          hint={dashboard?.paused ? "Stop-Loss oder unzuverlässige Prognose" : undefined} />
+        <Stat label="Risiko & Daten" value={<span className={stale.length || short || blocked ? "text-down" : ""}>{stale.length ? "eingeschränkt" : short ? "Spieltag gefährdet" : blocked ? "blockiert" : "in Ordnung"}</span>} hint={risk} />
+        <Stat label="Nächste Runde" value={on && dashboard?.at ? nextRoundText(dashboard.next_round, now) : "–"}
+          hint={dashboard?.at ? `letzte ${dateTime(dashboard.at)}` : "noch keine Runde"} />
+        <Stat label="Offene Gebote" value={dashboard?.open_bids == null ? "–" : compactMoney(dashboard.open_bids)}
+          hint={dashboard?.worst_case == null ? undefined : `schlimmster Fall ${compactMoney(dashboard.worst_case)}`} />
+      </div>
+      <p className="border-t border-line px-4 py-2 text-xs text-muted sm:px-5">
+        Ein- und Ausschalten, Live-Handel und Notfallregel:{" "}
+        <button type="button" className="min-h-11 font-medium text-accent hover:underline" onClick={() => onOpen("trading")}>Handel</button>
+      </p>
+    </Card>
   )
 }
 

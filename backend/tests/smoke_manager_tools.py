@@ -475,6 +475,7 @@ def main() -> None:
         print("    stats:", dj.get("stats"))
         check(dash.status_code == 200 and dj["at"] and dj["gaps_confirmed"] is not None and dj["runtime_ms"] is not None, "dashboard from the latest round")
         check(isinstance(dj["candidates"], list) and all("decision" in c for c in dj["candidates"]), "candidates with their reason")
+        check(isinstance(dj["paused"], bool) and dj["next_round"] and dj["next_round"] > dj["at"], "W15.13: pause state and next round")
         check(dj["stats"]["unknown_profits"] >= 1 and dj["stats"]["sales"] >= dj["stats"]["unknown_profits"], "unknown profits counted apart")
         ### E01.04: every planning round logs the max bid next to the released money, the limits add up
         with Session(state.engine) as s:

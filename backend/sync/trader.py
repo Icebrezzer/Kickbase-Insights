@@ -2147,6 +2147,9 @@ class TraderService:
         return {
             "at": at,
             "live": d.get("live"),
+            ### W15.13: for the control center: profit trading paused, and when the next round is due
+            "paused": bool(d.get("paused") or d.get("forecast_paused")),
+            "next_round": at + timedelta(minutes=self.settings.automation.interval_minutes) if isinstance(at, datetime) else None,
             "phase": d.get("phase"),
             "deadline": d.get("deadline"),
             "repay_from": d.get("repay_from"),

@@ -409,6 +409,9 @@ export type TraderCandidate = {
 export type TraderDashboard = {
   at: string | null
   live?: boolean
+  /** W15.13: profit trading paused (stop-loss or unreliable forecast), and when the next round is due */
+  paused?: boolean
+  next_round?: string | null
   phase?: string
   deadline?: string | null
   budget?: number
@@ -491,6 +494,22 @@ export type TraderDashboard = {
     matchdays_rescued: number
   }
 }
+/** W15.10: freshness, source and completeness of every data area of the league */
+export type DataQualityArea = {
+  key: string
+  label: string
+  source: string
+  status: "fresh" | "stale" | "incomplete" | "missing"
+  safety: boolean
+  at: string | null
+  age_minutes: number | null
+  max_age_minutes: number
+  complete: boolean | null
+  text: string
+}
+export type DataQuality = { at: string; areas: DataQualityArea[]; blocking: string[] }
+export const useDataQuality = () => useLeagueQuery<DataQuality>(["data-quality"], "/data-quality", { staleTime: 60_000 })
+
 export const useTraderDashboard = () =>
   useLeagueQuery<TraderDashboard>(["trader-dashboard"], "/automation/trader/dashboard", { refetchInterval: 60_000 })
 
