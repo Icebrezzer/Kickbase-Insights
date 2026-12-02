@@ -763,6 +763,9 @@ class SyncService:
             ### After a failed list the next sync reads all of them again
             complete = len(r.manager_transfers) == len(r.overview.managers)
             season.transfers_complete_since = season.started_at if complete else None
+            ### W15.08: only a sync that read every list moves this on; a failed list keeps the last complete one
+            if complete:
+                season.transfers_synced_at = now
             session.add(season)
 
             ### Managers, rebuilt from scratch so people who left the league disappear

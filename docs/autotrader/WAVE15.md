@@ -13,7 +13,7 @@ Status: `done` · `partial` (Teil umgesetzt, Rest offen) · `open` · `blocked` 
 | W15.05 Notfallmatrix | P0 | done | 04 |  | check_w15_emergency 12 (+PG-Lease), Audit, Smoke, Leader, Locks, Safety; Benchmark p95 166 ms | Handelssperre je Nutzer/Liga prozessübergreifend; PG-Lease-Verlust erkannt |
 | W15.06 Limits | P1 | done | 01 |  | check_w15_limits 12, Finance/Stress/Rotation/W14-Finance (Fixture), Safety, Smoke | Risk Engine nur min(persönlich, hart); CLUB_UNKNOWN neu |
 | W15.07 Evidenzmodell | P1 | done | 04 |  | check_w15_evidence 11, evidence.test, Shadow-Unittests, Pipeline, Smoke, learning_data-Tool | 4 Klassen in API, Export, UI; autonom nur bestätigt |
-| W15.08 Verspätete Transfers | P1 | open | 07 | | | |
+| W15.08 Verspätete Transfers | P1 | done | 07 |  | check_w15_late_transfers 4, Shadow-Unittests, Evidenz, Lernen, Smoke, Migration | Migration leagueseason.transfers_synced_at; ShadowDaily nicht korrigiert |
 | W15.09 Lernstichprobe | P1 | done | – |  | check_w15_sample 10 (SQLite) / 11 (PG), Pipeline, W14-Learning, Adaptive | deterministisch, geschichtet nach Tag × Preisklasse × Entscheidung |
 | W15.10 Datenqualität | P1 | open | – | | | |
 | W15.11 Lernvalidierung | P1 | open | 09 | | | reale Validierung datenabhängig |
@@ -182,3 +182,16 @@ Geprüft wurden nur Kombinationen ohne bisherigen Test. Vorhanden und weiter gr�
   - **Vorschläge für Menschen:** Sie zeigen abgeleitete Ausgänge weiter, aber gekennzeichnet.
   - **UI:** Shadow Intelligence, Lernen (Datengrundlage je Ursache) und Auktionsstatistik zeigen die Klassen in Worten, nicht nur als Farbe.
 - **Tests:** `check_w15_evidence` (11: Klassen, Altdaten, Beobachtungen, Ausschluss im autonomen Pfad, Bericht) und `evidence.test.mjs`. Bestehende Shadow-, Pipeline- und Lern-Suites grün.
+
+## W15.08 – Verspätete Transferdaten
+
+- **Befund:**
+  - Die Ableitung „kein Käufer“ (W14.30) prüfte `league.synced_at`. Das wird auch gesetzt, wenn die Transferliste unvollständig blieb (API-Ausfall) – dann wurden Auktionen fälschlich als „ohne Käufer“ abgeschlossen.
+  - Ein Transfer, der erst nach dem Abschluss ankam, korrigierte eine abgeschlossene Analyse nie (nur `unmatched` wurde wieder geöffnet).
+  - Nach Abschalten des Ableitungs-Flags blieben abgeleitete Ausgänge stehen.
+- **Lösung:**
+  - Migration (additiv): `leagueseason.transfers_synced_at`, nur gesetzt, wenn der Transfer-Sync vollständig war. Die Ableitung nutzt diesen Zeitpunkt.
+  - `shadow_analysis.reopen_with_new_evidence`: Analysen mit Evidenz `inferred`/`unknown` (Ende ≤ 21 Tage) werden wieder geöffnet, wenn ein passender Transfer eingetroffen ist (`late_transfer`) oder das Flag aus ist (`flag_off`). `result.correction {at, from, why}` dokumentiert das; bleibt bei der Neuabrechnung erhalten.
+  - Bestätigte Ausgänge werden nie wieder geöffnet; ohne neue Evidenz keine Änderung (keine Schleife).
+- **Grenzen:** Archivierte Tagesaggregate (`ShadowDaily`) werden nicht nachträglich korrigiert. Der geänderte Sync-Pfad (`sync/service.py`) ist per Review geprüft, nicht gegen die echte API.
+- **Tests:** `check_w15_late_transfers` (4: API-Ausfall ohne Ableitung, späte Korrektur genau einmal, Flag aus, keine Wiederöffnung ohne Evidenz); `check_shadow_storage` angepasst (Version-1-Zeile wird korrigiert); Shadow-Unittests, Evidenz, Lernen, Smoke, Migration grün.

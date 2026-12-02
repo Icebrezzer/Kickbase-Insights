@@ -135,6 +135,8 @@ class LeagueSeason(SQLModel, table=True):
     started_at: datetime | None = _ts()
     start_money: int | None = _money()
     transfers_complete_since: datetime | None = _ts() # The stored transfers reach back to this moment
+    ### W15.08: the last sync that read every manager's transfer list; no transfer up to then is missing
+    transfers_synced_at: datetime | None = _ts()
 
 
 class Manager(SQLModel, table=True):

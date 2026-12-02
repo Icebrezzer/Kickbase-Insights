@@ -155,6 +155,10 @@ _LATER_COLUMNS = {
     "shadowtrade": {
         "user_id": "VARCHAR NOT NULL DEFAULT ''",
     },
+    ### W15.08: completeness of the transfers, apart from the league's general sync time
+    "leagueseason": {
+        "transfers_synced_at": "TIMESTAMP",
+    },
     ### W14.07: shadow positions keep the sale apart from the purchase, and a bid's collateral
     "shadowposition": {
         "sold_at": "TIMESTAMP",

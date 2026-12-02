@@ -8,6 +8,8 @@ from sqlmodel import Session, select
 
 from core import analytics, flags, resolver
 from core.shadow_intelligence import (
+    INFERRED,
+    UNKNOWN,
     AuctionEvidence,
     bid_variants,
     evidence_class,
@@ -17,7 +19,7 @@ from core.shadow_intelligence import (
 from db.models import (
     DecisionSnapshot,
     ForecastObservation,
-    League,
+    LeagueSeason,
     MarketValueHistory,
     ShadowAnalysis,
     TradeLog,
@@ -87,10 +89,49 @@ def reopen_unmatched(session: Session, user: str, league: str, now: datetime, in
     return len(rows)
 
 
+### W15.08: closed analyses this far back are corrected when a late transfer turns up
+CORRECTION_DAYS = timedelta(days=21)
+
+
+def reopen_with_new_evidence(session: Session, user: str, league: str, now: datetime, infer: str = flags.OFF) -> int:
+    """W15.08: a closed analysis without a confirmed outcome is settled again when evidence came later: a
+    transfer stored after it was closed (the sync was down or late), or the flag `inferred_no_buyer` turned
+    off for an outcome it had inferred. Idempotent: once settled again with the transfer, its evidence is
+    confirmed and it is not reopened again; nothing changes without new evidence."""
+    since = now - CORRECTION_DAYS
+    ### Closed rows, and inferred ones still followed for their sale strategies (checked every few hours)
+    rows = [row for row in session.exec(select(ShadowAnalysis).where(ShadowAnalysis.user_id == user, ShadowAnalysis.league_id == league,
+            ShadowAnalysis.next_check.is_(None) | (ShadowAnalysis.next_check > now)))
+            if row.inputs.get("end") and "outcomes" in (row.result or {}) and datetime.fromisoformat(row.inputs["end"]) >= since
+            and (row.next_check is None or row.result.get("no_buyer_inferred"))
+            and evidence_class(row.result) in (INFERRED, UNKNOWN)]
+    if not rows:
+        return 0
+    ends = {(r.player_id, r.auction): datetime.fromisoformat(r.inputs["end"]) for r in rows}
+    jitter = resolver.END_TOLERANCE
+    found = defaultdict(list)
+    for player_id, date in session.exec(select(Transfer.player_id, Transfer.date).where(Transfer.league_id == league,
+            Transfer.player_id.in_({r.player_id for r in rows}), Transfer.date >= min(ends.values()) - jitter,
+            Transfer.date <= max(ends.values()) + jitter)):
+        found[player_id].append(date)
+    reopened = 0
+    for row in rows:
+        end = ends[(row.player_id, row.auction)]
+        late_transfer = any(abs(date - end) <= jitter for date in found[row.player_id])
+        flag_off = infer == flags.OFF and row.result.get("no_buyer_inferred")
+        if late_transfer or flag_off:
+            row.result = {**row.result, "correction": {"at": now.isoformat(), "from": evidence_class(row.result),
+                                                       "why": "late_transfer" if late_transfer else "flag_off"}}
+            row.next_check = now
+            reopened += 1
+    return reopened
+
+
 def settle_due(session: Session, user: str, league: str, now: datetime, infer: str = flags.OFF):
     """`infer`: effective stage of the flag inferred_no_buyer. off: as before; shadow: the conclusion is only
     noted (`no_buyer_candidate`); dry_run/live: every bid variant counts as won at its own amount."""
     reopen_unmatched(session, user, league, now, infer)
+    reopen_with_new_evidence(session, user, league, now, infer)
     rows = session.exec(select(ShadowAnalysis).where(ShadowAnalysis.user_id == user,
         ShadowAnalysis.league_id == league, ShadowAnalysis.next_check <= now)
         .order_by(ShadowAnalysis.next_check, ShadowAnalysis.player_id, ShadowAnalysis.auction).limit(64)).all()
@@ -122,7 +163,9 @@ def settle_due(session: Session, user: str, league: str, now: datetime, infer: s
             ForecastObservation.player_id.in_(ids), ForecastObservation.day >= analytics.market_value_day(min(ends)),
             ForecastObservation.day <= analytics.market_value_day(max(ends)) + 14, ForecastObservation.observed_at <= now)):
         observations[obs.player_id][obs.day] = obs
-    synced = session.get(League, league).synced_at if infer != flags.OFF and session.get(League, league) else None
+    ### W15.08: "no transfer" only counts when every manager's transfer list was read after the end
+    season = session.get(LeagueSeason, league) if infer != flags.OFF else None
+    synced = season.transfers_synced_at if season else None
     for row, end in zip(rows, ends, strict=True):
         data = row.inputs
         matches = [s for s in transfers[row.player_id] if abs(s.date - end) <= jitter]
@@ -134,9 +177,10 @@ def settle_due(session: Session, user: str, league: str, now: datetime, infer: s
             sale = None
         own = sale is not None and sale.buyer_id == user
         evidence = AuctionEvidence(sale.price if sale and not own else None, bool(not conflict and not matches and data["no_buyer"]))
+        correction = row.result.get("correction") if row.result else None
         row.result = {"outcomes": {v.name: v.outcome for v in settle_bids(data["bids"], evidence)},
                       "winner_price": sale.price if sale else None, "own": own, "no_buyer": evidence.confirmed_no_buyer,
-                      "match": MATCH_VERSION}
+                      "match": MATCH_VERSION, **({"correction": correction} if correction else {})}
         row.next_check = None if sale or evidence.confirmed_no_buyer or now >= end + GRACE else now + timedelta(hours=1)
         ### W14.30: no buyer inferred. Only Kickbase's own listings (a manager can withdraw his), only once
         ### GRACE passed without any transfer of the player since the end and a sync covered it

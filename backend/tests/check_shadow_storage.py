@@ -211,8 +211,15 @@ class ShadowStorage(unittest.TestCase):
             settle_due(db, "viewer", "L", utcnow())
             db.commit()
             db.refresh(rows[1])
+            ### W15.08: its transfer is there, so the closed row is corrected (once) instead of staying without evidence
+            self.assertEqual(rows[1].result["evidence"], "confirmed_transfer")
+            self.assertEqual(rows[1].result["correction"]["why"], "late_transfer")
+            corrected = dict(rows[1].result)
+            settle_due(db, "viewer", "L", utcnow())
+            db.commit()
+            db.refresh(rows[1])
             self.assertIsNone(rows[1].next_check)
-            self.assertNotIn("match", rows[1].result)
+            self.assertEqual(rows[1].result, corrected, "nothing changes again without new evidence")
 
     def _settle(self, infer, synced_after_end=timedelta(hours=2), transfer_after_end=None):
         from db.models import League
@@ -222,6 +229,11 @@ class ShadowStorage(unittest.TestCase):
             league = db.get(League, "L") or League(id="L", name="L")
             league.synced_at = self.end + synced_after_end
             db.add(league)
+            ### W15.08: the inference rests on a complete read of the transfers, not on the league sync
+            from db.models import LeagueSeason
+            season = db.get(LeagueSeason, "L") or LeagueSeason(league_id="L")
+            season.transfers_synced_at = self.end + synced_after_end
+            db.add(season)
             row = db.exec(select(ShadowAnalysis).order_by(ShadowAnalysis.player_id)).first()
             start = analytics.market_value_day(self.end)
             if db.get(MarketValueHistory, row.player_id) is None:
