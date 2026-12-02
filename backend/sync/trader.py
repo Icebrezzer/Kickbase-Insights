@@ -55,7 +55,7 @@ from core import reasons as rc
 from core import rules as strategy_rules
 from core import shadow_intelligence as si
 from core import trader as t
-from db import exclusive
+from db import exclusive, hold, trade_lock_name
 from db.models import (
     AutomationEvent,
     DecisionSnapshot,
@@ -102,6 +102,8 @@ RECONCILE_AFTER = timedelta(minutes=10)
 UNSETTLED_GIVE_UP = timedelta(days=2)
 ### This many failed Kickbase calls within an hour pause the live trading (dry run) for that hour
 ERROR_PAUSE = 3
+### W15.05: how long an action waits for the trade lock of its user and league (a manual bid, another process)
+TRADE_LOCK_WAIT = 30.0
 
 ### Read first by whoever (or whatever AI) reviews an export
 EXPORT_ABOUT = """Kickbase Insights autotrader export. Money in euro, times in UTC.
@@ -282,19 +284,18 @@ class TraderService:
             if not row.trader_live or pause:
                 await asyncio.to_thread(self._log_planned, league, row.user_id, action, now)
                 continue
-            ### Switched off meanwhile (server, league or live switch): nothing more is sent
-            current = await asyncio.to_thread(self.automation.get_settings, row.user_id, league.id)
-            if not (self.settings.automation.trader and current.trader and current.trader_live):
+            ### W15.05 (S8): one writer per user and league across processes. A manual bid or another
+            ### process holding it longer than this: the round ends, nothing is sent, the next one re-plans
+            lease = await hold(self.engine, trade_lock_name(row.user_id, league.id), TRADE_LOCK_WAIT)
+            if lease is None:
+                self.automation.record(row.user_id, league.id, "trader", "Runde beendet: ein anderer Handel dieser Liga läuft gerade", ok=False)
                 break
-            ### W14.05: what runs is the action as the fresh plan validated it (its collateral, its config version)
-            fresh_action = await self._revalidate(league, current, client, action, config, round_rules)
-            if fresh_action is None:
+            try:
+                outcome, action = await self._checked_execute(league, row, client, action, config, round_rules)
+            finally:
+                lease.release()
+            if outcome is None:
                 break
-            action = fresh_action
-            current = await asyncio.to_thread(self.automation.get_settings, row.user_id, league.id)
-            if not (self.settings.automation.trader and current.trader and current.trader_live):
-                break
-            outcome = await self._execute(league, row.user_id, client, action)
             if outcome == "done":
                 executed.append(action)
             if outcome in ("done", "unknown") and self.after_trade is not None:
@@ -324,6 +325,28 @@ class TraderService:
             user_id, title, message, tag = self._pushes.pop()
             await self._push(user_id, title, message, tag)
         return executed if row.trader_live and not pause else actions
+
+    async def _checked_execute(self, league: League, row: UserAutomation, client: KickbaseClient, action: Action,
+                               config: tuple[int, t.Options], round_rules: list[dict]) -> tuple[str | None, Action]:
+        """Switches, leadership and the fresh plan, checked under the trade lock right before the call.
+        None: stopped before anything was sent."""
+        ### Switched off meanwhile (server, league or live switch): nothing more is sent
+        current = await asyncio.to_thread(self.automation.get_settings, row.user_id, league.id)
+        if not (self.settings.automation.trader and current.trader and current.trader_live):
+            return None, action
+        ### W14.05: what runs is the action as the fresh plan validated it (its collateral, its config version)
+        fresh_action = await self._revalidate(league, current, client, action, config, round_rules)
+        if fresh_action is None:
+            return None, action
+        action = fresh_action
+        current = await asyncio.to_thread(self.automation.get_settings, row.user_id, league.id)
+        if not (self.settings.automation.trader and current.trader and current.trader_live):
+            return None, action
+        ### W15.05: a process that lost the leader lease meanwhile must not write (another one may lead now)
+        still_leader = getattr(self.automation, "still_leader", None)
+        if callable(still_leader) and not await asyncio.to_thread(still_leader):
+            return None, action
+        return await self._execute(league, row.user_id, client, action), action
 
     async def _revalidate(self, league: League, row: UserAutomation, client: KickbaseClient, action: Action,
                           config: tuple[int, t.Options] | None = None, rules: list[dict] | None = None) -> Action | None:

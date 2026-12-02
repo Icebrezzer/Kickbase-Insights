@@ -198,6 +198,11 @@ class AutomationService:
         """Only one process per database runs the automation and the trader (a second container or a
         second worker would trade twice). The others serve the web interface only and take over as
         soon as the leader is gone; the lease frees itself when that process dies."""
+        if self._lease is not None and not self._lease.alive():
+            ### W15.05: the database ended our lock (restart, cut connection); another process may lead now
+            log.warning("The automation lease was lost; this process stops trading until it holds it again")
+            self._lease.release()
+            self._lease = None
         if self._lease is None:
             self._lease = try_lease(self.engine, "automation-leader")
             if self._lease is None and not self._lease_warned:
@@ -207,6 +212,10 @@ class AutomationService:
                 log.info("Taking over the automation")
                 self._lease_warned = False
         return self._lease is not None
+
+    def still_leader(self) -> bool:
+        """W15.05: checked right before every write of the trader; a lost lease stops the round"""
+        return self._lease is not None and self._lease.alive()
 
     async def _loop(self) -> None:
         with contextlib.suppress(Exception):

@@ -87,6 +87,8 @@ jobs:
         run: python tests/check_w15_settings.py
       - name: One auction identity for own bids (W15.04)
         run: python tests/check_w15_auctions.py
+      - name: Emergency matrix (trade lock across processes, lost leader lease, kill switch) (W15.05)
+        run: python tests/check_w15_emergency.py
       - name: Upgrade from the release before Auto-Trader 3.0 (E11.06)
         run: |
           mkdir -p /tmp/old
@@ -165,6 +167,7 @@ jobs:
         run: |
           python tests/check_db_paths.py
           python tests/check_w15_settings.py
+          python tests/check_w15_emergency.py
 
   frontend:
     runs-on: ubuntu-latest

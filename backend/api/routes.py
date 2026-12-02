@@ -9,7 +9,8 @@ from __future__ import annotations
 import asyncio
 import logging
 import threading
-from collections.abc import Awaitable, Callable, Coroutine, Iterator
+from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine, Iterator
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import timedelta
 from typing import Annotated, Any
@@ -55,10 +56,12 @@ from api.schemas import (
 from auth.accounts import Accounts, LoginError, Viewer
 from core import analytics, coach
 from core.config import Settings
+from db import hold, trade_lock_name
 from db.models import League, LeagueSeason, SyncRun, UserLeague, utcnow
 from kickbase import KickbaseAuthError, KickbaseClient, KickbaseError
 from sync.scheduler import Scheduler
 from sync.service import SyncService
+from sync.trader import TRADE_LOCK_WAIT
 
 COOKIE = "kbi_session"
 PlayerIdPath = Annotated[str, Path(pattern=r"^\d+$")]
@@ -504,6 +507,19 @@ async def ask_kickbase[T](
         raise HTTPException(502, f"Kickbase ist gerade nicht erreichbar: {e}") from e
 
 
+@asynccontextmanager
+async def trade_lock(state: AppState, user_id: str, league_id: str) -> AsyncIterator[None]:
+    """W15.05 (S8): a manual bid or withdrawal never runs at the same time as a trader action of the same
+    user and league, also not one of another process on this database. Busy for too long: 409, nothing sent."""
+    lease = await hold(state.engine, trade_lock_name(user_id, league_id), TRADE_LOCK_WAIT)
+    if lease is None:
+        raise HTTPException(409, "Der Autotrader handelt in dieser Liga gerade. Bitte gleich noch einmal versuchen.")
+    try:
+        yield
+    finally:
+        lease.release()
+
+
 def forget_private(state: AppState, league_id: str, viewer: Viewer) -> None:
     """Drops the cached answers with the viewer's private data, e.g. after they placed a bid."""
     state.invalidate_private(league_id, viewer.user_id)
@@ -571,7 +587,7 @@ async def place_bid(
         ### The market and the budget show the new offer right away, not only after the next sync
         await refresh_after_action(state, league_id, viewer.user_id, client)
 
-    async with state.automation._lock(viewer.user_id, league_id):
+    async with state.automation._lock(viewer.user_id, league_id), trade_lock(state, viewer.user_id, league_id):
         await ask_kickbase(state, viewer, call)
         forget_private(state, league_id, viewer)
     return BidOut(own_bid=body.price)
@@ -604,7 +620,7 @@ async def withdraw_bid(
             raise HTTPException(502, "Kickbase hat das Zurückziehen bestätigt, das Gebot steht aber noch.")
         await refresh_after_action(state, league_id, viewer.user_id, client)
 
-    async with state.automation._lock(viewer.user_id, league_id):
+    async with state.automation._lock(viewer.user_id, league_id), trade_lock(state, viewer.user_id, league_id):
         await ask_kickbase(state, viewer, call)
         forget_private(state, league_id, viewer)
     return BidOut(own_bid=None)

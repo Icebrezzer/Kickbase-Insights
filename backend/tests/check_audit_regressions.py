@@ -400,7 +400,7 @@ class ExecutionTests(unittest.IsolatedAsyncioTestCase):
         lock = asyncio.Lock()
         client = SimpleNamespace(place_offer=AsyncMock())
         state = AppState(
-            settings=None, engine=None, live=None, scheduler=None,
+            settings=None, engine=create_db_engine("sqlite://"), live=None, scheduler=None,  # W15.05: the trade lock needs one
             automation=SimpleNamespace(_lock=lambda *_: lock),
             accounts=SimpleNamespace(client_for_viewer=lambda _: client),
             sync=SimpleNamespace(refresh_personal=AsyncMock()),

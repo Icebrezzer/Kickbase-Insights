@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import logging
 import time
@@ -186,8 +187,24 @@ class Lease:
     taken without waiting. Released by `release()` or when the process dies (the OS closes the file,
     PostgreSQL ends the session), so another process can take over."""
 
-    def __init__(self, handle=None, connection=None):
-        self._handle, self._connection = handle, connection
+    def __init__(self, handle=None, connection=None, key: int | None = None):
+        self._handle, self._connection, self._key = handle, connection, key
+
+    def alive(self) -> bool:
+        """W15.05: is the lock still ours? A PostgreSQL advisory lock ends with its connection (database
+        restart, network cut, idle timeout) and another process may hold it by now. A file lock and an
+        in-memory database cannot be lost while this process lives."""
+        if self._connection is None:
+            return self._handle is not None or self._key is None
+        try:
+            held = self._connection.execute(
+                text("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND granted AND pid = pg_backend_pid() AND objid = :key"),
+                {"key": self._key & 0xFFFFFFFF},
+            ).scalar()
+            self._connection.commit()
+        except Exception:  # noqa: BLE001 - a dead connection is a lost lock
+            return False
+        return bool(held)
 
     def release(self) -> None:
         if self._handle is not None:
@@ -211,7 +228,7 @@ def try_lease(engine: Engine, name: str) -> Lease | None:
         held = connection.execute(text("SELECT pg_try_advisory_lock(:key)"), {"key": zlib.crc32(name.encode())}).scalar()
         connection.commit()
         if held:
-            return Lease(connection=connection)
+            return Lease(connection=connection, key=zlib.crc32(name.encode()))
         connection.close()
         return None
     path = engine.url.database
@@ -228,6 +245,24 @@ def try_lease(engine: Engine, name: str) -> Lease | None:
         handle.close()
         return None
     return Lease(handle=handle)
+
+
+async def hold(engine: Engine, name: str, wait: float) -> Lease | None:
+    """W15.05: the lease `name`, waiting at most `wait` seconds for another holder, in this or another
+    process (S8). None when it stayed taken: the caller then does nothing (fail closed)."""
+    deadline = time.monotonic() + wait
+    while True:
+        lease = await asyncio.to_thread(try_lease, engine, name)
+        if lease is not None:
+            return lease
+        if time.monotonic() >= deadline:
+            return None
+        await asyncio.sleep(0.05)
+
+
+def trade_lock_name(user_id: str, league_id: str) -> str:
+    """One lock per user and league for every write to Kickbase: the trader's actions and manual bids"""
+    return f"trade-{zlib.crc32(f'{user_id}:{league_id}'.encode()):08x}"
 
 
 @contextmanager

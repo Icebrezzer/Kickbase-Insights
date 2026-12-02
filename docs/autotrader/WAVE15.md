@@ -10,7 +10,7 @@ Status: `done` · `partial` (Teil umgesetzt, Rest offen) · `open` · `blocked` 
 | W15.02 Liga-State | P0 | done | 01 |  | scope.test (2), tsc, Build | Seite wird je Nutzer+Liga neu aufgebaut; Prüfung/Simulation tragen ihren Scope |
 | W15.03 Speicher-Races | P0 | done | 02 |  | check_w15_settings 12 (SQLite) + 12 (PG), saveQueue.test (2), Smoke, Migration | Revision je Nutzer/Liga + serielle Speicherwarteschlange; 409 bei Konflikt |
 | W15.04 Auktionsidentität | P1 | done | 01 |  | check_w15_auctions 9, Trader/Safety/Resolver/Audit/Smoke | Gebot speichert Verkäufer, Listungszeit, Ende; Altdaten unverändert |
-| W15.05 Notfallmatrix | P0 | open | 04 | | | |
+| W15.05 Notfallmatrix | P0 | done | 04 |  | check_w15_emergency 12 (+PG-Lease), Audit, Smoke, Leader, Locks, Safety; Benchmark p95 166 ms | Handelssperre je Nutzer/Liga prozessübergreifend; PG-Lease-Verlust erkannt |
 | W15.06 Limits | P1 | open | 01 | | | |
 | W15.07 Evidenzmodell | P1 | open | 04 | | | |
 | W15.08 Verspätete Transfers | P1 | open | 07 | | | |
@@ -107,3 +107,30 @@ Status: `done` · `partial` (Teil umgesetzt, Rest offen) · `open` · `blocked` 
   - S7: Manuelle Gebote werden nicht angefasst.
   - Die Planung ist unverändert (Smoke-Test identisch).
 - **Tests:** `check_w15_auctions` mit 9 Fällen: Relisting, Rückzug, manuelles Gebot, mehrdeutige Transfers, mehrere Auktionen, verspäteter Transfer, Altdaten, unklarer Aufruf nach Relisting, anderer Verkäufer.
+
+## W15.05 – Transaktions- und Notfallmatrix
+
+Geprüft wurden nur Kombinationen ohne bisherigen Test. Vorhanden und weiter grün sind:
+- unklarer Aufruf ohne Wiederholung (S5, `UNCONFIRMED_ACTION` sperrt alle Käufe);
+- Abgleich nach Neustart über `TradeLog`;
+- Revalidierung bei geändertem Plan und Konfigurationswechsel;
+- manuelles Gebot wartet auf die Runde (prozessintern);
+- kein Rückzug manuell geänderter Gebote.
+
+| Kombination | Befund vorher | Jetzt |
+|---|---|---|
+| Manuelles Gebot/Verkauf in Prozess B, Trader-Aktion in Prozess A (zwei Container/Worker) | **Lücke (S8):** nur `asyncio.Lock` im Prozess. Zwischen Revalidierung und Senden konnte ein Trader-Gebot ein gerade manuell gesetztes Gebot überschreiben (S7) | Prozessübergreifende Handelssperre je Nutzer/Liga (`db.hold`, `trade_lock_name`). Manuell: nach 30 s 409. Trader: Runde endet ohne Senden, mit Ereignis |
+| Leader-Wechsel auf PostgreSQL (DB-Neustart, Verbindungsabbruch) | **Lücke:** Die Advisory-Lock-Lease wurde nie geprüft. Nach Verbindungsverlust konnten zwei Prozesse handeln | `Lease.alive()` prüft `pg_locks`. `_leader()` gibt eine verlorene Lease ab; `still_leader()` wird direkt vor jedem Senden geprüft |
+| Kill-Switch während des Wartens auf die Sperre / während der Revalidierung | ungetestet | Prüfung unter der Sperre, nichts gesendet (Test) |
+| Konfigurations- oder manuelle Änderung während der Runde | Revalidierung getestet, Kombination mit Sperre nicht | getestet |
+| Timeout → `unknown` | getestet | zusätzlich: Runde endet, kein zweites Senden |
+| Absturz des Leaders | Lease frei, Übernahme | getestet (Datei-Lock) |
+
+- **Nicht abgeschwächt:** Alle bisherigen Prüfungen bleiben in gleicher Reihenfolge:
+  1. Schalter;
+  2. Revalidierung;
+  3. Schalter erneut;
+  4. neu: Leader;
+  5. Senden.
+- **Tests:** `check_w15_emergency` (12, davon 1 nur mit PostgreSQL; lokal gegen PG 16 grün). Angepasst wurde nur die Test-Fixture in `check_audit_regressions` (Engine für die Sperre). Smoke-Test, Leader-, Lock- und Safety-Suite grün. Trader-Runde p95 166 ms (vorher 181 ms).
+- **Rollback:** Code zurücksetzen. Keine Migration; die Lock-Dateien liegen neben der SQLite-Datei.

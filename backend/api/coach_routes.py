@@ -22,6 +22,7 @@ from api.routes import (
     insights,
     refresh_after_action,
     shows_balances,
+    trade_lock,
 )
 from api.schemas import (
     AutomationEventOut,
@@ -99,7 +100,7 @@ async def sell(
         state.spawn(state.sync.run(league_id, client, "manual", viewer.name))
         return result
 
-    async with automation._lock(viewer.user_id, league_id):
+    async with automation._lock(viewer.user_id, league_id), trade_lock(state, viewer.user_id, league_id):
         result = await ask_kickbase(state, viewer, call)
         forget_private(state, league_id, viewer)
     return result
