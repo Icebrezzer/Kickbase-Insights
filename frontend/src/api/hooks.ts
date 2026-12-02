@@ -1,7 +1,8 @@
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query"
-import { useMemo } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { useLeagueId } from "@/lib/league"
-import { api } from "./client"
+import { SaveQueue } from "@/lib/saveQueue"
+import { api, ApiError } from "./client"
 import type {
   AutomationEvent,
   AutomationSettings,
@@ -325,18 +326,63 @@ export const useAutomationEvents = () =>
 export const useTrader = () => useLeagueQuery<Trader>(["trader"], "/automation/trader", { refetchInterval: 60_000 })
 export const useForecastQuality = () => useLeagueQuery<ForecastQuality>(["forecast-quality"], "/automation/forecast", { staleTime: 10 * 60_000 })
 
-export function useSaveAutomation() {
+export type SaveStatus = { state: "idle" | "saving" | "error"; text?: string }
+
+/**
+ * W15.03: the settings form of one league. Changes are saved one after another with the revision the
+ * server answered (lost updates from two quick changes or a second tab end in a conflict, not in silently
+ * undone settings). A failed save puts the form back to what is stored and says so.
+ */
+export function useAutomationForm(initial: AutomationSettings) {
   const client = useQueryClient()
   const leagueId = useLeagueId()
-  return useMutation({
-    mutationFn: (settings: AutomationSettings) =>
-      api<AutomationSettings>(withLeague("/automation/settings", leagueId), {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(settings),
-      }),
-    onSuccess: (data) => client.setQueryData(["automation-settings", leagueId], data),
+  const [form, setForm] = useState(initial)
+  const [status, setStatus] = useState<SaveStatus>({ state: "idle" })
+  const [queue] = useState(() => {
+    let confirmed = initial
+    const key = ["automation-settings", leagueId]
+    const q = new SaveQueue<AutomationSettings, AutomationSettings & { revision: number }>(
+      initial.revision ?? 0,
+      (settings, revision) =>
+        api<AutomationSettings & { revision: number }>(withLeague("/automation/settings", leagueId), {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ...settings, expectedRevision: revision }),
+        }),
+      {
+        saved: (data, settled) => {
+          confirmed = data
+          client.setQueryData(key, data)
+          if (settled) {
+            setForm(data)
+            setStatus({ state: "idle" })
+          }
+        },
+        failed: (error) => {
+          setForm(confirmed)
+          const conflict = error instanceof ApiError && error.status === 409
+          setStatus({ state: "error", text: error instanceof Error ? error.message : "Nicht gespeichert." })
+          // The stored state wins; reload it so the form shows what really applies
+          if (conflict) void client.invalidateQueries({ queryKey: key })
+        },
+      },
+    )
+    return Object.assign(q, { confirm: (data: AutomationSettings) => { confirmed = data } })
   })
+  // Fresh data from the server (reload, other tab, conflict) replaces the form, but never mid-save
+  useEffect(() => {
+    if (queue.busy) return
+    queue.revision = initial.revision ?? 0
+    queue.confirm(initial)
+    setForm(initial)
+  }, [initial, queue])
+  const change = (patch: Partial<AutomationSettings>) => {
+    const next = { ...form, ...patch }
+    setForm(next)
+    setStatus({ state: "saving" })
+    queue.submit(next)
+  }
+  return { form, change, status }
 }
 
 export const useTraderProfiles = () =>

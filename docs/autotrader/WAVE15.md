@@ -8,7 +8,7 @@ Status: `done` · `partial` (Teil umgesetzt, Rest offen) · `open` · `blocked` 
 |---|---|---|---|---|---|---|
 | W15.01 Baseline/Release | P0 | done | – | s. Git-Log | Backend 40/40, Shadow 19, Migration, Frontend 6, PG lokal 34 | Abbruch = UI-Audit-Timeout (s. u.) |
 | W15.02 Liga-State | P0 | done | 01 |  | scope.test (2), tsc, Build | Seite wird je Nutzer+Liga neu aufgebaut; Prüfung/Simulation tragen ihren Scope |
-| W15.03 Speicher-Races | P0 | open | 02 | | | |
+| W15.03 Speicher-Races | P0 | done | 02 |  | check_w15_settings 12 (SQLite) + 12 (PG), saveQueue.test (2), Smoke, Migration | Revision je Nutzer/Liga + serielle Speicherwarteschlange; 409 bei Konflikt |
 | W15.04 Auktionsidentität | P1 | open | 01 | | | |
 | W15.05 Notfallmatrix | P0 | open | 04 | | | |
 | W15.06 Limits | P1 | open | 01 | | | |
@@ -59,3 +59,30 @@ Status: `done` · `partial` (Teil umgesetzt, Rest offen) · `open` · `blocked` 
   - TanStack ruft die Callbacks je `mutate` nach dem Unmount nicht mehr auf. Queries waren bereits nach `leagueId` getrennt.
 - **Tests:** `tests/scope.test.mjs` prüft zwei Ligen mit gleicher Version, ein verspätetes Ergebnis und einen anderen Nutzer in derselben Liga.
 - **Nicht ausgeführt:** Browser-Test des Wechsels während eines laufenden Requests. Folgt in W15.17.
+
+## W15.03 – Race Conditions beim Speichern
+
+- **Befunde:**
+  1. `PUT /automation/settings` schrieb die ganze Zeile per `merge`.
+     - Ein paralleles Speichern von Flags oder Spielerregeln ging dabei verloren.
+     - Ein zweiter Tab überschrieb neuere Einstellungen ohne Hinweis.
+  2. Der Client schickte jede Änderung sofort. Kamen die Antworten vertauscht an, setzte die ältere Antwort Cache und Formular zurück. Auch auf dem Server konnte die ältere Anfrage zuletzt gewinnen.
+  3. Ein Fehler zeigte nur „Fehler“. Das Formular behielt dabei den nicht gespeicherten Stand und sah gespeichert aus.
+  4. Das Feld für die Scout-Schwelle folgte keinem späteren Serverstand.
+- **Lösung:**
+  - **Spalte `userautomation.settings_revision`.** Das ist die einzige Migration dieses Pakets: additiv, Standard 0.
+  - **`AutomationService.update_settings`:**
+    - schreibt nur die Felder der Seite;
+    - prüft `expected_revision` per Compare-and-set in der Datenbank, auch über Prozesse hinweg;
+    - folgt der Strategie-Konfiguration in der Reihenfolge der Speicherungen.
+  - **Weitere Schreiber zählen mit:** Aktivieren einer Version und Import erhöhen die Revision ebenfalls.
+  - **API:** `expectedRevision` ist optional. Alte Clients und die CI-Skripte bleiben kompatibel. Ein Konflikt antwortet mit 409.
+  - **Client (`SaveQueue`):**
+    - höchstens eine Anfrage gleichzeitig; danach nur der neueste Stand, mit der frischen Revision;
+    - bei Fehler oder Konflikt Rücksprung auf den gespeicherten Stand mit sichtbarem Hinweis „nicht gespeichert“;
+    - nach einem Konflikt wird der Serverstand neu geladen.
+- **Tests:**
+  - `check_w15_settings` auf SQLite und PostgreSQL: Konflikt, zweiter Prozess, Alt-Client, Flags erhalten, Ligatrennung, 12 parallele Speicherungen mit genau einem Gewinner, Reihenfolge der Konfiguration.
+  - `saveQueue.test`: Doppeländerung, vertauschte Reihenfolge, zweiter Tab, Serverfehler.
+  - Smoke-Test, Strategy Store und Migration grün.
+- **Rollback:** Code zurücksetzen. Die Spalte bleibt und stört ältere Versionen nicht.

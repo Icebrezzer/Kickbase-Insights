@@ -83,6 +83,8 @@ jobs:
         run: python tests/check_trader_fuzz.py
       - name: SQLite backup and restore (E11.06)
         run: python tests/check_db_paths.py
+      - name: Settings saves cannot undo each other (W15.03)
+        run: python tests/check_w15_settings.py
       - name: Upgrade from the release before Auto-Trader 3.0 (E11.06)
         run: |
           mkdir -p /tmp/old
@@ -158,7 +160,9 @@ jobs:
       - name: Auto-Trader 3.0 tables on PostgreSQL
         env:
           KBI_TEST_POSTGRES_URL: postgresql+psycopg://kbi:kbi@localhost:5432/kbi
-        run: python tests/check_db_paths.py
+        run: |
+          python tests/check_db_paths.py
+          python tests/check_w15_settings.py
 
   frontend:
     runs-on: ubuntu-latest

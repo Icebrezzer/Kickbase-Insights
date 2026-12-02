@@ -11,7 +11,7 @@ import {
   useForecastQuality,
   useLearning,
   usePushKey,
-  useSaveAutomation,
+  useAutomationForm,
   useBacktest,
   useTrader,
   useTraderDashboard,
@@ -70,15 +70,10 @@ function Switch({ checked, onChange, label, hint }: { checked: boolean; onChange
 }
 
 function SettingsCard({ initial }: { initial: AutomationSettings }) {
-  const save = useSaveAutomation()
-  const [form, setForm] = useState(initial)
+  const { form, change, status } = useAutomationForm(initial)
   const [threshold, setThreshold] = useState(String(initial.scoutThreshold))
-  useEffect(() => setForm(initial), [initial])
-  const change = (patch: Partial<AutomationSettings>) => {
-    const next = { ...form, ...patch }
-    setForm(next)
-    save.mutate(next)
-  }
+  // W15.03: the text field follows the stored value (after a conflict, an error or another tab)
+  useEffect(() => setThreshold(String(form.scoutThreshold)), [form.scoutThreshold])
   const opts = form.traderOptions
   const setOption = (patch: Partial<TraderOptions>) => change({ traderOptions: { ...form.traderOptions, ...patch } })
   const commitThreshold = () => {
@@ -97,8 +92,13 @@ function SettingsCard({ initial }: { initial: AutomationSettings }) {
               ? `Läuft, solange deine Anmeldung gilt (bis ${dateTime(form.sessionExpiresAt)}). Danach bitte neu anmelden.`
               : "Läuft, solange du angemeldet bist."
         }
-        action={save.isPending ? <Badge>speichert …</Badge> : save.isError ? <Badge className="text-down">Fehler</Badge> : null}
+        action={status.state === "saving" ? <Badge>speichert …</Badge> : status.state === "error" ? <Badge className="text-down">nicht gespeichert</Badge> : null}
       />
+      {status.state === "error" && (
+        <p role="alert" className="mx-4 mb-2 rounded-xl border border-down/40 p-2 text-sm text-down sm:mx-5">
+          Nicht gespeichert: {status.text} Angezeigt wird der gespeicherte Stand.
+        </p>
+      )}
       <div className="divide-y divide-line px-4 pb-2 sm:px-5">
         <Switch
           checked={form.autoLineup}

@@ -16,11 +16,13 @@ import contextlib
 import json
 import logging
 import threading
+from collections.abc import Callable
 from dataclasses import asdict
 from datetime import datetime, timedelta
 from typing import Any
 
-from sqlalchemy import Engine, func
+from sqlalchemy import Engine, func, update
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
 from api.context import MatchContext, load_context, match_day_of
@@ -72,6 +74,14 @@ from sync.push import PushService
 from sync.trader import TraderService
 
 log = logging.getLogger(__name__)
+
+
+class SettingsConflict(Exception):
+    """W15.03: the settings were saved elsewhere since the page loaded them"""
+
+    def __init__(self, current: int | None):
+        super().__init__(f"settings revision is {current}")
+        self.current = current
 
 ### Kickbase's answer to an undocumented request is kept this long in the event log
 RAW_LIMIT = 1500
@@ -160,6 +170,7 @@ class AutomationService:
         self.model = coach.ForecastModel()
         self._model_day: int | None = None
         self._forms_lock = threading.Lock()
+        self._settings_lock = threading.Lock()
         self._last_lineup_check: dict[tuple[str, str], datetime] = {}
         self._locks: dict[tuple[str, str], asyncio.Lock] = {}
         self._task: asyncio.Task | None = None
@@ -245,6 +256,52 @@ class AutomationService:
             return session.get(UserAutomation, (user_id, league_id)) or UserAutomation(
                 user_id=user_id, league_id=league_id
             )
+
+    def update_settings(
+        self, user_id: str, league_id: str, values: dict[str, Any], expected_revision: int | None,
+        follow: Callable[[UserAutomation], None] | None = None,
+    ) -> UserAutomation:
+        """W15.03: changes only the given fields of the settings page, in one transaction.
+
+        With `expected_revision` the save is refused (`SettingsConflict`) when someone else saved since:
+        two tabs or two quick changes can no longer silently undo each other. Fields the page does not
+        send (flags, rules per player) are never written, so a parallel change of those is kept. `follow`
+        runs under the same lock, so the stored configuration follows the options in the order of saves."""
+        with self._settings_lock:
+            with Session(self.engine) as session:
+                key = (user_id, league_id)
+                row = session.get(UserAutomation, key)
+                current = (row.settings_revision or 0) if row is not None else 0
+                if expected_revision is not None and expected_revision != current:
+                    raise SettingsConflict(current)
+                if row is None:
+                    row = UserAutomation(user_id=user_id, league_id=league_id)
+                    session.add(row)
+                elif expected_revision is not None:
+                    ### Compare and set in the database, so a save of another process in between also counts
+                    moved = session.execute(
+                        update(UserAutomation)
+                        .where(UserAutomation.user_id == user_id, UserAutomation.league_id == league_id,
+                               UserAutomation.settings_revision == current)
+                        .values(settings_revision=current + 1)
+                    ).rowcount
+                    if moved != 1:
+                        session.rollback()
+                        raise SettingsConflict(None)
+                for name, value in values.items():
+                    setattr(row, name, value)
+                row.settings_revision = current + 1
+                row.updated_at = utcnow()
+                try:
+                    session.commit()
+                except IntegrityError as error:  # Two first saves of the same league at once
+                    session.rollback()
+                    raise SettingsConflict(None) from error
+                session.refresh(row)
+                session.expunge(row)
+            if follow is not None:
+                follow(row)
+            return self.get_settings(user_id, league_id)
 
     def save_settings(self, row: UserAutomation) -> UserAutomation:
         row.updated_at = utcnow()

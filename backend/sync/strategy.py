@@ -79,6 +79,8 @@ class StrategyStore:
             session.add(row)
             settings = session.get(UserAutomation, (user_id, league_id)) or UserAutomation(user_id=user_id, league_id=league_id)
             settings.trader_options = sc.to_options(data).__dict__
+            ### W15.03: the settings page shows these options, an open tab must not write the old ones back
+            settings.settings_revision = (settings.settings_revision or 0) + 1
             settings.updated_at = utcnow()
             session.add(settings)
             session.commit()

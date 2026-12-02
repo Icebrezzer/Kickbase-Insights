@@ -149,6 +149,7 @@ _LATER_COLUMNS = {
         "trader_options": "JSON NOT NULL DEFAULT '{}'",
         "trader_flags": "JSON NOT NULL DEFAULT '{}'",
         "trader_player_rules": "JSON NOT NULL DEFAULT '{}'",
+        "settings_revision": "INTEGER NOT NULL DEFAULT 0",
     },
     "shadowtrade": {
         "user_id": "VARCHAR NOT NULL DEFAULT ''",

@@ -25,8 +25,8 @@ from api.routes import (
 )
 from api.schemas import (
     AutomationEventOut,
-    AutomationSettingsIn,
     AutomationSettingsOut,
+    AutomationSettingsPut,
     BuyOptionOut,
     CoachOut,
     ForecastQualityOut,
@@ -49,6 +49,7 @@ from core.trader import PLAYER_RULES, PROFILES, Learned, Options, check_player_r
 from core.trader import profile as profile_options
 from db.models import utcnow
 from kickbase import KickbaseClient
+from sync.automation import SettingsConflict
 from sync.shadow_report import shadow_report
 from sync.strategy import ConfigConflict
 
@@ -186,6 +187,7 @@ def _settings_out(state, viewer, row) -> AutomationSettingsOut:
         trader_live=row.trader_live,
         trader_profit=row.trader_profit,
         trader_options=Options.load(row.trader_options).__dict__,
+        revision=row.settings_revision or 0,
         trader_on_server=state.settings.automation.trader,
         session_expires_at=automation.session_expiry(viewer.user_id),
         uses_service_account=automation.accounts.service_user_id == viewer.user_id,
@@ -201,15 +203,22 @@ async def get_automation(state: StateDep, league_id: LeagueIdDep, viewer: Viewer
 
 @router.put("/automation/settings", response_model=AutomationSettingsOut)
 async def put_automation(
-    state: StateDep, league_id: LeagueIdDep, viewer: ViewerDep, body: AutomationSettingsIn
+    state: StateDep, league_id: LeagueIdDep, viewer: ViewerDep, body: AutomationSettingsPut
 ) -> AutomationSettingsOut:
     automation = _automation(state)
-    row = await asyncio.to_thread(automation.get_settings, viewer.user_id, league_id)
-    for name, value in body.model_dump().items():
-        setattr(row, name, value)
-    row = await asyncio.to_thread(automation.save_settings, row)
-    ### A changed option is a new version of the stored configuration (E02.03)
-    await asyncio.to_thread(automation.trader.configs.follow_options, viewer.user_id, league_id, Options.load(row.trader_options), "settings")
+    values = body.model_dump(exclude={"expected_revision"})
+
+    ### A changed option is a new version of the stored configuration (E02.03), in the order of the saves
+    def follow(row) -> None:
+        automation.trader.configs.follow_options(viewer.user_id, league_id, Options.load(row.trader_options), "settings")
+
+    try:
+        row = await asyncio.to_thread(automation.update_settings, viewer.user_id, league_id, values, body.expected_revision, follow)
+    except SettingsConflict as error:
+        raise HTTPException(
+            409,
+            "Die Einstellungen wurden inzwischen an anderer Stelle geändert. Die aktuelle Fassung ist geladen, bitte die Änderung prüfen.",
+        ) from error
     return await asyncio.to_thread(_settings_out, state, viewer, row)
 
 

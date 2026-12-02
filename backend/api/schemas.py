@@ -680,7 +680,13 @@ class TraderImportOut(BaseModel):
     ignored: list[str] = [] # Keys that do not exist
 
 
+class AutomationSettingsPut(AutomationSettingsIn):
+    ### W15.03: the revision the page loaded. Set: a save on top of a newer one is refused with 409
+    expected_revision: int | None = Field(None, ge=0)
+
+
 class AutomationSettingsOut(AutomationSettingsIn):
+    revision: int = 0 # W15.03: send back as expected_revision with the next save
     session_expires_at: datetime | None = None # Automation works until then, without the env account
     uses_service_account: bool = False
     trader_on_server: bool = True # KBI_AUTOMATION__TRADER

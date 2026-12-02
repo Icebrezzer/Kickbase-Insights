@@ -498,6 +498,8 @@ export type AutomationSettings = {
   sessionExpiresAt?: string | null
   usesServiceAccount?: boolean
   traderOnServer?: boolean
+  /** W15.03: sent back as expectedRevision with the next save */
+  revision?: number
 }
 
 export type TraderOptions = {

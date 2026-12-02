@@ -1870,6 +1870,7 @@ class TraderService:
             if options is not None:
                 row = session.get(UserAutomation, (user_id, league_id)) or UserAutomation(user_id=user_id, league_id=league_id)
                 row.trader_options = t.Options.load({**t.Options.load(row.trader_options).__dict__, **options}).__dict__
+                row.settings_revision = (row.settings_revision or 0) + 1  # W15.03
                 session.add(row)
                 imported = t.Options.load(row.trader_options)
             if learned is not None:
