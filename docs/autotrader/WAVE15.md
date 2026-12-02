@@ -7,7 +7,7 @@ Status: `done` · `partial` (Teil umgesetzt, Rest offen) · `open` · `blocked` 
 | ID | Prio | Status | Abh. | Commit | Tests | Blocker / Notiz |
 |---|---|---|---|---|---|---|
 | W15.01 Baseline/Release | P0 | done | – | s. Git-Log | Backend 40/40, Shadow 19, Migration, Frontend 6, PG lokal 34 | Abbruch = UI-Audit-Timeout (s. u.) |
-| W15.02 Liga-State | P0 | open | 01 | | | |
+| W15.02 Liga-State | P0 | done | 01 |  | scope.test (2), tsc, Build | Seite wird je Nutzer+Liga neu aufgebaut; Prüfung/Simulation tragen ihren Scope |
 | W15.03 Speicher-Races | P0 | open | 02 | | | |
 | W15.04 Auktionsidentität | P1 | open | 01 | | | |
 | W15.05 Notfallmatrix | P0 | open | 04 | | | |
@@ -45,3 +45,17 @@ Status: `done` · `partial` (Teil umgesetzt, Rest offen) · `open` · `blocked` 
   - `check_db_paths` gegen lokales PostgreSQL 16: 34/34.
 - **Nicht ausgeführt:** UI-Audit (Playwright-Screenshots) lokal, Dependency-Audit gegen das Live-Advisory-Netz.
 - **Bestehende Fehler:** keine im Baseline-Lauf.
+
+## W15.02 – Ligaübergreifender UI-State
+
+- **Befund (reproduziert per Code-Analyse):**
+  - `ConfigSection` hielt Entwurf, Prüfergebnis (`base_version`) und Was-wäre-wenn im lokalen State. Der Seitencontainer wurde nur je Pfad neu aufgebaut, nicht je Liga.
+  - Nach einem Wechsel A → B mit gleicher Versionsnummer blieb „Übernehmen“ aktiv. Der Entwurf aus A wäre mit `expected_version` = 3 an Liga B gegangen, und der Server hätte ihn angenommen.
+  - Dasselbe galt für offene Dialoge und Formularzustände anderer Seiten.
+- **Lösung:**
+  - `LeagueContext` liefert einen `scope` aus Nutzer und Liga (`lib/scope.ts`).
+  - `AppShell` baut die Seite je Pfad **und** Scope neu auf.
+  - Prüfergebnis und Simulation merken ihren Scope und gelten nur dort. Das schützt zusätzlich, falls ein Ergebnis nach dem Wechsel eintrifft.
+  - TanStack ruft die Callbacks je `mutate` nach dem Unmount nicht mehr auf. Queries waren bereits nach `leagueId` getrennt.
+- **Tests:** `tests/scope.test.mjs` prüft zwei Ligen mit gleicher Version, ein verspätetes Ergebnis und einen anderen Nutzer in derselben Liga.
+- **Nicht ausgeführt:** Browser-Test des Wechsels während eines laufenden Requests. Folgt in W15.17.

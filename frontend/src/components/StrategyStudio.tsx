@@ -32,6 +32,8 @@ import {
 import { Badge, Button, Card, CardHeader } from "@/components/ui"
 import { cn } from "@/lib/cn"
 import { compactMoney, dateTime } from "@/lib/format"
+import { useScope } from "@/lib/league"
+import { inScope, type Scoped, scoped } from "@/lib/scope"
 
 const STAGES: { value: FlagStage; label: string }[] = [
   { value: "off", label: "Aus" },
@@ -159,9 +161,13 @@ function ConfigSection() {
   const activate = useConfigActivate()
   const rollback = useConfigRollback()
   const whatIf = useWhatIf()
+  const scope = useScope()
   const [text, setText] = useState("")
-  const [checked, setChecked] = useState<{ text: string; result: ConfigPreview } | null>(null)
-  const [simulated, setSimulated] = useState<WhatIf | null>(null)
+  // W15.02: a check or simulation counts only in the league (and for the user) it was made for
+  const [checkedEntry, setChecked] = useState<Scoped<{ text: string; result: ConfigPreview }> | null>(null)
+  const [simulatedEntry, setSimulated] = useState<Scoped<WhatIf> | null>(null)
+  const checked = inScope(checkedEntry, scope)
+  const simulated = inScope(simulatedEntry, scope)
   const [parseError, setParseError] = useState<string | null>(null)
   const [mode, setMode] = useState<"form" | "rules" | "json">("form")
   const active = config.data?.active
@@ -226,7 +232,7 @@ function ConfigSection() {
           loading={preview.isPending}
           onClick={() => {
             const parsed = parse()
-            if (parsed !== undefined) preview.mutate({ config: parsed }, { onSuccess: (result) => setChecked({ text, result }) })
+            if (parsed !== undefined) preview.mutate({ config: parsed }, { onSuccess: (result) => setChecked(scoped(scope, { text, result })) })
           }}
         >
           Prüfen
@@ -236,7 +242,7 @@ function ConfigSection() {
           loading={whatIf.isPending}
           onClick={() => {
             const parsed = parse()
-            if (parsed !== undefined) whatIf.mutate({ config: parsed }, { onSuccess: setSimulated })
+            if (parsed !== undefined) whatIf.mutate({ config: parsed }, { onSuccess: (result) => setSimulated(scoped(scope, result)) })
           }}
         >
           Was wäre wenn

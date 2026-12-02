@@ -86,7 +86,7 @@ export function AppShell() {
   const [moreOpen, setMoreOpen] = useState(false)
   const [leaguesOpen, setLeaguesOpen] = useState(false)
   const location = useLocation()
-  const { league } = useLeague()
+  const { league, scope } = useLeague()
   useSyncWatcher()
 
   // Close the sheets whenever navigation happens or the league changes
@@ -108,7 +108,8 @@ export function AppShell() {
       <main className="px-4 pt-4 pb-28 sm:px-6 lg:ml-64 lg:px-8 lg:pt-8 lg:pb-12 2xl:px-10">
         <div className="mx-auto max-w-[1760px]">
           <SectionNav />
-          <div key={location.pathname} className="animate-page-enter">
+          {/* W15.02: a league switch starts the page afresh, so no draft, preview or open dialog carries over */}
+          <div key={`${location.pathname}|${scope}`} className="animate-page-enter">
           <Suspense fallback={<PageSkeleton />}>
             <Outlet />
           </Suspense>
