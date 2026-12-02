@@ -229,18 +229,26 @@ jobs:
             | curl -s -b /tmp/c -X PUT -H 'Content-Type: application/json' -d @- http://127.0.0.1:8000/api/automation/settings > /dev/null
           for i in $(seq 1 60); do curl -s -b /tmp/c http://127.0.0.1:8000/api/automation/trader/dashboard | grep -q '"at":"' && break; sleep 5; done
           curl -s -b /tmp/c http://127.0.0.1:8000/api/automation/trader/dashboard | grep -q '"money_check"' && echo "trader dashboard ready" || echo "no trader round yet"
-      - name: Screenshots
+      ### W15.01: the run of 8b35ebb hung 23 minutes in the apt step of this install and the whole job was
+      ### cancelled. A step of its own with a short limit fails fast and names the cause instead
+      - name: Install the browsers
         working-directory: tools/ui-audit
+        timeout-minutes: 8
         run: |
           npm install --no-audit --no-fund
           npx playwright install --with-deps chromium webkit
+      - name: Screenshots
+        working-directory: tools/ui-audit
+        timeout-minutes: 12
+        run: |
           BASE=http://127.0.0.1:8000 node regressions.mjs
           OUT=${{ github.workspace }}/ui-audit EXTRA_ROUTES="${{ vars.UI_AUDIT_EXTRA_ROUTES }}" node audit.mjs
       - name: App log
         if: always()
         run: tail -50 /tmp/kbi.log
       - name: Publish the screenshots to the ui-audit branch
-        if: always()
+        ### Only when there is something to publish; otherwise "cd ui-audit" failed and hid the real cause
+        if: always() && hashFiles('ui-audit/**') != ''
         run: |
           cd ui-audit
           git init -q && git checkout -q -b ui-audit
