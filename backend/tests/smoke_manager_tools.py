@@ -183,6 +183,11 @@ def main() -> None:
         check(all(t["player_id"] not in own and t["reasons"] and t["tier"] in (0, 1, 2, 3) for t in targets)
               and [t["tier"] for t in targets] == sorted(t["tier"] for t in targets),
               f"W17.04: {len(targets)} transfer targets, none of the own, ranked by what they fix ({targets[:2]})")
+        plan = body.get("development_plan", {})
+        check(plan.get("horizon") == 3 and isinstance(plan.get("steps"), list), "W17.05: prioritized development steps")
+        chains = body.get("transfer_chains", {})
+        check(chains.get("horizon") == 1 and isinstance(chains.get("scenarios"), list)
+              and isinstance(chains.get("excluded_targets"), list), "W17.06: read-only transfer chains returned")
 
         ### W15.21: squad planning over the watchlist, priorities stored per user and league
         plan = client.get("/api/squad-plan")

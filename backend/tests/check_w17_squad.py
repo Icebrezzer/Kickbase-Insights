@@ -111,6 +111,27 @@ def main() -> None:
     unknown_step = unknown_plan["steps"][0]
     check(unknown_step["estimated_gain"] is None and unknown_step["estimated_cost"] is None and unknown_plan["budget"] is None,
           "development plan keeps unknown form, price and budget unknown")
+    chain_target = cand("chain_star", 4, 12.0, price=10_000_000, team="X")
+    chains = si.transfer_chains(base, [chain_target], [
+        {"player_id": "chain_star", "tier": 3, "reasons": [si.UPGRADES_STARTER]}
+    ], 5_000_000, len(base), 3)
+    scenario = chains["scenarios"][0]
+    check(scenario["buy_ids"] == ["chain_star"] and scenario["sell_ids"] and scenario["feasible"]
+          and scenario["net_cost"] <= 5_000_000, "transfer chain sells a reserve to fund an upgrade")
+    locked_chains = si.transfer_chains(base, [chain_target], [
+        {"player_id": "chain_star", "tier": 3, "reasons": [si.UPGRADES_STARTER]}
+    ], 5_000_000, len(base), 3, {"gk2"})
+    check(all("gk2" not in chain["sell_ids"] for chain in locked_chains["scenarios"]), "protected players are never suggested for sale")
+    unknown_chains = si.transfer_chains(base, [cand("blind_chain", 4, 12.0, price=None, series=False)], [
+        {"player_id": "blind_chain", "tier": 3, "reasons": [si.UPGRADES_STARTER]}
+    ], None, len(base), 3)
+    check(not unknown_chains["scenarios"] and {si.UNKNOWN_PRICE, si.UNKNOWN_FORM} <= set(unknown_chains["excluded_targets"][0]["reasons"]),
+          "unknown price or form is excluded instead of treated as zero")
+    unknown_team = si.transfer_chains([member("teamless", 1, 1.0, team=None)], [chain_target], [
+        {"player_id": "chain_star", "tier": 3, "reasons": [si.UPGRADES_STARTER]}
+    ], 5_000_000, 18, 3)
+    check(not unknown_team["scenarios"] and unknown_team["blocked"] == [si.UNKNOWN_TEAM],
+          "unknown squad club blocks unsafe club-limit simulations")
 
     ### No squad at all
     empty = si.analyse([], None)
