@@ -65,6 +65,7 @@ from core import (
     combinations,
     learning,
     player_rating,
+    squad_intel,
     squad_plan,
 )
 from db.models import (
@@ -921,6 +922,28 @@ class Insights:
         names = {entry.id: entry.last_name for entry in scouted}
         names.update({pid: p.last_name for pid, p in players.items()})
         result["names"] = names
+        return result
+
+    def squad_intelligence(self) -> dict:
+        """W17.01-W17.03: the viewer's squad assessed, its weak spots and its points over 1, 3 and 5 matchdays"""
+        squad = self._squad()
+        own_ids = [pid for pid, e in squad.items() if self.viewer_id and e.manager_id == self.viewer_id]
+        players = [p for p in self.session.exec(select(Player).where(Player.id.in_(own_ids)))]
+        now = datetime.now(UTC)
+        context = load_context(self.session, self.league.competition_id, own_ids, now)
+        members = []
+        for p in players:
+            expectation = context.expectation(p.id, p.position, p.status, p.team_id, p.average_points)
+            members.append(squad_intel.Member(
+                p.id, p.position, p.team_id, coach.STATUS_AVAILABILITY.get(p.status, 0) > 0, expectation.expected,
+                expectation.play_probability, context.samples(p.id), p.market_value,
+                context.expectation_series(p.id, p.position, p.status, p.team_id, p.average_points, max(squad_intel.HORIZONS)),
+            ))
+        result = squad_intel.analyse(members, self.own_budget())
+        result["names"] = {p.id: p.last_name for p in players}
+        team_ids = {p.team_id for p in players if p.team_id}
+        result["teams"] = {t.id: t.name for t in self.session.exec(select(Team).where(Team.id.in_(team_ids)))} if team_ids else {}
+        result["at"] = now.isoformat()
         return result
 
     def lost_auctions(self) -> list[LostAuctionOut]:

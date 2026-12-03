@@ -162,6 +162,23 @@ def main() -> None:
         leagues = [r["league_id"] for r in cockpit.json()] if cockpit.status_code == 200 else []
         check(leagues[:1] == ["4242"] and len(set(leagues)) == len(leagues), f"W15.22: cockpit ({cockpit.status_code} {leagues})")
 
+        ### W16/W17 against the demo world: recommendations, Manager DNA and the squad analysis
+        recs = client.get("/api/recommendations")
+        check(recs.status_code == 200 and all(r["contract_version"] == 1 and r["scope"]["league_id"] == "4242" for r in recs.json()),
+              f"W16.04: recommendations ({recs.status_code} {recs.text[:200]})")
+        check(client.get("/api/manager-dna").json()["version"] == 0, "W16.02: no DNA saved yet")
+        intel = client.get("/api/squad-intelligence")
+        body = intel.json() if intel.status_code == 200 else {}
+        check(intel.status_code == 200 and [f["matchdays"] for f in body.get("forecast", [])] == [1, 3, 5],
+              f"W17.03: forecast over 1, 3 and 5 matchdays ({intel.status_code} {intel.text[:200]})")
+        assessment = body.get("assessment", {})
+        check(len(assessment.get("eleven", [])) + assessment.get("empty_slots", 0) == 11 and len(assessment.get("coverage", [])) == 4,
+              f"W17.01: eleven and coverage ({assessment.get('formation')}, {assessment.get('empty_slots')})")
+        three = next((f for f in body.get("forecast", []) if f["matchdays"] == 3), {})
+        check(three.get("points") is None or three["points"] >= (body["forecast"][0]["points"] or 0),
+              f"W17.03: three matchdays bring at least the points of one ({body.get('forecast')})")
+        check(all(w["code"].isupper() and w["text"] for w in body.get("weaknesses", [])), "W17.02: weak spots with codes and text")
+
         ### W15.21: squad planning over the watchlist, priorities stored per user and league
         plan = client.get("/api/squad-plan")
         check(plan.status_code == 200 and len(plan.json()["positions"]) == 4 and len(plan.json()["capital"]) == 3,

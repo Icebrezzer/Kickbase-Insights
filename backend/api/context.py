@@ -79,6 +79,18 @@ class MatchContext:
         ]
         return round(sum(values) / len(values), 1)
 
+    def expectation_series(
+        self, player_id: str, position: int, status: int, team_id: str | None, average_points: int | None, matches: int = 5
+    ) -> tuple[float, ...]:
+        """W17.03: expected points of each of the club's next `matches` fixtures, nearest first, by the model
+        of `expectation_ahead`. Fewer values when the schedule has fewer fixtures; the status is as now."""
+        ahead = sorted((f for f in self.fixtures if f.day >= self.day and team_id in (f.team1_id, f.team2_id)), key=lambda f: f.day)[:matches]
+        form = coach.FormInput(player_id, position, status, team_id, average_points, self.recent(player_id)[:5])
+        return tuple(
+            round(coach.expected_points(form, f, self.placements, self.win_probability(f, team_id) if f.day == self.day else None, self.weights).expected, 2)
+            for f in ahead
+        )
+
     def samples(self, player_id: str) -> int:
         """How many of the club's last five matches the player played: the data behind form and play."""
         return sum(1 for m in self.recent(player_id)[:5] if m.played)

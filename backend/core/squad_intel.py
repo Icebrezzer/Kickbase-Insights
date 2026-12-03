@@ -1,0 +1,176 @@
+"""W17.01-W17.03: the own squad of one manager in one league, assessed, its weak spots, and its expected
+points over the next 1, 3 and 5 matchdays. Pure and analytic: nothing here bids, sells or sets a lineup.
+
+Builds on the coach (best eleven, expected points) and W15.21 (position coverage); nothing of them is
+computed twice. Unknown stays unknown: a starter without play probability is counted as unknown, never
+as sure, and a horizon without enough fixtures says so instead of filling the gap.
+"""
+
+from __future__ import annotations
+
+from collections import defaultdict
+from dataclasses import dataclass, field
+
+from core import coach, squad_plan
+
+HORIZONS = (1, 3, 5)
+### A starter below this play probability counts as unsure (W15.20 uses the same scale)
+UNSURE_PLAY = 0.6
+### Fewer of the club's last five matches played than this: the form rests on too little
+FEW_SAMPLES = 3
+### Share of the eleven's expected points from one club, of the squad value in one player
+CLUB_SHARE = 0.35
+PLAYER_VALUE_SHARE = 0.25
+### A position whose starters average this many points below the eleven's mean is weak
+WEAK_GAP = 1.5
+
+POSITION_LABEL = {1: "Tor", 2: "Abwehr", 3: "Mittelfeld", 4: "Sturm"}
+
+### Stable codes of the weak spots (never rename, only add)
+POSITION_GAP = "POSITION_GAP"
+NO_RESERVE = "NO_RESERVE"
+WEAK_POSITION = "WEAK_POSITION"
+UNSURE_STARTERS = "UNSURE_STARTERS"
+CLUB_DEPENDENCY = "CLUB_DEPENDENCY"
+VALUE_CONCENTRATION = "VALUE_CONCENTRATION"
+THIN_DATA = "THIN_DATA"
+
+
+@dataclass(frozen=True)
+class Member:
+    player_id: str
+    position: int
+    team_id: str | None
+    available: bool
+    expected: float # Next matchday, coach model (0 when he will not play)
+    play_probability: float | None
+    samples: int # Of the club's last five matches, how many he played
+    market_value: int
+    ### Expected points of each of the club's next fixtures, nearest first (status and form as today)
+    series: tuple[float, ...] = field(default_factory=tuple)
+
+
+def _eleven(members: list[Member]) -> coach.Eleven:
+    return coach.best_eleven([coach.LineupCandidate(m.player_id, m.position, m.expected, m.market_value) for m in members if m.available])
+
+
+def assess(members: list[Member], budget: int | None) -> dict:
+    """W17.01: sporting quality, how sure the starters play, position coverage, points per million and how
+    certain the picture is."""
+    eleven = _eleven(members)
+    by_id = {m.player_id: m for m in members}
+    starters = [by_id[pid] for pid in eleven.player_ids]
+    coverage = squad_plan.plan([squad_plan.Member(m.player_id, m.position, m.expected, m.available, m.market_value) for m in members],
+                               [], budget)["positions"]
+    probabilities = [m.play_probability for m in starters if m.play_probability is not None]
+    eleven_value = sum(m.market_value for m in starters)
+    squad_value = sum(m.market_value for m in members)
+    thin = [m.player_id for m in starters if m.samples < FEW_SAMPLES]
+    unknown_play = sum(1 for m in starters if m.play_probability is None)
+    if not starters:
+        certainty = "unbekannt"
+    elif len(thin) >= 3 or unknown_play >= 3:
+        certainty = "niedrig"
+    elif thin or unknown_play:
+        certainty = "mittel"
+    else:
+        certainty = "hoch"
+    return {
+        "formation": eleven.formation,
+        "eleven": list(eleven.player_ids),
+        "empty_slots": eleven.empty_slots,
+        "points": round(eleven.expected, 1),
+        "reliability": {
+            "mean_play_probability": round(sum(probabilities) / len(probabilities), 2) if probabilities else None,
+            "unsure": [m.player_id for m in starters if m.play_probability is not None and m.play_probability < UNSURE_PLAY],
+            "unknown": unknown_play,
+        },
+        "coverage": coverage,
+        "value": {
+            "squad": squad_value,
+            "eleven": eleven_value,
+            "bench_share": round(1 - eleven_value / squad_value, 2) if squad_value else None,
+            "points_per_million": round(eleven.expected / (eleven_value / 1_000_000), 2) if eleven_value else None,
+        },
+        "certainty": certainty,
+        "thin_data": thin,
+    }
+
+
+def weaknesses(members: list[Member], assessment: dict) -> list[dict]:
+    """W17.02: weakest positions, missing substitutes, dependence on one club and concentrated value, most
+    severe first. Each with a stable code and the players it concerns."""
+    by_id = {m.player_id: m for m in members}
+    starters = [by_id[pid] for pid in assessment["eleven"]]
+    found: list[dict] = []
+    for row in assessment["coverage"]:
+        label = POSITION_LABEL[row["position"]]
+        if row["state"] == squad_plan.GAP:
+            found.append({"code": POSITION_GAP, "severity": 1, "position": row["position"],
+                          "text": f"{label}: nur {row['available']} einsatzfähige Spieler, die Elf ist nicht vollständig besetzbar."})
+        elif row["state"] == squad_plan.THIN:
+            found.append({"code": NO_RESERVE, "severity": 2, "position": row["position"],
+                          "text": f"{label}: kein Ersatz, ein Ausfall reißt eine Lücke."})
+    if starters:
+        mean = sum(m.expected for m in starters) / len(starters)
+        rows: dict[int, list[Member]] = defaultdict(list)
+        for m in starters:
+            rows[m.position].append(m)
+        for position, row in sorted(rows.items(), key=lambda item: sum(m.expected for m in item[1]) / len(item[1])):
+            average = sum(m.expected for m in row) / len(row)
+            if mean - average >= WEAK_GAP:
+                found.append({"code": WEAK_POSITION, "severity": 2, "position": position, "players": [m.player_id for m in row],
+                              "text": f"{POSITION_LABEL[position]}: im Schnitt {average:.1f} statt {mean:.1f} erwartete Punkte."})
+    unsure = assessment["reliability"]["unsure"]
+    unknown = [m.player_id for m in starters if m.play_probability is None]
+    if unsure or unknown:
+        found.append({"code": UNSURE_STARTERS, "severity": 2, "players": unsure + unknown,
+                      "text": f"{len(unsure)} Stammspieler mit unsicherem Einsatz, {len(unknown)} ohne Einsatzdaten."})
+    total = sum(m.expected for m in starters)
+    clubs: dict[str, list[Member]] = defaultdict(list)
+    for m in starters:
+        if m.team_id is not None:
+            clubs[m.team_id].append(m)
+    for team_id, row in clubs.items():
+        share = sum(m.expected for m in row) / total if total > 0 else 0
+        if len(row) >= 3 or share >= CLUB_SHARE:
+            found.append({"code": CLUB_DEPENDENCY, "severity": 3, "team_id": team_id, "players": [m.player_id for m in row],
+                          "text": f"{len(row)} Stammspieler aus einem Verein, {share:.0%} der erwarteten Punkte: ein schwacher Spieltag des Vereins trifft die ganze Elf."})
+    squad_value = assessment["value"]["squad"]
+    for m in members:
+        if squad_value and m.market_value / squad_value >= PLAYER_VALUE_SHARE:
+            found.append({"code": VALUE_CONCENTRATION, "severity": 3, "players": [m.player_id],
+                          "text": f"{m.market_value / squad_value:.0%} des Kaderwerts in einem Spieler: sein Marktwert bestimmt dein Vermögen."})
+    if assessment["thin_data"]:
+        found.append({"code": THIN_DATA, "severity": 3, "players": assessment["thin_data"],
+                      "text": f"{len(assessment['thin_data'])} Stammspieler mit weniger als {FEW_SAMPLES} Einsätzen in den letzten fünf Spielen: die Prognose ist unsicher."})
+    return sorted(found, key=lambda w: w["severity"])
+
+
+def forecast(members: list[Member], assessment: dict) -> list[dict]:
+    """W17.03: expected points of today's best eleven over the next 1, 3 and 5 matchdays of each club.
+    Status and form stay as today; Kickbase odds only exist for the next matchday. A starter whose club
+    has fewer fixtures in the schedule makes the horizon incomplete, the missing matches are not filled."""
+    by_id = {m.player_id: m for m in members}
+    starters = [by_id[pid] for pid in assessment["eleven"]]
+    result = []
+    for horizon in HORIZONS:
+        points = 0.0
+        missing = 0
+        for m in starters:
+            values = m.series[:horizon]
+            points += sum(values)
+            missing += horizon - len(values)
+        result.append({
+            "matchdays": horizon, "points": round(points, 1) if starters else None,
+            "per_matchday": round(points / horizon, 1) if starters else None,
+            "missing_matches": missing, "complete": bool(starters) and missing == 0,
+        })
+    return result
+
+
+def analyse(members: list[Member], budget: int | None) -> dict:
+    assessment = assess(members, budget)
+    return {"assessment": assessment, "weaknesses": weaknesses(members, assessment), "forecast": forecast(members, assessment),
+            "assumptions": ["Status und Form wie heute", "Quoten nur für den nächsten Spieltag, danach Tabelle und Heimvorteil",
+                            "Startelf von heute über alle Spieltage"]}

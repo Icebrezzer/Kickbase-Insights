@@ -123,6 +123,8 @@ jobs:
         run: python tests/check_w15_recovery.py
       - name: Manager DNA, strategy mapping and recommendations, per user and league (W16.02-W16.07)
         run: python tests/check_w16_manager.py
+      - name: Squad assessment, weak spots and forecast (W17.01-W17.03)
+        run: python tests/check_w17_squad.py
       - name: Upgrade from the release before Auto-Trader 3.0 (E11.06)
         run: |
           mkdir -p /tmp/old

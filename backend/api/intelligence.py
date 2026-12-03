@@ -9,8 +9,9 @@ from __future__ import annotations
 import asyncio
 
 from fastapi import APIRouter, HTTPException
+from sqlmodel import Session
 
-from api.routes import LeagueIdDep, StateDep, ViewerDep
+from api.routes import LeagueDep, LeagueIdDep, StateDep, ViewerDep, insights
 from core import manager_dna
 from sync import manager_dna as store
 from sync.strategy import StrategyStore
@@ -70,3 +71,14 @@ async def dna_mapping(state: StateDep, league_id: LeagueIdDep, viewer: ViewerDep
             raise HTTPException(422, {"errors": errors})
     active = await asyncio.to_thread(StrategyStore(state.engine).active, viewer.user_id, league_id)
     return {"base_version": active.version, **manager_dna.mapping(dna, active.data)}
+
+
+@router.get("/squad-intelligence")
+async def squad_intelligence(state: StateDep, league: LeagueDep, viewer: ViewerDep) -> dict:
+    """W17.01-W17.03: the viewer's squad assessed, its weak spots and its expected points over 1, 3 and 5
+    matchdays, with the assumptions. Analytic only."""
+    def build() -> dict:
+        with Session(state.engine) as session:
+            return insights(state, session, league, viewer).squad_intelligence()
+
+    return await asyncio.to_thread(build)
