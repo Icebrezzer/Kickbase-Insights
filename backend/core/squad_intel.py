@@ -221,7 +221,8 @@ def rank_targets(members: list[Member], assessment: dict, found: list[dict], can
     for c in candidates:
         if c.player_id in by_id or not c.available:
             continue
-        points = round(sum(c.series[:RANK_HORIZON]), 1) if c.series is not None else None
+        ### No fixture known (None or an empty series) is unknown form, never 0 points (G review W17.04)
+        points = round(sum(c.series[:RANK_HORIZON]), 1) if c.series else None
         gain = None if points is None else round(points - weakest[c.position], 1) if c.position in weakest else points
         reasons = []
         if c.position in gaps:
@@ -236,7 +237,7 @@ def rank_targets(members: list[Member], assessment: dict, found: list[dict], can
             continue # Helps neither a weak spot nor the eleven
         if c.wish:
             reasons.append(WISH_PLAYER)
-        if c.series is None:
+        if not c.series:
             reasons.append(UNKNOWN_FORM)
         if c.price is None:
             reasons.append(UNKNOWN_PRICE)
@@ -244,7 +245,7 @@ def rank_targets(members: list[Member], assessment: dict, found: list[dict], can
             reasons.append(OVER_BUDGET)
         if c.team_id is not None and club_count[c.team_id] >= 2:
             reasons.append(ADDS_CLUB_DEPENDENCY)
-        if c.samples < FEW_SAMPLES and c.series is not None:
+        if c.samples < FEW_SAMPLES and c.series:
             reasons.append(THIN_DATA)
         rows.append({
             "player_id": c.player_id, "position": c.position, "team_id": c.team_id, "tier": tier, "reasons": reasons,

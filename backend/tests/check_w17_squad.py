@@ -102,6 +102,11 @@ def main() -> None:
     dear = next(r for r in ranked if r["player_id"] == "dear")
     check({si.UPGRADES_STARTER, si.WISH_PLAYER, si.OVER_BUDGET} <= set(dear["reasons"]) and dear["gain"] == 21.0, f"upgrade over budget named ({dear['reasons']}, {dear['gain']})")
     check(si.analyse(base, None)["targets"] == [], "no candidates: no targets")
+    ### G review W17.04: a candidate without any fixture has unknown form, not 0 points
+    no_fixture = si.Candidate("nofix", 4, "Y", True, 0.9, 5, 4_000_000, True, False, None, ())
+    row = next(r for r in si.rank_targets(no_forward, si.assess(no_forward, None), gap_found, [no_fixture, cand("striker", 4, 5.0)], None)
+               if r["player_id"] == "nofix")
+    check(row["gain"] is None and row["points"] is None and si.UNKNOWN_FORM in row["reasons"], f"empty fixture series is unknown form ({row})")
     planned = si.analyse(no_forward, 5_000_000, [cand("striker", 4, 5.0)])
     step = planned["development_plan"]["steps"][0]
     check(step["code"] == si.POSITION_GAP and step["target_ids"] == ["striker"] and step["estimated_gain"] == 15.0,
