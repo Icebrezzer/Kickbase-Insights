@@ -102,10 +102,44 @@ def main() -> None:
     dear = next(r for r in ranked if r["player_id"] == "dear")
     check({si.UPGRADES_STARTER, si.WISH_PLAYER, si.OVER_BUDGET} <= set(dear["reasons"]) and dear["gain"] == 21.0, f"upgrade over budget named ({dear['reasons']}, {dear['gain']})")
     check(si.analyse(base, None)["targets"] == [], "no candidates: no targets")
+    planned = si.analyse(no_forward, 5_000_000, [cand("striker", 4, 5.0)])
+    step = planned["development_plan"]["steps"][0]
+    check(step["code"] == si.POSITION_GAP and step["target_ids"] == ["striker"] and step["estimated_gain"] == 15.0,
+          "development plan ranks and links the best gap target")
+    unknown_plan = si.development_plan([{"code": si.POSITION_GAP, "position": 4, "text": "Lücke"}],
+                                       [{"player_id": "unknown", "position": 4, "reasons": [si.FILLS_GAP], "gain": None, "price": None}], None)
+    unknown_step = unknown_plan["steps"][0]
+    check(unknown_step["estimated_gain"] is None and unknown_step["estimated_cost"] is None and unknown_plan["budget"] is None,
+          "development plan keeps unknown form, price and budget unknown")
+    chain_target = cand("chain_star", 4, 12.0, price=10_000_000, team="X")
+    chains = si.transfer_chains(base, [chain_target], [
+        {"player_id": "chain_star", "tier": 3, "reasons": [si.UPGRADES_STARTER]}
+    ], 5_000_000, len(base), 3)
+    scenario = chains["scenarios"][0]
+    check(scenario["buy_ids"] == ["chain_star"] and scenario["sell_ids"] and scenario["feasible"]
+          and scenario["net_cost"] <= 5_000_000, "transfer chain sells a reserve to fund an upgrade")
+    locked_chains = si.transfer_chains(base, [chain_target], [
+        {"player_id": "chain_star", "tier": 3, "reasons": [si.UPGRADES_STARTER]}
+    ], 5_000_000, len(base), 3, {"gk2"})
+    check(all("gk2" not in chain["sell_ids"] for chain in locked_chains["scenarios"]), "protected players are never suggested for sale")
+    unknown_chains = si.transfer_chains(base, [cand("blind_chain", 4, 12.0, price=None, series=False)], [
+        {"player_id": "blind_chain", "tier": 3, "reasons": [si.UPGRADES_STARTER]}
+    ], None, len(base), 3)
+    check(not unknown_chains["scenarios"] and {si.UNKNOWN_PRICE, si.UNKNOWN_FORM} <= set(unknown_chains["excluded_targets"][0]["reasons"]),
+          "unknown price or form is excluded instead of treated as zero")
+    unknown_team = si.transfer_chains([member("teamless", 1, 1.0, team=None)], [chain_target], [
+        {"player_id": "chain_star", "tier": 3, "reasons": [si.UPGRADES_STARTER]}
+    ], 5_000_000, 18, 3)
+    check(not unknown_team["scenarios"] and unknown_team["blocked"] == [si.UNKNOWN_TEAM],
+          "unknown squad club blocks unsafe club-limit simulations")
 
     ### No squad at all
     empty = si.analyse([], None)
     check(empty["assessment"]["certainty"] == "unbekannt" and empty["forecast"][0]["points"] is None, "no squad: unknown, not zero")
+    empty_steps = empty["development_plan"]["steps"]
+    check(len(empty_steps) == 4 and all(step["code"] == si.POSITION_GAP and not step["target_ids"]
+                                        and step["estimated_gain"] is None and step["estimated_cost"] is None
+                                        for step in empty_steps), "empty squad shows gaps without invented targets or values")
 
     print(f"\n{'All' if not FAILED else len(FAILED)} W17 squad checks {'passed' if not FAILED else 'failed'}.")
     sys.exit(1 if FAILED else 0)

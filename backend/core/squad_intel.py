@@ -11,7 +11,7 @@ from __future__ import annotations
 from collections import defaultdict
 from dataclasses import dataclass, field
 
-from core import coach, squad_plan
+from core import coach, combinations, squad_plan
 
 HORIZONS = (1, 3, 5)
 ### A starter below this play probability counts as unsure (W15.20 uses the same scale)
@@ -47,6 +47,7 @@ UNKNOWN_FORM = "UNKNOWN_FORM"
 ADDS_CLUB_DEPENDENCY = "ADDS_CLUB_DEPENDENCY"
 ### Gain over this many fixtures ranks the targets: one matchday is noise, five rests on today's form too long
 RANK_HORIZON = 3
+UNKNOWN_TEAM = "UNKNOWN_TEAM"
 
 
 @dataclass(frozen=True)
@@ -254,10 +255,81 @@ def rank_targets(members: list[Member], assessment: dict, found: list[dict], can
     return sorted(rows, key=lambda r: (r["tier"], r["gain"] is None, -(r["gain"] or 0), r["priority"] or 9, r["player_id"]))
 
 
+def development_plan(found: list[dict], targets: list[dict], budget: int | None) -> dict:
+    """W17.05: rank squad needs and attach the best matching known target, without inventing costs or gains."""
+    target_reason = {POSITION_GAP: FILLS_GAP, NO_RESERVE: ADDS_RESERVE, WEAK_POSITION: UPGRADES_WEAK_POSITION}
+    used: set[str] = set()
+    steps = []
+    for rank, issue in enumerate(found, start=1):
+        reason = target_reason.get(issue["code"])
+        target = next((row for row in targets if row["player_id"] not in used and reason in row["reasons"]
+                       and (issue.get("position") is None or row["position"] == issue["position"])), None) if reason else None
+        if target:
+            used.add(target["player_id"])
+        steps.append({
+            "rank": rank, "code": issue["code"], "position": issue.get("position"), "reason": issue["text"],
+            "target_ids": [target["player_id"]] if target else [],
+            "estimated_gain": target["gain"] if target else None,
+            "estimated_cost": target["price"] if target else None,
+        })
+    return {
+        "horizon": RANK_HORIZON, "budget": budget, "steps": steps,
+        "assumptions": ["Schwere der Schwachstelle bestimmt die Reihenfolge.",
+                        "Punktezuwachs bezieht sich auf den Ranghorizont und den schwächsten Stammspieler der Position.",
+                        "Kosten gelten je Schritt, nicht kumuliert; unbekannte Werte bleiben null."],
+    }
+
+
+def transfer_chains(members: list[Member], candidates: list[Candidate], targets: list[dict], budget: int | None,
+                    max_squad: int, max_per_club: int, locked_ids: set[str] | None = None) -> dict:
+    """W17.06: read-only buy/sell what-if chains for the next matchday, using W15.23 safety bounds."""
+    ranked_ids = {row["player_id"] for row in targets}
+    excluded = []
+    offers = []
+    for candidate in candidates:
+        if candidate.player_id not in ranked_ids:
+            continue
+        reasons = []
+        if candidate.price is None or candidate.price <= 0:
+            reasons.append(UNKNOWN_PRICE)
+        if not candidate.series:
+            reasons.append(UNKNOWN_FORM)
+        if candidate.team_id is None:
+            reasons.append(UNKNOWN_TEAM)
+        if reasons:
+            excluded.append({"player_id": candidate.player_id, "reasons": reasons})
+        else:
+            offers.append(combinations.Offer(candidate.player_id, candidate.position, candidate.series[0],
+                                             candidate.price, candidate.team_id))
+
+    blocked = [UNKNOWN_TEAM] if any(member.team_id is None for member in members) else []
+    rows = [] if blocked else combinations.search(
+        [combinations.Held(member.player_id, member.position, member.expected, member.market_value, member.team_id,
+                           member.player_id in (locked_ids or set()) or member.market_value <= 0)
+         for member in members], offers, budget, max_squad, max_per_club)
+    scenarios = []
+    for rank, row in enumerate(rows, start=1):
+        budget_status = "unknown" if combinations.BUDGET_UNKNOWN in row["blocked"] else "over_budget" if combinations.BUDGET in row["blocked"] else "within_budget"
+        scenarios.append({
+            "rank": rank, "buy_ids": row["buys"], "sell_ids": row["sells"], "total_cost": row["cost"],
+            "sale_proceeds": row["proceeds"], "net_cost": row["net"], "expected_gain": row["points_gain"],
+            "budget_after": row["budget_after"], "budget_status": budget_status,
+            "feasible": row["feasible"], "blocked": row["blocked"],
+        })
+    return {
+        "horizon": 1, "scenarios": scenarios, "excluded_targets": excluded, "blocked": blocked,
+        "assumptions": ["Punktezuwachs für den nächsten Spieltag mit derselben Elf-Berechnung wie im Kader-Ranking.",
+                        "Verkaufserlös ist der bekannte aktuelle Marktwert (W15.23).",
+                        "Maximal zwei Käufe und zwei Verkäufe; geschützte Spieler bleiben ausgeschlossen.",
+                        "Nur What-if: Es werden keine Kickbase-Aktionen ausgelöst."],
+    }
+
+
 def analyse(members: list[Member], budget: int | None, candidates: list[Candidate] | None = None) -> dict:
     assessment = assess(members, budget)
     found = weaknesses(members, assessment)
+    targets = rank_targets(members, assessment, found, candidates or [], budget)
     return {"assessment": assessment, "weaknesses": found, "forecast": forecast(members, assessment),
-            "targets": rank_targets(members, assessment, found, candidates or [], budget), "rank_horizon": RANK_HORIZON,
+            "targets": targets, "development_plan": development_plan(found, targets, budget), "rank_horizon": RANK_HORIZON,
             "assumptions": ["Status und Form wie heute", "Quoten nur für den nächsten Spieltag, danach Tabelle und Heimvorteil",
                             "Startelf von heute über alle Spieltage"]}

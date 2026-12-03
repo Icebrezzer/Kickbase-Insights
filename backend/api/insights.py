@@ -67,6 +67,7 @@ from core import (
     player_rating,
     squad_intel,
     squad_plan,
+    trader,
 )
 from db.models import (
     AchievementSnapshot,
@@ -89,6 +90,7 @@ from db.models import (
     TradeLog,
     Transfer,
     TransferTarget,
+    UserAutomation,
     UserLeague,
 )
 from kickbase.models import ScoutedPlayer
@@ -964,7 +966,12 @@ class Insights:
                 priorities.get(pid, squad_plan.DEFAULT_PRIORITY) if entry is not None else None,
                 context.expectation_series(p.id, p.position, p.status, p.team_id, p.average_points, squad_intel.RANK_HORIZON) if p else None,
             ))
-        result = squad_intel.analyse(members, self.own_budget(), candidates)
+        budget = self.own_budget()
+        result = squad_intel.analyse(members, budget, candidates)
+        automation = self.session.get(UserAutomation, (self.viewer_id, self.league_id)) if self.viewer_id else None
+        locked_ids = set(trader.player_rules(automation.trader_player_rules if automation else {}))
+        result["transfer_chains"] = squad_intel.transfer_chains(
+            members, candidates, result["targets"], budget, self.max_squad, self.max_per_club, locked_ids)
         names = {entry.id: entry.last_name for entry in scouted or []}
         names.update({pid: p.last_name for pid, p in by_id.items()})
         result["names"] = names
