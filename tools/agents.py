@@ -4,7 +4,9 @@ Standard library only. Reads and writes the coordination files in the repository
 commands (rev-parse, merge-base, status). It never pushes, deploys or talks to Kickbase.
 
 Exclusivity is local: a lock and a claim ledger in the git common directory serialize every worktree of
-this one repository. Across separate environments (another machine, a cloud agent) nothing here is
+this one repository. P00.08: messages and each agent's live status live there too, so every worktree
+sees them at once without a merge; messages committed on any local branch (the older way) are read as
+well, and `archive` copies the shared messages into the repository for the record. Across separate environments (another machine, a cloud agent) nothing here is
 global: there the task file merged by the integrator into the integration branch is binding, and a
 second claim of the same task shows up as a git conflict on that task's file or in `conflicts`.
 
@@ -21,6 +23,7 @@ second claim of the same task shows up as a git conflict on that task's file or 
     python tools/agents.py send --from gpt --to claude --task W16.03 --text "..."
     python tools/agents.py inbox --agent claude [--all]
     python tools/agents.py ack <message id> --agent claude [--done]
+    python tools/agents.py archive --agent claude                # integrator: shared messages into the repo
     python tools/agents.py add W17.01 --agent claude --title "..." --owner gpt --gate M17 [--deps W16.08] [--files backend/core/x.py]
     python tools/agents.py conflicts
     python tools/agents.py handover-check --agent claude
@@ -38,9 +41,9 @@ import sys
 import time
 from contextlib import contextmanager
 from datetime import datetime, timezone
+from pathlib import Path
 
 UTC = timezone.utc  # noqa: UP017 - Python 3.10 has no datetime.UTC; G works with 3.10
-from pathlib import Path
 
 STATUSES = ("todo", "claimed", "in_progress", "review", "done", "blocked")
 ACTIVE = ("claimed", "in_progress", "review")
@@ -51,6 +54,9 @@ MAX_HANDOVER_WORDS = 150
 HANDOVER_FIELDS = ("AGENT", "WAVE", "BASE_SHA", "HEAD_SHA", "DONE", "TESTS", "FAILED", "NEXT", "CLAIMED_FILES", "CONTRACT_CHANGES", "BLOCKERS")
 TASK_ID = re.compile(r"^[A-Z]\d{2}(-P)?\.\d{2}[a-z]?$|^P\d{2}\.\d{2}$")
 LOCK_WAIT = 10.0
+### A message only moves forward: open -> read -> done
+MESSAGE_RANK = {"open": 0, "read": 1, "done": 2}
+INBOX = "docs/intelligence/coordination/inbox"
 
 
 class CoordinationError(Exception):
@@ -74,7 +80,7 @@ class Repo:
     ### git, read only; None when git or the repository is not there
     def git(self, *args: str) -> str | None:
         try:
-            result = subprocess.run(["git", "-C", str(self.root), *args], check=False, capture_output=True, text=True, timeout=20)
+            result = subprocess.run(["git", "-C", str(self.root), *args], check=False, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=20)
         except (OSError, subprocess.TimeoutExpired):
             return None
         return result.stdout.strip() if result.returncode == 0 else None
@@ -172,12 +178,40 @@ class Repo:
     def save_ledger(self, data: dict) -> None:
         self.write(self.local_dir() / "claims.json", data)
 
+    def shared_inbox(self, agent: str) -> Path:
+        return self.local_dir() / "inbox" / agent
+
+    def branch_messages(self, agent: str) -> list[dict]:
+        """Messages committed on any local branch, read with git only (nothing is checked out)"""
+        found = []
+        for ref in (self.git("for-each-ref", "--format=%(refname)", "refs/heads") or "").splitlines():
+            for name in (self.git("ls-tree", "-r", "--name-only", ref, "--", f"{INBOX}/{agent}/") or "").splitlines():
+                if name.endswith(".json"):
+                    try:
+                        found.append(json.loads(self.git("show", f"{ref}:{name}") or ""))
+                    except ValueError:
+                        continue
+        return found
+
     def messages(self, agent: str) -> list[dict]:
-        folder = self.dir / "inbox" / agent
-        return sorted((self.read(p) for p in folder.glob("*.json")), key=lambda m: m["id"]) if folder.exists() else []
+        """Every message to `agent`: the shared store, this checkout and every local branch. The same
+        message in several places counts once, with its most advanced status."""
+        by_id: dict[str, dict] = {}
+        sources = [self.branch_messages(agent)]
+        for folder in (self.dir / "inbox" / agent, self.shared_inbox(agent)):
+            if folder.exists():
+                sources.append([self.read(p) for p in folder.glob("*.json")])
+        for source in sources:
+            for m in source:
+                if not isinstance(m, dict) or "id" not in m:
+                    continue
+                old = by_id.get(m["id"])
+                if old is None or MESSAGE_RANK.get(m.get("status"), 0) > MESSAGE_RANK.get(old.get("status"), 0):
+                    by_id[m["id"]] = m
+        return sorted(by_id.values(), key=lambda m: m["id"])
 
     def status_file(self, agent: str) -> Path:
-        return self.dir / "status" / f"{agent}.json"
+        return self.local_dir() / "status" / f"{agent}.json"
 
 
 ### ===============================================================================
@@ -224,14 +258,43 @@ def message(repo: Repo, sender: str, to: str, task: str | None, text: str) -> di
     if words > MAX_MESSAGE_WORDS:
         raise CoordinationError(f"Nachricht hat {words} Wörter, höchstens {MAX_MESSAGE_WORDS}")
     _agent(repo, sender), _agent(repo, to)
-    folder = repo.dir / "inbox" / to
+    folder = repo.shared_inbox(to)
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S")
+    taken = {m["id"] for m in repo.messages(to)}
     n = 1
-    while (folder / f"{stamp}-{sender}-{n}.json").exists():
+    while f"{stamp}-{sender}-{n}" in taken or (folder / f"{stamp}-{sender}-{n}.json").exists():
         n += 1
     entry = {"id": f"{stamp}-{sender}-{n}", "from": sender, "to": to, "task": task, "status": "open", "text": text, "at": now()}
     repo.write(folder / f"{entry['id']}.json", entry)
     return entry
+
+
+def ack(repo: Repo, agent: str, message_id: str, done: bool) -> dict:
+    """Read or done, wherever the message was written: the status goes into the shared store"""
+    _agent(repo, agent)
+    with repo.lock():
+        entry = next((m for m in repo.messages(agent) if m["id"] == message_id), None)
+        if entry is None:
+            raise CoordinationError(f"Nachricht {message_id} gibt es in der Inbox von {agent} nicht")
+        status = "done" if done else "read"
+        if MESSAGE_RANK[status] > MESSAGE_RANK.get(entry.get("status"), 0):
+            entry = {**entry, "status": status, "acked_at": now()}
+        repo.write(repo.shared_inbox(agent) / f"{message_id}.json", entry)
+        return entry
+
+
+def archive(repo: Repo, agent: str) -> int:
+    """Integrator: every message, as it stands, into the repository so it can be committed for the record"""
+    _integrator(repo, agent)
+    written = 0
+    with repo.lock():
+        for to in repo.config()["agents"]:
+            for m in repo.messages(to):
+                path = repo.dir / "inbox" / to / f"{m['id']}.json"
+                if repo.read(path) != m:
+                    repo.write(path, m)
+                    written += 1
+    return written
 
 
 def _note_status(repo: Repo, agent: str, **fields) -> None:
@@ -493,6 +556,14 @@ def start(repo: Repo, agent: str) -> str:
     base = config.get("integration_commit")
     fresh = repo.contains(base) if base else None
     lines.append("Stand: " + {True: "enthält den Integrationscommit", False: "VERALTET, erst den Integrationsbranch übernehmen", None: "nicht geprüft"}[fresh])
+    branch = config.get("integration_branch")
+    tip = repo.git("rev-parse", "--verify", "-q", f"refs/heads/{branch}") if branch else None
+    if tip and repo.contains(tip) is False:
+        lines.append(f"Integrationsbranch {branch} ist weiter ({tip[:9]}): vor dem nächsten Paket übernehmen (git merge {branch})")
+    for other in config["agents"]:
+        live = repo.read(repo.status_file(other)) if other != agent else None
+        if live:
+            lines.append(f"{other}: {live.get('current') or 'kein Paket'} · HEAD {(live.get('head_sha') or '?')[:9]} · {live.get('updated_at')}")
     mine = [t for t in repo.tasks() if t.get("agent") == agent and t["status"] in (*ACTIVE, "blocked")]
     lines += [f"Eigenes Paket: {t['id']} {t['status']} – {t.get('title', '')}" for t in mine] or ["Kein eigenes aktives Paket"]
     inbox = [m for m in repo.messages(agent) if m["status"] != "done"]
@@ -514,7 +585,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="agents.py", description="Koordination der Agenten (lokal, ohne Push oder Deployment)")
     parser.add_argument("--root", default=None, help="Repository (Standard: dieses)")
     sub = parser.add_subparsers(dest="command", required=True)
-    for name in ("start", "next", "inbox", "handover-check"):
+    for name in ("start", "next", "inbox", "handover-check", "archive"):
         p = sub.add_parser(name)
         p.add_argument("--agent", required=True)
         if name == "inbox":
@@ -563,7 +634,8 @@ def run(repo: Repo, args) -> int:
             print(f"{task['id']:<9} {task['status']:<11} {task.get('agent') or task.get('owner') or '-':<7} {task.get('gate') or '':<4} {task.get('title', '')}")
         for agent in config["agents"]:
             open_count = sum(1 for m in repo.messages(agent) if m["status"] == "open")
-            print(f"Inbox {agent}: {open_count} offen")
+            live = repo.read(repo.status_file(agent)) or {}
+            print(f"Inbox {agent}: {open_count} offen · aktuell {live.get('current') or '-'} · {live.get('updated_at') or 'kein Status'}")
     elif c == "next":
         task = next_task(repo, args.agent)
         print(f"{task['id']} – {task.get('title', '')}" if task else "Kein freies Paket")
@@ -592,14 +664,10 @@ def run(repo: Repo, args) -> int:
             if args.all or m["status"] != "done":
                 print(f"{m['id']} [{m['status']}] von {m['from']} ({m.get('task') or '-'}): {m['text']}")
     elif c == "ack":
-        path = repo.dir / "inbox" / args.agent / f"{args.message}.json"
-        with repo.lock():
-            entry = repo.read(path)
-            if entry is None:
-                raise CoordinationError(f"Nachricht {args.message} gibt es in der Inbox von {args.agent} nicht")
-            entry["status"] = "done" if args.done else "read"
-            repo.write(path, entry)
+        entry = ack(repo, args.agent, args.message, args.done)
         print(f"{entry['id']}: {entry['status']}")
+    elif c == "archive":
+        print(f"{archive(repo, args.agent)} Nachrichten ins Repository geschrieben (docs/intelligence/coordination/inbox), bitte committen")
     elif c == "conflicts":
         problems = conflicts(repo)
         print("\n".join(problems) if problems else "Keine Konflikte")

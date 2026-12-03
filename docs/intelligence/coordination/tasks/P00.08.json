@@ -1,0 +1,22 @@
+{
+  "id": "P00.08",
+  "title": "Gemeinsame Inbox und Status über Worktrees",
+  "status": "claimed",
+  "owner": "claude",
+  "agent": "claude",
+  "gate": "P00",
+  "depends_on": [
+    "P00.07"
+  ],
+  "files": [
+    "docs/intelligence/coordination/README.md",
+    "tools/agents.py",
+    "tools/check_agents.py"
+  ],
+  "base_commit": "f0f3da432c369f2195cf3f2605f50378752e1556",
+  "result_commit": null,
+  "tests": null,
+  "blockers": [],
+  "updated_at": "2026-12-03T15:41:19+00:00",
+  "claimed_at": "2026-12-03T15:41:19+00:00"
+}

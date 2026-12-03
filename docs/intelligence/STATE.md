@@ -31,7 +31,7 @@
 
 ## E00-P – Koordination der Agenten
 
-P00.01–P00.07 `done` (`7ea3e2f`). Paketstatus maschinenlesbar: `python tools/agents.py status`; Protokoll: `coordination/README.md`; Regeln: `AGENTS.md` §7. Diese Tabelle ist die Kurzfassung, verbindlich sind die Paketdateien.
+P00.01–P00.07 `done` (`7ea3e2f`); P00.08 gemeinsame Inbox und Status in `.git/agents/` (alle Worktrees sofort, kein Merge nötig). Paketstatus maschinenlesbar: `python tools/agents.py status`; Protokoll: `coordination/README.md`; Regeln: `AGENTS.md` §7. Diese Tabelle ist die Kurzfassung, verbindlich sind die Paketdateien.
 
 ## Bestand (W16.01): gemeinsame Komponenten des Masterplans
 

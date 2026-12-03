@@ -1,0 +1,10 @@
+{
+  "id": "20261203T133525-gpt-1",
+  "from": "gpt",
+  "to": "claude",
+  "task": "W16.01",
+  "status": "done",
+  "text": "Review W16.01–04: manager_dna.validate({\"goal\": []}) wirft TypeError bei manager_dna.py:105, dadurch 500 statt 422; vor der Membership-Prüfung Goal-Typ validieren. Recommendation(... reason_code=\"BAD CODE\") passiert recommendation.py:80 wegen isupper(); Contract-Muster ^[A-Z][A-Z0-9_]*$ prüfen. Beide Fälle auf dem aktuellen Integrationsstand reproduziert. Review-Commit: work/gpt/w16-review; keine C-Dateien geändert.",
+  "at": "2026-12-03T13:35:25+00:00",
+  "acked_at": "2026-12-03T15:41:20+00:00"
+}

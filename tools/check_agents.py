@@ -129,10 +129,7 @@ def scenarios(base: Path) -> None:
     summary = agents.start(again, "gpt")
     check("W16.02 in_progress" in summary and "Übernehme W16.02" in summary, f"restart: own task and inbox ({summary.splitlines()[2:4]})")
     for m in again.messages("gpt"):
-        path = again.dir / "inbox" / "gpt" / f"{m['id']}.json"
-        data = json.loads(path.read_text(encoding="utf-8"))
-        data["status"] = "done"
-        path.write_text(json.dumps(data), encoding="utf-8")
+        agents.ack(again, "gpt", m["id"], done=True)
     check("Inbox leer" in agents.start(again, "gpt"), "acknowledged messages leave the start summary")
 
     ### Incomplete handover
@@ -162,6 +159,32 @@ def scenarios(base: Path) -> None:
     shutil.copytree(repo.dir, agents.Repo(fresh).dir, dirs_exist_ok=True)
     agents.claim(repo, "W16.05", "claude")
     refused(lambda: agents.claim(agents.Repo(fresh), "W16.05", "gpt", takeover="x"), "same task from another worktree refused", "lokal")
+
+    ### P00.08: messages and status are shared between worktrees at once, no merge needed
+    other_repo = agents.Repo(fresh)
+    live = agents.message(other_repo, "gpt", "claude", "W16.05", "Review fertig, zwei Findings")
+    check(not (other_repo.dir / "inbox").exists() or not list((other_repo.dir / "inbox").rglob(f"{live['id']}.json")),
+          "P00.08: a message is not written into the branch")
+    check(any(m["id"] == live["id"] for m in repo.messages("claude")), "P00.08: the other worktree sees the message at once")
+    agents.ack(repo, "claude", live["id"], done=False)
+    check(next(m for m in other_repo.messages("claude") if m["id"] == live["id"])["status"] == "read", "P00.08: ack is seen by every worktree")
+    refused(lambda: agents.ack(repo, "claude", "nope", done=True), "P00.08: unknown message refused", "nope")
+    check("claude: W16.05" in agents.start(other_repo, "gpt"), "P00.08: start shows what the other agent is on")
+    ### A message committed only on another branch (the older way) is read too, and its ack survives
+    legacy = {"id": "20200101T000000-gpt-1", "from": "gpt", "to": "claude", "task": "W16.02", "status": "open", "text": "nur im Branch", "at": "x"}
+    (other_repo.dir / "inbox" / "claude").mkdir(parents=True, exist_ok=True)
+    other_repo.write(other_repo.dir / "inbox" / "claude" / f"{legacy['id']}.json", legacy)
+    git(fresh, "add", "-A")
+    git(fresh, "commit", "-q", "-m", "legacy message")
+    (other_repo.dir / "inbox" / "claude" / f"{legacy['id']}.json").unlink()
+    check(any(m["id"] == legacy["id"] for m in repo.messages("claude")), "P00.08: a message on another branch is read")
+    agents.ack(repo, "claude", legacy["id"], done=True)
+    check(next(m for m in repo.messages("claude") if m["id"] == legacy["id"])["status"] == "done", "P00.08: its ack wins over the branch copy")
+    ### The integration branch moved on: start says so
+    commit(root, "docs/next.md")
+    check("ist weiter" in agents.start(other_repo, "gpt"), "P00.08: start warns when the integration branch is ahead")
+    refused(lambda: agents.archive(other_repo, "gpt"), "P00.08: only the integrator archives", "Integrator")
+    check(agents.archive(repo, "claude") >= 2 and (repo.dir / "inbox" / "claude" / f"{legacy['id']}.json").exists(), "P00.08: archive writes the messages into the repository")
 
     ### conflicts: a double claim merged from separate environments, a cycle, an unknown dependency
     forged = repo.task("W16.06")

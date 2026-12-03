@@ -8,11 +8,12 @@ Zusammenarbeit von **gpt** (ChatGPT/Codex) und **claude** (Claude Code) über da
 |---|---|---|
 | `config.json` | Agenten, Integrator, Welle, Integrationsbranch und -commit | Integrator |
 | `tasks/<ID>.json` | ein Paket je Datei (zentrale Aufgabenübersicht: `agents.py status`) | beanspruchender Agent, Integrator |
-| `status/<agent>.json` | aktuelles Paket, letzter HEAD, Zeitpunkt | nur dieser Agent |
-| `inbox/<agent>/<ID>.json` | eine Nachricht je Datei | Absender |
+| `.git/agents/status/<agent>.json` | aktuelles Paket, letzter HEAD, Zeitpunkt (live, nicht versioniert) | nur dieser Agent |
+| `.git/agents/inbox/<agent>/<ID>.json` | eine Nachricht je Datei, sofort in allen Worktrees sichtbar (P00.08) | Absender; `ack` setzt den Status |
+| `inbox/<agent>/<ID>.json` | Archiv der Nachrichten (`archive`, Integrator) und ältere, im Branch committete Nachrichten | Integrator |
 | `../HANDOVER_<AGENT>.md` | Übergabe, höchstens 150 Wörter | nur dieser Agent |
 
-Eine Datei je Paket und Nachricht: Zwei Agenten schreiben nie dieselbe Datei. Beanspruchen zwei Agenten getrennt dasselbe Paket, wird das beim Zusammenführen ein Git-Konflikt auf genau dieser Datei.
+Eine Datei je Paket und Nachricht: Zwei Agenten schreiben nie dieselbe Datei. **Nachrichten und Status gehen nicht über Branches** (P00.08): `send` schreibt in den gemeinsamen Ordner `.git/agents/` aller Worktrees, `inbox` liest zusätzlich Nachrichten aus jedem lokalen Branch. Gleiche Nachricht an mehreren Orten zählt einmal, mit dem weitesten Status (`open` → `read` → `done`). Beanspruchen zwei Agenten getrennt dasselbe Paket, wird das beim Zusammenführen ein Git-Konflikt auf genau dieser Datei.
 
 ## Paketschema (P00.02)
 
@@ -40,11 +41,15 @@ Regeln, die `agents.py` durchsetzt:
 4. **Neue Abhängigkeit, fertige Schnittstelle:** `send --to <agent> --task <ID> --text "..."` und `CONTRACTS.md` (über den Integrator).
 5. **Blocker:** `block <ID> --reason "..." [--to <zuständig>]`.
 6. **Gelesen/erledigt:** `ack <Nachricht> [--done]`.
+7. **Review-Findings** (P00.08): Der Integrator macht aus jedem Finding sofort ein Paket mit Owner (`add`) und antwortet dem Finder. Wer es behebt, beansprucht es vorher – keine Fixes ohne `claim`, sonst wird doppelt gearbeitet.
+8. **Immer vom Integrationsbranch aus:** `start` warnt, wenn der Integrationsbranch Commits hat, die der eigene Stand nicht enthält; dann zuerst `git merge <Integrationsbranch>`.
+9. **Umgebung:** Was lokal nicht läuft (fehlende Python-Pakete, kein Node/npm), wird in `complete --tests` als „nicht ausgeführt“ genannt. Der Integrator führt die vollen Suiten aus, CI ist maßgeblich. `agents.py` läuft ab Python 3.10.
 
 Nachrichten: höchstens 100 Wörter, mit ID, Absender, Empfänger, Paketbezug und Status (`open`, `read`, `done`).
 
 ## Git-Workflow (P00.05)
 
+- Am Sitzungsende oder vor einem Commit des Integrators: `archive --agent <Integrator>` schreibt alle Nachrichten ins Repository, damit der Verlauf versioniert ist.
 - Integrationsbranch `codex/intelligence-4`; Arbeitsbranches `work/gpt/w<nn>` und `work/claude/w<nn>`, bei gemeinsamem lokalem Repository je ein Worktree.
 - **Synchronisationspunkte:** Wellenstart (alle ab `integration_commit`), jedes `accept`, Wellenende. Danach setzt der Integrator `integration_commit` neu; `claim` lehnt veraltete Stände ab.
 - **Konfliktprüfung:** `python tools/agents.py conflicts` vor jedem Merge; Merge nur von Paketen im Status `review`.

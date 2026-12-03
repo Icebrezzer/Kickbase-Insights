@@ -81,4 +81,5 @@ Verbindlich für gpt (ChatGPT/Codex) und claude (Claude Code). Details: `docs/in
 - **Nach jedem Paket:** eigener Commit, `complete --tests "..."` (nicht ausgeführte Tests nennen), Übergabe aktualisieren (`handover-check`), Blocker mit `block`, Hinweise mit `send` (höchstens 100 Wörter).
 - **Integrator** (`config.json`): besitzt gemeinsame Dateien (zentrale Router, Migrationen, CI, Lockfiles, `CONTRACTS.md`, `STATE.md`, `config.json`), führt nur Pakete im Status `review` zusammen, prüft vorher `conflicts` und setzt den Integrationscommit neu.
 - **Release:** `release-ready --gate <M..>` muss bereit melden. Push und Deployment bleiben freigabepflichtig (§5).
+- **Nachrichten und Status** liegen in `.git/agents/` und sind in allen Worktrees sofort sichtbar; nie nur in den eigenen Branch schreiben. Review-Findings werden sofort zu Paketen mit Owner, gefixt wird erst nach `claim`.
 - `tools/agents.py` sperrt nur lokal (alle Worktrees eines Repositorys). Zwischen getrennten Umgebungen ist die vom Integrator zusammengeführte Paketdatei verbindlich.
