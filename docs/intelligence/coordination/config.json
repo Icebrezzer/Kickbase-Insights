@@ -1,9 +1,15 @@
 {
   "schema_version": 1,
-  "agents": ["gpt", "claude"],
+  "agents": [
+    "gpt",
+    "claude"
+  ],
   "integrator": "claude",
   "wave": 16,
   "integration_branch": "codex/intelligence-4",
-  "integration_commit": "06d28b8f3372d2d1f2f330d58f0859ece5f7147c",
-  "work_branches": {"gpt": "work/gpt/w<nn>", "claude": "work/claude/w<nn>"}
+  "integration_commit": "7ea3e2f3d8e8f658219ceb5c69d24c23ca26e7da",
+  "work_branches": {
+    "gpt": "work/gpt/w<nn>",
+    "claude": "work/claude/w<nn>"
+  }
 }

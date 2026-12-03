@@ -13,7 +13,11 @@
 | W16.05 Manager-DNA-Editor | C | review | `components/ManagerDnaCard.tsx`; Frontend-Build und -Tests **nicht ausgeführt** (kein Node lokal) |
 | W16.06 Action Center | C | review | `lib/actions.ts`, `pages/Dashboard.tsx`; wie W16.05 |
 | W16.07 Mehr-Ligen-Übersicht | C | review | Backend getestet; Frontend wie W16.05 |
-| W16.08 Integration und Abnahme | I (C) | in_progress | Backend vollständig grün; offen: Frontend-Build, `npm test`, UI-Audit (CI) |
+| W16.08 Integration und Abnahme | I (C) | blocked | Backend vollständig grün; offen: Frontend-Build, `npm test`, UI-Audit (CI) |
+
+## E00-P – Koordination der Agenten
+
+P00.01–P00.07 `done` (`7ea3e2f`). Paketstatus maschinenlesbar: `python tools/agents.py status`; Protokoll: `coordination/README.md`; Regeln: `AGENTS.md` §7. Diese Tabelle ist die Kurzfassung, verbindlich sind die Paketdateien.
 
 ## Bestand (W16.01): gemeinsame Komponenten des Masterplans
 

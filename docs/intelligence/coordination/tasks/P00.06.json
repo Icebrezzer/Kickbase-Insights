@@ -1,17 +1,19 @@
 {
   "id": "P00.06",
   "title": "Release-Koordination",
-  "status": "todo",
+  "status": "done",
   "owner": "claude",
-  "agent": null,
+  "agent": "claude",
   "gate": "P00",
   "depends_on": [
     "P00.04"
   ],
   "files": [],
-  "base_commit": null,
-  "result_commit": null,
-  "tests": null,
+  "base_commit": "06d28b8f3372d2d1f2f330d58f0859ece5f7147c",
+  "result_commit": "7ea3e2f3d8e8f658219ceb5c69d24c23ca26e7da",
+  "tests": "python -I tools/check_agents.py: 39 checks green; ruff green",
   "blockers": [],
-  "updated_at": "2026-12-03T13:17:01+00:00"
+  "updated_at": "2026-12-03T13:19:29+00:00",
+  "completed_at": "2026-12-03T13:19:29+00:00",
+  "integrated_at": "2026-12-03T13:19:29+00:00"
 }

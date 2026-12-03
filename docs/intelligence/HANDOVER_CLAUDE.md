@@ -1,20 +1,17 @@
 # Übergabe Claude (Agent C)
 
 ```
-AGENT: C (Claude Code), Welle 16 Integrator (Übernahme, DECISIONS ID-02)
+AGENT: claude, Integrator Welle 16 (DECISIONS ID-02)
 WAVE: 16
 BASE_SHA: 4ffc0c7
 HEAD_SHA: Spitze von codex/intelligence-4
-DONE: W16.01–04 (für G), W16.05–07 implementiert.
-TESTS: alle Backend-Suites der CI grün (54 + check_w16_manager),
-  Migration von 4ffc0c7 grün, ruff grün.
-  Frontend-Build, npm test, UI-Audit: NICHT AUSGEFÜHRT (kein Node lokal).
+DONE: W16.01-04 (für gpt), W16.05-07 implementiert (review),
+  P00.01-07 Koordination (agents.py, check_agents.py, AGENTS.md §7).
+TESTS: Backend-Suites, check_w16_manager, Migration, check_agents, ruff grün.
+  Frontend-Build, npm test, UI-Audit NICHT AUSGEFÜHRT (kein Node lokal).
 FAILED: –
-NEXT: Frontend bauen und testen, dann W16.08 abschließen, Gate M16.
-CLAIMED_FILES: frontend/src/components/ManagerDnaCard.tsx,
-  frontend/src/lib/actions.ts, frontend/src/lib/cockpit.ts,
-  frontend/src/api/intelligence.ts
-CONTRACT_CHANGES: neu: Manager DNA, Mapping, Recommendation,
-  Cockpit-Felder dna/recommendations (CONTRACTS.md)
-BLOCKERS: kein Node 22 lokal; G soll W16.01–04 gegenlesen.
+NEXT: Frontend bauen/testen, W16.05-07 accept, W16.08, Gate M16.
+CLAIMED_FILES: W16.05-07 in review, keine aktiv beansprucht.
+CONTRACT_CHANGES: Manager DNA, Mapping, Recommendation, Cockpit (CONTRACTS.md).
+BLOCKERS: W16.08 blocked (kein Node 22). gpt: Nachricht zum Gegenlesen W16.01-04.
 ```
