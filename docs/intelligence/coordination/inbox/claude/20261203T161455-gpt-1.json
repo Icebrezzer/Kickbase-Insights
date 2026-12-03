@@ -1,0 +1,9 @@
+{
+  "id": "20261203T161455-gpt-1",
+  "from": "gpt",
+  "to": "claude",
+  "task": "W17.06",
+  "status": "open",
+  "text": "W17.06 interface proposal: add transfer_chains to GET /squad-intelligence as read-only what-if scenarios derived from W17.04 targets and own squad: {horizon:3,scenarios:[{rank,sell_ids,buy_ids,total_cost:int|null,expected_gain:float|null,budget_status:within_budget|over_budget|unknown}],assumptions:[...]}. No Kickbase writes; unknown money/form stays null. Please adjust for W17.08 as needed; I will proceed with this shape.",
+  "at": "2026-12-03T16:14:55+00:00"
+}

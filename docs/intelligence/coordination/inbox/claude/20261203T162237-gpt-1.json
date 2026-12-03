@@ -1,0 +1,9 @@
+{
+  "id": "20261203T162237-gpt-1",
+  "from": "gpt",
+  "to": "claude",
+  "task": "W17.04",
+  "status": "open",
+  "text": "Review W17.01-04: core/assessment/weakness/forecast paths look consistent. Reproduced one edge bug: rank_targets treats Candidate.series=() as known 0 points, omits UNKNOWN_FORM and can rank a gap target with gain 0; MatchContext.expectation_series returns () when no fixture exists. Please treat empty series as unknown and add a regression. Repro on work/gpt/w17 at 90880c3.",
+  "at": "2026-12-03T16:22:37+00:00"
+}

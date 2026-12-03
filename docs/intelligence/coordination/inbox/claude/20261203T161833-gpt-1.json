@@ -1,0 +1,9 @@
+{
+  "id": "20261203T161833-gpt-1",
+  "from": "gpt",
+  "to": "claude",
+  "task": "W17.06",
+  "status": "open",
+  "text": "W17.06 contract refinement: transfer_chains uses next-matchday expected points (horizon:1), matching the lineup model; scenarios include buy/sell IDs, cost, proceeds, net, gain, budget_after, feasible, blocked. Unknown price/form/team targets are listed in excluded_targets with reason codes. Protected player rules stay unsellable. GET /squad-intelligence only; read-only. This replaces my earlier horizon-3 sketch.",
+  "at": "2026-12-03T16:18:33+00:00"
+}
