@@ -313,8 +313,9 @@ class UserAutomation(SQLModel, table=True):
     trader_flags: dict = Field(default_factory=dict, sa_column=Column(JSON, nullable=False, server_default="{}"))
     ### Rules per player (E05.03): player id -> never_sell or rescue_only
     trader_player_rules: dict = Field(default_factory=dict, sa_column=Column(JSON, nullable=False, server_default="{}"))
-    ### W15.03: counts the saves of the settings page, so a stale tab cannot overwrite a newer save
-    settings_revision: int = 0
+    ### W15.03: counts the saves of the settings page, so a stale tab cannot overwrite a newer save.
+    ### W15.30: with a database default, so an older release can still add rows after a rollback
+    settings_revision: int = Field(default=0, sa_column_kwargs={"server_default": "0"})
     updated_at: datetime = Field(default_factory=utcnow, sa_type=UTCDateTime)
 
 

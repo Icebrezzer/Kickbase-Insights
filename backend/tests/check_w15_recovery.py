@@ -19,11 +19,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import httpx  # noqa: E402
 from fastapi import HTTPException  # noqa: E402
+from sqlalchemy import create_engine, text  # noqa: E402
 
 from api.routes import ask_kickbase  # noqa: E402
 from auth.accounts import Viewer  # noqa: E402
 from core import analytics, coach, data_quality  # noqa: E402
 from core import trader as t  # noqa: E402
+from db import init_db  # noqa: E402
 from kickbase import (  # noqa: E402
     KickbaseAuthError,
     KickbaseClient,
@@ -206,7 +208,26 @@ async def season_change() -> None:
     check([r.date for r in kept] == [new_start, new_start + timedelta(days=2)], "balances count transfers from the new start on (inclusive)")
 
 
+def rollback() -> None:
+    """W15.30: after going back to the previous release, it still adds rows to a database this release
+    created; its INSERT does not know the new columns"""
+    import tempfile
+
+    with tempfile.TemporaryDirectory() as folder:
+        engine = create_engine(f"sqlite:///{folder}/kbi.db")
+        init_db(engine)
+        with engine.begin() as connection:
+            connection.exec_driver_sql(
+                "INSERT INTO userautomation (user_id, league_id, auto_scout, scout_threshold, scout_limit, auto_lineup, deadline_alerts, "
+                "listing_alerts, sell_alerts, trader, trader_live, trader_profit, updated_at) "
+                "VALUES ('u', 'l', 0, 250000, 30, 0, 1, 1, 1, 0, 0, 1, '2026-12-03 12:00:00')")
+            revision = connection.execute(text("SELECT settings_revision FROM userautomation")).scalar()
+        engine.dispose()
+    check(revision == 0, "an older release can add settings to a database created by this one (revision 0)")
+
+
 def main() -> None:
+    rollback()
     asyncio.run(http_failures())
     asyncio.run(api_mapping())
     missing_fields()

@@ -35,7 +35,7 @@ Status: `done` · `partial` (Teil umgesetzt, Rest offen) · `open` · `blocked` 
 | W15.27 API-/Frontend-Performance | P1 | done | – | | check_w15_perf 8, whatIf.test (4), Smoke, alle Backend-Suites, UI-Regressionen 38/0, perf.mjs vorher/nachher | versteckter Tab pollt nicht (gemessen); Experten 10 → 7 Requests; Watchlist 2 → 1 Kickbase-Aufruf |
 | W15.28 DB-/Langzeittests | P1 | done | 22–27 | | check_w15_longrun 76 (SQLite) + 76 (PG 16 lokal), check_w15_capital 14, alle Backend-Suites, Migration | Fehler in W15.24 gefunden und behoben (Gewinnposition in der Elf fehlte) |
 | W15.29 Fehler-/Recovery-Tests | P1 | done | – | | check_w15_recovery 32, alle Backend-Suites | Fehler gefunden und behoben: Kickbase-429 kam als „400 Error“ an |
-| W15.30 Abschluss | P1 | open | alle | | | |
+| W15.30 Abschluss | P1 | done | alle | | Abschlusslauf s. `RELEASE_W15.md` §8; check_w15_recovery 33 | Rollback-Fehler gefunden und behoben (`settings_revision` ohne DB-Default); Bericht `RELEASE_W15.md` |
 
 ## W15.01 – Baseline und Release-Verifikation
 
@@ -532,3 +532,40 @@ Alle vier Analysen sind standardmäßig aus und werden dann nicht berechnet; jed
   - **Geldaktionen** (Mutationen, `retry: false`) werden weiterhin nie automatisch wiederholt. Keine Sicherheitsregel ist berührt.
 - **Rollback:** Commit zurücknehmen. Keine Daten und kein Schema betroffen.
 - **Nicht ausgeführt:** Verhalten bei echtem Kickbase-Rate-Limit (nur simuliert).
+
+## W15.30 – Abschluss-Audit und Release-Doku
+
+- **Bericht:** `RELEASE_W15.md` mit folgendem Inhalt:
+  - behobene Fehler;
+  - Verhaltensänderungen ohne Flag (nur strenger);
+  - neue Flags;
+  - Datenbank;
+  - Performance vorher/nachher;
+  - offene Risiken;
+  - nicht ausgeführte Tests;
+  - TrueNAS-Upgrade;
+  - Validierung mit echten Daten.
+- **Gefundener Fehler (W15.03):**
+  - `userautomation.settings_revision` hatte in einer **neu angelegten** Datenbank keinen DB-Default.
+  - Nach einem Rollback auf die Vorversion schlug dort jedes Anlegen einer Automatik-Zeile fehl (`NOT NULL constraint failed`), z. B. für eine neue Liga.
+  - Beim Upgrade einer bestehenden Datenbank war es harmlos, weil `ALTER … DEFAULT 0` greift.
+  - **Jetzt:** `server_default 0` im Modell.
+  - **Geprüft:**
+    - frisch angelegt → Vorversion schreibt;
+    - Basis → W15 → Vorversion schreibt;
+    - erneutes `init_db`.
+  - **Regressionstest** in `check_w15_recovery`; er schlägt ohne den Fix fehl.
+- **Performance:**
+  - Basis und W15 abwechselnd gemessen, mit Profil der Trader-Runde. Es gibt keine Regression der Runde.
+  - Der Markt-Request ist rund 4 ms langsamer (Spielerbewertung).
+  - Die Benchmark-Ziele liegen auf diesem Container für **beide** Stände an der Grenze. Zahlen in `RELEASE_W15.md` §6.
+- **CI:** `check_w15_longrun` läuft jetzt auch im PostgreSQL-Job.
+- **Abschlusslauf lokal (03.12.2026), alles grün:**
+  - Ruff, 54 Backend-Skripte, 19 Shadow-Unittests, Migration gegen `ebf50d3`, Export- und Lern-Werkzeug, `benchmark_audit`;
+  - PostgreSQL 16: `check_db_paths` 34, `check_w15_settings` 24, `check_w15_emergency`, `check_w15_sample` 11, `check_w15_longrun` 152;
+  - Frontend: `tsc`, 35 Tests, Build;
+  - UI-Regressionen 38 Screens / 8 Regressionen / 0 Fehler.
+- **Bekannte Grenze:** Die Benchmark-Grenzen der Schattenportfolio-Aufholung lagen in Einzelläufen knapp darüber, bei Basis und W15 gleichermaßen (`RELEASE_W15.md` §6/§7).
+- **Rollback:**
+  - Commit zurücknehmen.
+  - Ein bereits angelegtes `server_default` bleibt nur in neu erstellten Datenbanken und stört nicht.

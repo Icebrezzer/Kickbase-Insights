@@ -201,6 +201,7 @@ jobs:
           python tests/check_w15_settings.py
           python tests/check_w15_emergency.py
           python tests/check_w15_sample.py
+          python tests/check_w15_longrun.py
 
   frontend:
     runs-on: ubuntu-latest

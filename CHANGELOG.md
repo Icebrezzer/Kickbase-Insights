@@ -4,6 +4,40 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Au
 
 ## [Unveröffentlicht] – Auto-Trader 3.0
 
+### Welle 15 – Manager Intelligence & UX (Details: `docs/autotrader/RELEASE_W15.md`)
+
+#### Hinzugefügt
+- W15.10: Datenqualität je Bereich (`/api/data-quality`), Hinweis über jeder Seite, wenn Kader, Markt oder Deadline nicht frisch sind (W15.16).
+- W15.12/W15.13: Navigation in fünf Bereichen; Trader Control Center mit fünf Reitern und Zusammenfassung (Modus, Pause, Risiko, nächste Runde, offene Gebote).
+- W15.14: Strategieprofile mit Einheiten, Risikorichtung und Konflikten vor dem Übernehmen.
+- W15.18/W15.19: Daily Action Center auf „Heute“; Spieltagsbereitschaft mit getrennten harten Risiken, offene Gebote vor der Deadline zählen mit.
+- W15.20/W15.21: persönliche Spielerbewertung am Markt; Transferziele mit Priorität und Kaderplanung (Tabelle `transfertarget`, nichts an Kickbase).
+- W15.22: Multi-Liga-Cockpit (`/api/cockpit`), nur lesend.
+- W15.23–W15.26: What-if-Ansichten hinter Flags (alle Standard off, nur Anzeige, der Trader liest sie nie): `transfer_combinations`, `capital_efficiency`, `exit_strategies`, `strategy_health`.
+- W15.11: Walk-forward-Validierung mit Embargo, Look-ahead-Prüfung und Evidenzgewichten im Lern-Werkzeug.
+- W15.27–W15.29: Messwerkzeug `tools/ui-audit/perf.mjs`; 90-Tage-Mehrnutzer-Test; Fehler- und Recovery-Tests (Rate-Limit, Ausfall, fehlende Felder, Zeitumstellung, Saisonwechsel).
+
+#### Geändert (nur strenger, ohne Flag)
+- W15.06: Handelslimits = min(persönlich, hart); unbekannter Verein blockiert (`CLUB_UNKNOWN`).
+- W15.10: Spielplan älter als 12 h: kein Gewinngebot, kein Kredit (`DATA_STALE`).
+- W15.05: Handelssperre je Nutzer und Liga über Prozesse; manuelles Gebot bekommt nach 30 s 409; verlorene PostgreSQL-Lease stoppt das Senden.
+- W15.07–W15.09: autonomes Lernen nur aus bestätigten Ausgängen; Ableitung „kein Käufer“ nur nach vollständigem Transfer-Sync; deterministische Lernstichprobe.
+- W15.03: Einstellungen mit Revision; ein veralteter Tab bekommt 409 statt zu überschreiben.
+
+#### Behoben
+- W15.02: Strategie-Entwurf einer Liga konnte in einer anderen übernommen werden.
+- W15.03: Verlorene oder vertauschte Speicherungen der Einstellungen.
+- W15.04: Relisting, Transferzuordnung, manuelle Gebotserhöhung und Ablauf in der Auktionsabrechnung.
+- W15.06: Persönliche Analyse-Limits wirkten als Handelslimits (vierter Vereinsspieler möglich).
+- W15.08: Ableitung „kein Käufer“ bei unvollständigem Transfer-Sync; späte Transfers korrigieren jetzt.
+- W15.16/W15.17: Veraltete Daten wirkten aktuell; zu kleine Ziele, Reiter ohne Pfeiltasten.
+- W15.19: Offene Gebote vor der Deadline fehlten in den Spieltagsprüfungen.
+- W15.27: Doppelte Watchlist-Abfrage bei Kickbase; What-if-Anfragen bei ausgeschalteten Flags.
+- W15.28: Gewinnposition in der Startelf fehlte in der Kapitaleffizienz.
+- W15.29: Kickbase-Rate-Limit (429) kam als „400 Error“ an; jetzt vorübergehender Fehler (502). Geldaktionen werden weiter nie wiederholt.
+- W15.30: Rollback auf die Vorversion konnte in einer neu angelegten Datenbank keine Automatik-Zeilen anlegen (`settings_revision` ohne DB-Default).
+- W15.01: CI-UI-Audit hing in der Playwright-Installation bis zum Job-Limit.
+
 ### Hinzugefügt
 - W14.30: Flag `inferred_no_buyer` (Standard off). Kickbase-Angebote, für die bis 2 Tage nach dem Ende kein Transfer kam, zählen in der Shadow Intelligence als Angebote ohne Käufer; jedes Gebot gilt dann als gewonnen. So werden aus bisher unbekannten Auktionen Lerndaten. Nur Lern- und Analysedaten, kein Handel.
 - W14-Nachtrag: Der Trader-Export enthält `learning_data` (Snapshots mit Analyse, Lernversionen, Prognose-Beobachtungen). Das Offline-Werkzeug `tools/autotrader/learning_data.py` prüft die Datenabdeckung, kalibriert die Altersgewichtung (Walk-Forward) und spielt ganze Strategien auf Snapshots nach (E11.01). Dazu kommt ein Langzeit-Benchmark der Schattenportfolios über simulierte Tage mit Ausfallpause.

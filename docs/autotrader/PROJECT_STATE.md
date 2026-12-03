@@ -1,6 +1,6 @@
 # Projektstatus Auto-Trader 3.0
 
-**Zuletzt aktualisiert:** 29.11.2026 · **Branch:** `codex/autotrader-3-audit-w14` · **Audit-Basis:** `7c4ba5ce2c2aa3d5aeb1ed3f9e918bb76e502267` · **validierter Quellstand:** `917213e`
+**Zuletzt aktualisiert:** 03.12.2026 · **Branch:** `claude/kickbase-insights-w15-y6bq0y` (Welle 15, Basis `8b35ebb` aus `codex/autotrader-3-audit-w14`, nicht gepusht) · **Audit-Basis W14:** `7c4ba5ce2c2aa3d5aeb1ed3f9e918bb76e502267` · **validierter Quellstand W14:** `917213e`
 
 ## Kurzfassung
 
@@ -13,6 +13,30 @@
   1. Flags auf `shadow`: `decision_snapshots`, `flexible_bench`, `scenario_credit`, `conditional_repayment`, `upgrade_financing`, `auction_model_v2`, `early_repayment`, `strategy_rules` (nur mit eingetragenen Regeln sinnvoll), `capital_rotation`, `player_roles`, `shadow_portfolios` (dann Portfolios über die API anlegen).
   2. Nach ≥ 2 Spieltagen einen neuen Export ziehen und auswerten.
   3. Dann `dry_run`, dann `live` in **einer** Liga.
+
+## Welle 15 (Manager Intelligence & UX, Branch `claude/kickbase-insights-w15-y6bq0y`)
+
+- **Stand:** 29 von 30 Paketen `done`, W15.11 `partial` (die reale Lernvalidierung braucht einen Export).
+  - Arbeitsliste: `WAVE15.md`.
+  - Abschlussbericht mit Fehlerliste, Risiken, Performance, TrueNAS-Upgrade und Validierung mit echten Daten: `RELEASE_W15.md`.
+- **Nicht gepusht, CI nicht gelaufen, nicht deployt.** Push und Deployment sind freigabepflichtig.
+  - Lokal grün: alle Backend-Suites, Shadow-Unittests, Migration, PostgreSQL 16, Frontend (35 Tests, Build) und UI-Regressionen in Chromium.
+- **Trader ohne geänderte Einstellungen:** Er handelt wie vorher, nur strenger. Die Gründe:
+  - Handelslimits sind min(persönlich, hart), `CLUB_UNKNOWN`;
+  - veralteter Spielplan bedeutet keinen Gewinnkauf und keinen Kredit (`DATA_STALE`);
+  - prozessübergreifende Handelssperre;
+  - PostgreSQL-Lease wird geprüft;
+  - genauere Auktionsabrechnung.
+- **Neue Flags, alle `off` und nur Anzeige:** `transfer_combinations`, `capital_efficiency`, `exit_strategies`, `strategy_health`.
+- **Datenbank:** additiv, Schema-Version unverändert:
+  - `userautomation.settings_revision`;
+  - `leagueseason.transfers_synced_at`;
+  - Tabelle `transfertarget`.
+- **Nächste Schritte:**
+  1. Freigabe für den Push; CI abwarten.
+  2. Vorschau-Instanz auf TrueNAS (`RELEASE_W15.md` §9).
+  3. Nach ≥ 2 Spieltagen Export auswerten und W15.11 abschließen.
+  4. Versionsnummer vor dem Merge festlegen (Auftraggeber).
 
 ## Welle 14 (Audit-Stabilisierung, Branch `codex/autotrader-3-audit-w14`)
 
@@ -86,5 +110,6 @@ MASTERPLAN §7: Risikobereitschaft, Release-Rhythmus und Tag-Pinning, SQLite ode
 
 1. `AGENTS.md`, dann dieses Dokument, dann `MASTERPLAN.md` (§5 Wellen, §9 Datenbefunde).
 2. Lokal: `py -3.12 -m venv`, `pip install ./backend ruff`, Tests wie in `AGENTS.md` §4, zusätzlich `python -m unittest discover -s tests -p "check_shadow*.py"` aus `backend/`.
-3. Nur auf ausdrückliche Anweisung pushen (jeder Push baut ein Image). Nur ein Branch für die Arbeit: `codex/autotrader-3`.
+3. Nur auf ausdrückliche Anweisung pushen (jeder Push baut ein Image). Arbeitsbranch laut Auftrag; Welle 15 liegt auf `claude/kickbase-insights-w15-y6bq0y`.
 4. Nach jedem Paket: Eintrag im Paket, diese Datei, `CHANGELOG.md`.
+5. Welle 15 zuerst über `RELEASE_W15.md` lesen; offene Punkte dort in §7 und §8.
