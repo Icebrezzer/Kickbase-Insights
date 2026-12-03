@@ -62,12 +62,20 @@ def pure() -> None:
     _, errors = dna.validate({"risk": 101, "goal": "x", "foo": 1, "points_focus": True})
     check(len(errors) == 4, f"strict validation: range, goal, unknown field, bool ({len(errors)})")
     check(dna.validate({"risk": 10})[0]["capital_growth"] == 50, "missing fields keep the default")
+    ### G review W16: a list as goal is a validation error, not a crash (was HTTP 500)
+    check(dna.validate({"goal": []})[0] is None and dna.validate({"goal": {}})[1][0]["path"] == "goal", "goal of the wrong type rejected")
     check(dna.label(dna.preset("investor")) == "Investor" and dna.label({**dna.default(), "risk": 51}) == "Eigenes Profil", "labels")
     try:
         rec.Recommendation(id="x", scope=rec.Scope("1", "1", None), kind="buy", reason_code="lower", priority=1, title="", reason="", as_of=None)
         check(False, "lower-case reason code refused")
     except ValueError:
         check(True, "lower-case reason code refused")
+    for bad in ({"reason_code": "BAD CODE"}, {"reason_code": "OK", "blocked_by": ["DATA-STALE"]}):
+        try:
+            rec.Recommendation(id="x", scope=rec.Scope("1", "1", None), kind="buy", priority=1, title="", reason="", as_of=None, **bad)
+            check(False, f"G review W16: code {bad} refused")
+        except ValueError:
+            check(True, f"G review W16: code {bad} refused")
     scope = rec.Scope("1", "1", None)
     a = rec.Recommendation(id="balance", scope=scope, kind="sell", reason_code=rec.BALANCE_NEGATIVE, priority=2, title="A", reason="eins", as_of=None)
     b = rec.Recommendation(id="balance", scope=scope, kind="sell", reason_code=rec.BALANCE_NEGATIVE, priority=1, title="B", reason="zwei", as_of=None)

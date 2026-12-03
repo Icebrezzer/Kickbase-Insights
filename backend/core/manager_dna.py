@@ -102,7 +102,7 @@ def validate(data: object) -> tuple[dict | None, list[dict]]:
             if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= DNA_VERSION:
                 errors.append({"path": key, "message": f"unbekannte Version (diese App: {DNA_VERSION})"})
         elif key == "goal":
-            if value not in GOALS:
+            if not isinstance(value, str) or value not in GOALS: # A list or object is not hashable
                 errors.append({"path": key, "message": f"erlaubt sind {', '.join(GOALS)}"})
             else:
                 result[key] = value

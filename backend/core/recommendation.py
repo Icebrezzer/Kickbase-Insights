@@ -10,6 +10,7 @@ Pure: the caller reads every input for exactly one user and league.
 
 from __future__ import annotations
 
+import re
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timedelta
 
@@ -49,6 +50,10 @@ BID_ENDING = "BID_ENDING"
 PRIORITIES = (1, 2, 3) # 1 urgent, 2 important, 3 note
 
 
+### Machine-readable reason codes (CONTRACTS.md)
+CODE = re.compile(r"[A-Z][A-Z0-9_]*")
+
+
 @dataclass(frozen=True)
 class Scope:
     user_id: str
@@ -84,8 +89,8 @@ class Recommendation:
             raise ValueError(f"unknown priority {self.priority}")
         if self.evidence not in EVIDENCE_LEVELS:
             raise ValueError(f"unknown evidence {self.evidence}")
-        if not self.reason_code.isupper():
-            raise ValueError("reason codes are upper case")
+        if not all(CODE.fullmatch(code) for code in (self.reason_code, *self.blocked_by)):
+            raise ValueError("reason codes are UPPER_CASE with digits and underscores")
 
     def out(self) -> dict:
         data = asdict(self)
