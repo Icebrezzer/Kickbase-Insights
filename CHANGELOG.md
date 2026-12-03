@@ -2,6 +2,16 @@
 
 Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Auto-Trader-3.0-Einträge nennen die Paket-ID (`docs/autotrader/workpackages/`). Frühere Stände: `AUTOTRADER_RELEASE.md` (Auto-Trader 2.0) und `AUDIT-2026-11-25.md`.
 
+## [Unveröffentlicht] – Kickbase Insights 4.0
+
+### Welle 16 – Manager Intelligence Foundation (Details: `docs/intelligence/`)
+
+#### Hinzugefügt
+- W16.02: Manager DNA je Liga (Saisonziel, Risiko, Punkteorientierung, Kapitalwachstum, Kaderstabilität), versioniert, Tabelle `managerprofile`. Ändert keinen Handel.
+- W16.03: Vorschau, was die DNA in der Strategie ändern würde, mit riskanteren Werten und Konflikten. Übernahme nur bestätigt über den Strategie-Store; Kredit, Limits und Sperren werden nie verändert.
+- W16.04: Recommendation-Vertrag (`/api/recommendations`) mit Datenstand, Evidenz, Wirkung, Alternativen und Blockierungsgründen.
+- W16.05–W16.07: DNA-Editor im Reiter „Strategie“, Action Center mit Server-Empfehlungen, Cockpit mit DNA und offenen Empfehlungen je Liga.
+
 ## [Unveröffentlicht] – Auto-Trader 3.0
 
 ### Welle 15 – Manager Intelligence & UX (Details: `docs/autotrader/RELEASE_W15.md`)

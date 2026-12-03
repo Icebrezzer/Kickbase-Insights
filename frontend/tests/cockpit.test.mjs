@@ -15,3 +15,12 @@ test("state words and modes", () => {
   assert.equal(stateText(row("c", false)), "Nichts offen")
   assert.equal(MODE_LABEL.dry_run, "Probelauf")
 })
+
+test("W16.07: open recommendations and the Manager DNA in words, unknown stays empty", async () => {
+  const { dnaText, recommendationText } = await import("../src/lib/cockpit.ts")
+  assert.equal(recommendationText({ 1: 1, 2: 0, 3: 2 }), "1 dringend · 2 Hinweise")
+  assert.equal(recommendationText({ 1: 0, 2: 0, 3: 0 }), "")
+  assert.equal(recommendationText(undefined), "")
+  assert.equal(dnaText({ stored: true, label: "Investor", goal_label: "Vorderes Drittel" }), "Investor · Vorderes Drittel")
+  assert.equal(dnaText({ stored: false, label: "Ausgewogen", goal_label: "Vorderes Drittel" }), "Manager-DNA offen")
+})

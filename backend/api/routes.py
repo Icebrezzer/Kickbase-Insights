@@ -56,7 +56,7 @@ from api.schemas import (
     WatchOut,
 )
 from auth.accounts import Accounts, LoginError, Viewer
-from core import analytics, coach, data_quality
+from core import analytics, coach, data_quality, manager_dna, recommendation
 from core.cockpit import row as cockpit_row
 from core.config import Settings
 from core.trader import UNSETTLED
@@ -66,6 +66,7 @@ from db.models import (
     League,
     LeagueSeason,
     MarketBid,
+    StrategyConfig,
     SyncRun,
     TradeLog,
     TransferTarget,
@@ -74,6 +75,7 @@ from db.models import (
     utcnow,
 )
 from kickbase import KickbaseAuthError, KickbaseClient, KickbaseError
+from sync import manager_dna as manager_dna_store
 from sync.scheduler import Scheduler
 from sync.service import SyncService
 from sync.trader import TRADE_LOCK_WAIT
@@ -447,35 +449,60 @@ def data_quality_view(session: SessionDep, league: LeagueDep, viewer: ViewerDep)
     return league_quality(session, league, viewer.user_id, utcnow())
 
 
+def league_overview(state: AppState, session: Session, viewer: Viewer, league: League, now: datetime) -> tuple[dict, list]:
+    """W15.22/W16: one league's cockpit row and its recommendations (W16.04), every value read for
+    exactly this user and league. Read only: nothing is seeded or switched."""
+    member = session.get(UserLeague, (viewer.user_id, league.id))
+    settings = session.get(UserAutomation, (viewer.user_id, league.id))
+    bids = session.exec(select(MarketBid).where(MarketBid.user_id == viewer.user_id, MarketBid.league_id == league.id)).all()
+    unsettled = session.exec(select(func.count()).select_from(TradeLog).where(
+        TradeLog.user_id == viewer.user_id, TradeLog.league_id == league.id, TradeLog.status.in_(UNSETTLED))).one()
+    fixtures = [coach.FixtureInfo(f.day, f.kickoff, f.status, f.team1_id, f.team2_id, f.id)
+                for f in session.exec(select(Fixture).where(Fixture.competition_id == league.competition_id))]
+    upcoming = coach.next_matchday(fixtures, now)
+    quality = league_quality(session, league, viewer.user_id, now)
+    row = cockpit_row(
+        now=now, league_id=league.id, name=league.name, inactive=bool(member and member.inactive),
+        server_on=state.settings.automation.trader, trader=bool(settings and settings.trader),
+        live=bool(settings and settings.trader_live), budget=member.budget if member else None,
+        own_bids=len(bids), own_bid_sum=sum(b.price for b in bids), unsettled=unsettled,
+        data_blocking=quality["blocking"],
+        data_stale=[a["label"] for a in quality["areas"] if a["status"] != "fresh"],
+        deadline=upcoming.deadline if upcoming else None,
+    )
+    dna_version, dna, dna_stored = manager_dna_store.active(state.engine, viewer.user_id, league.id)
+    config = session.exec(select(StrategyConfig).where(
+        StrategyConfig.user_id == viewer.user_id, StrategyConfig.league_id == league.id, StrategyConfig.active == True,  # noqa: E712
+    ).order_by(StrategyConfig.version.desc())).first()
+    scope = recommendation.Scope(viewer.user_id, league.id, league.season_name)
+    recs = recommendation.league_recommendations(
+        now=now, scope=scope, quality=quality, cockpit_row=row, config_version=config.version if config else None,
+        dna_version=dna_version, dna_stored=dna_stored, dna_conflicts=manager_dna.conflicts(dna))
+    row["dna"] = {"version": dna_version, "stored": dna_stored, "label": manager_dna.label(dna), "goal": dna["goal"],
+                  "goal_label": manager_dna.GOALS[dna["goal"]]}
+    row["recommendations"] = {str(p): sum(1 for r in recs if r.priority == p) for p in recommendation.PRIORITIES}
+    return row, recs
+
+
 @router.get("/cockpit")
 def cockpit(state: StateDep, session: SessionDep, viewer: ViewerDep) -> list[dict]:
     """W15.22: one row per league of the viewer. Every value is read for exactly this user and league;
-    read only, the live switch stays per league in the trader settings."""
+    read only, the live switch stays per league in the trader settings. W16.07: with the Manager DNA and
+    the number of open recommendations per priority."""
     now = utcnow()
     result = []
     for league_id in viewer.league_ids:
         league = session.get(League, league_id)
         if league is None:
             continue
-        member = session.get(UserLeague, (viewer.user_id, league_id))
-        settings = session.get(UserAutomation, (viewer.user_id, league_id))
-        bids = session.exec(select(MarketBid).where(MarketBid.user_id == viewer.user_id, MarketBid.league_id == league_id)).all()
-        unsettled = session.exec(select(func.count()).select_from(TradeLog).where(
-            TradeLog.user_id == viewer.user_id, TradeLog.league_id == league_id, TradeLog.status.in_(UNSETTLED))).one()
-        fixtures = [coach.FixtureInfo(f.day, f.kickoff, f.status, f.team1_id, f.team2_id, f.id)
-                    for f in session.exec(select(Fixture).where(Fixture.competition_id == league.competition_id))]
-        upcoming = coach.next_matchday(fixtures, now)
-        quality = league_quality(session, league, viewer.user_id, now)
-        result.append(cockpit_row(
-            now=now, league_id=league.id, name=league.name, inactive=bool(member and member.inactive),
-            server_on=state.settings.automation.trader, trader=bool(settings and settings.trader),
-            live=bool(settings and settings.trader_live), budget=member.budget if member else None,
-            own_bids=len(bids), own_bid_sum=sum(b.price for b in bids), unsettled=unsettled,
-            data_blocking=quality["blocking"],
-            data_stale=[a["label"] for a in quality["areas"] if a["status"] != "fresh"],
-            deadline=upcoming.deadline if upcoming else None,
-        ))
+        result.append(league_overview(state, session, viewer, league, now)[0])
     return result
+
+
+@router.get("/recommendations")
+def recommendations(state: StateDep, session: SessionDep, league: LeagueDep, viewer: ViewerDep) -> list[dict]:
+    """W16.04: this league's recommendations as decision objects (docs/intelligence/CONTRACTS.md)"""
+    return [r.out() for r in league_overview(state, session, viewer, league, utcnow())[1]]
 
 
 @router.get("/teams", response_model=list[TeamOut])

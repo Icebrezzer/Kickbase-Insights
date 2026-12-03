@@ -184,6 +184,9 @@ export type CockpitLeague = {
   deadline: string | null
   deadline_soon: boolean
   attention: string[]
+  /** W16.07: the league's Manager DNA (version 0: not saved) and open recommendations per priority */
+  dna?: { version: number; stored: boolean; label: string; goal: string; goal_label: string }
+  recommendations?: Record<"1" | "2" | "3", number>
 }
 
 export type Rival = {

@@ -47,3 +47,27 @@ test("outdated data and a failed sync are one entry; bids ending within the hour
   assert.match(list[0].reason, /^Deadline nicht aktuell/)
   assert.match(list[1].reason, /Noch 20 Min\./)
 })
+
+test("W16.06: server recommendations join the list; the same problem stays one entry with the code of the most urgent", async () => {
+  const { targetLink } = await import("../src/lib/actions.ts")
+  const server = (id, code, priority, extra = {}) => ({
+    id, reason_code: code, priority, title: code, reason: `Server ${code}`, as_of: null, evidence: "confirmed", blocked_by: [],
+    target: { route: "/automatik", params: { bereich: "strategie" }, label: "Manager-DNA" }, ...extra,
+  })
+  const list = actions({
+    now: NOW,
+    coach: coach([{ level: "error", message: "Budget negativ: -1.20 Mio. €" }]),
+    recommendations: [server("balance", "BIDS_OVER_BALANCE", 2, { blocked_by: ["DATA_STALE"] }), server("dna", "DNA_MISSING", 3)],
+  })
+  assert.deepEqual(list.map((a) => [a.id, a.code, a.priority]), [["balance", "BALANCE_NEGATIVE", 1], ["dna", "DNA_MISSING", 3]])
+  assert.match(list[0].reason, /Budget negativ.*Server BIDS_OVER_BALANCE/)
+  assert.deepEqual(list[0].blockedBy, ["DATA_STALE"])
+  assert.equal(list[1].link, "/automatik?bereich=strategie")
+  assert.equal(list[1].evidence, "confirmed")
+  assert.equal(targetLink({ route: "/status", params: {} }), "/status")
+})
+
+test("W16.06: what the browser derives carries a stable code and no evidence of its own", () => {
+  const list = actions({ now: NOW, trader: { at: null, paused: true } })
+  assert.deepEqual(list.map((a) => [a.code, a.evidence, a.blockedBy]), [["TRADER_PAUSED", null, []]])
+})

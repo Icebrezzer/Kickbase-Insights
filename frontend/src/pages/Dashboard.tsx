@@ -2,6 +2,7 @@ import { ArrowRight, Clock } from "lucide-react"
 import { Fragment, type ReactNode, useMemo, useState } from "react"
 import { Link } from "react-router"
 import { useBattles, useCoach, useDataQuality, useFixtures, useManagers, useMarket, usePlayers, useStatus, useTraderDashboard, useTransfers } from "@/api/hooks"
+import { useRecommendations } from "@/api/intelligence"
 import type { Manager, Player } from "@/api/types"
 import { Avatar, Delta, PlayerCell, TeamLogo } from "@/components/kickbase"
 import { CockpitCard } from "@/components/CockpitCard"
@@ -9,7 +10,7 @@ import { MatchRow } from "@/components/matches"
 import { usePlayerSheet } from "@/components/PlayerSheet"
 import { Badge, Card, CardHeader, EmptyState, ErrorState, QueryState, Segmented, Skeleton, Stat } from "@/components/ui"
 import { cn } from "@/lib/cn"
-import { actions, PRIORITY_LABEL } from "@/lib/actions"
+import { actions, BLOCKED_TEXT, EVIDENCE_TEXT, PRIORITY_LABEL } from "@/lib/actions"
 import { compactMoney, countdown, number, relativeTime, time } from "@/lib/format"
 import { useMediaQuery, useNow } from "@/lib/hooks"
 
@@ -74,6 +75,7 @@ function ActionCenter() {
   const quality = useDataQuality()
   const market = useMarket()
   const status = useStatus()
+  const recommendations = useRecommendations()
   const now = useNow()
   const run = status.data?.sync.lastRun
   const items = actions({
@@ -83,6 +85,7 @@ function ActionCenter() {
     quality: quality.data,
     market: market.data,
     syncFailed: run?.status === "failed" ? { at: run.finishedAt ?? run.startedAt } : null,
+    recommendations: recommendations.data,
   })
   const loading = coach.isPending && !coach.error
   const tone = { 1: "bg-down/15 text-down", 2: "bg-amber-500/15 text-amber-800 dark:text-amber-200", 3: "bg-surface-2 text-muted" } as const
@@ -106,7 +109,11 @@ function ActionCenter() {
                   <span className="mt-1 block text-sm text-muted">
                     {item.reason}
                     {item.at && <> · Stand {time(item.at)}</>}
+                    {item.evidence && <> · {EVIDENCE_TEXT[item.evidence] ?? item.evidence}</>}
                   </span>
+                  {item.blockedBy.length > 0 && (
+                    <span className="mt-1 block text-xs text-down">Blockiert: {item.blockedBy.map((code) => BLOCKED_TEXT[code] ?? code).join(", ")}</span>
+                  )}
                 </span>
                 <Link to={item.link} className="inline-flex min-h-11 items-center gap-1 rounded-lg px-3 text-sm font-medium text-accent hover:bg-surface-2">
                   {item.linkLabel} <ArrowRight className="size-4" />

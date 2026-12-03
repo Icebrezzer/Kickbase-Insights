@@ -24,6 +24,7 @@ import {
 } from "@/api/hooks"
 import { ShadowIntelligence } from "@/components/ShadowIntelligence"
 import { WhatIfPanel } from "@/components/WhatIfPanel"
+import { ManagerDnaCard } from "@/components/ManagerDnaCard"
 import { StrategyStudio } from "@/components/StrategyStudio"
 import { useLeagueId } from "@/lib/league"
 import type { AutomationSettings, TraderOptions } from "@/api/types"
@@ -62,7 +63,12 @@ export default function Automation() {
             <PushCard />
           </>
         )}
-        {tab === "strategy" && <StrategyStudio />}
+        {tab === "strategy" && (
+          <>
+            <ManagerDnaCard />
+            <StrategyStudio />
+          </>
+        )}
         {tab === "learning" && (
           <>
             <LearningCard />

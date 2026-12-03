@@ -15,3 +15,19 @@ export function stateText(row: Row): string {
   if (row.attention.length) return row.attention.join(" · ")
   return "Nichts offen"
 }
+
+/** W16.07: open recommendations of a league in words, most urgent first; "" when nothing is open or unknown */
+export function recommendationText(counts: Partial<Record<"1" | "2" | "3", number>> | undefined): string {
+  if (!counts) return ""
+  const parts: string[] = []
+  if (counts["1"]) parts.push(`${counts["1"]} dringend`)
+  if (counts["2"]) parts.push(`${counts["2"]} wichtig`)
+  if (counts["3"]) parts.push(`${counts["3"]} ${counts["3"] === 1 ? "Hinweis" : "Hinweise"}`)
+  return parts.join(" · ")
+}
+
+/** W16.07: the league's Manager DNA in words; an unsaved DNA is named, not hidden */
+export function dnaText(dna: { stored: boolean; label: string; goal_label: string } | undefined): string {
+  if (!dna) return ""
+  return dna.stored ? `${dna.label} · ${dna.goal_label}` : "Manager-DNA offen"
+}

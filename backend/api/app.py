@@ -17,6 +17,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from api.coach_routes import router as coach_router
+from api.intelligence import router as intelligence_router
 from api.live import LiveService
 from api.routes import AppState, refresh_after_action, router
 from auth.accounts import Accounts
@@ -171,6 +172,7 @@ def create_app(
 
     app.include_router(router)
     app.include_router(coach_router)
+    app.include_router(intelligence_router)
     mount_frontend(app, settings.frontend_dir)
     return app
 

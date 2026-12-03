@@ -492,6 +492,20 @@ class StrategyConfig(SQLModel, table=True):
     note: str = ""
 
 
+class ManagerProfile(SQLModel, table=True):
+    """W16.02: a version of a user's Manager DNA in a league, see core.manager_dna. Append-only like
+    StrategyConfig: every save is a new version, exactly one is active. Changes no trading by itself.
+    Added without a schema version (a new table, ADR-010)."""
+    user_id: str = Field(primary_key=True)
+    league_id: str = Field(primary_key=True)
+    version: int = Field(primary_key=True)
+    data: dict = Field(default_factory=dict, sa_column=Column(JSON, nullable=False))
+    active: bool = Field(default=False, index=True)
+    created_at: datetime = Field(default_factory=utcnow, sa_type=UTCDateTime)
+    created_by: str = "" # editor, preset
+    note: str = ""
+
+
 class DecisionSnapshot(SQLModel, table=True):
     """What the trader knew and decided about one auction, when it first saw it (E03.01): the basis to
     judge later what a rejected purchase would have brought, with nothing known that came after it.

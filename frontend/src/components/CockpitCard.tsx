@@ -1,13 +1,13 @@
 import { useCockpit } from "@/api/hooks"
 import { Card, CardHeader, QueryState } from "@/components/ui"
 import { cn } from "@/lib/cn"
-import { MODE_LABEL, ordered, stateText } from "@/lib/cockpit"
+import { dnaText, MODE_LABEL, ordered, recommendationText, stateText } from "@/lib/cockpit"
 import { compactMoney, countdown } from "@/lib/format"
 import { useNow } from "@/lib/hooks"
 import { useLeague } from "@/lib/league"
 
 /**
- * W15.22: every league of the user at a glance. Read only: a tap opens the league, nothing is switched.
+ * W15.22: every league of the user at a glance. W16.07: with its Manager DNA and open recommendations. Read only: a tap opens the league, nothing is switched.
  * Each row comes from that league alone; the live switch stays in each league's trader settings.
  */
 export function CockpitCard() {
@@ -39,6 +39,11 @@ export function CockpitCard() {
                       <span className={cn("block text-xs", row.attention.length && !row.inactive ? "text-down" : "text-muted")}>
                         {stateText(row)}
                       </span>
+                      {!row.inactive && (dnaText(row.dna) || recommendationText(row.recommendations)) && (
+                        <span className="block text-xs text-muted">
+                          {[dnaText(row.dna), recommendationText(row.recommendations)].filter(Boolean).join(" · ")}
+                        </span>
+                      )}
                     </span>
                     <span className="shrink-0 text-right text-xs tabular-nums">
                       <span className={cn("block font-medium", row.mode === "live" && "text-up")}>{MODE_LABEL[row.mode]}</span>
