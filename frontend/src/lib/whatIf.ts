@@ -1,5 +1,12 @@
 /** W15.23–26: words for the What-if analyses. Nothing here is a trading instruction. */
 
+export const WHAT_IF_FLAGS = ["strategy_health", "transfer_combinations", "capital_efficiency", "exit_strategies"] as const
+
+/** W15.27: the analyses whose flag is not off; unknown or missing flags count as off */
+export function activeWhatIf(flags: Record<string, { stage: string }> | undefined): Set<string> {
+  return new Set(WHAT_IF_FLAGS.filter((name) => flags?.[name] != null && flags[name].stage !== "off"))
+}
+
 export const BLOCKED_LABEL: Record<string, string> = {
   SQUAD_FULL: "Kader voll",
   CLUB_LIMIT: "Vereinslimit",

@@ -1,20 +1,24 @@
-import { useCapital, useCombinations, useExitPlans, useStrategyHealth } from "@/api/strategy"
+import { useCapital, useCombinations, useExitPlans, useStrategyHealth, useTraderFlags } from "@/api/strategy"
 import { Card, CardHeader, QueryState } from "@/components/ui"
 import { cn } from "@/lib/cn"
 import { compactMoney, decimal } from "@/lib/format"
-import { BUCKET_LABEL, blockedText, comboText, perDayText } from "@/lib/whatIf"
+import { activeWhatIf, BUCKET_LABEL, blockedText, comboText, perDayText } from "@/lib/whatIf"
 
 /**
  * W15.23–26: the What-if analyses of the expert view. Each one is computed only while its feature flag is
  * not off, and none of them trades: they show what the trader could do, never what it does.
  */
 export function WhatIfPanel() {
+  // W15.27: one flags request (shared with the strategy tab) instead of one per analysis; a card and its
+  // query exist only while its flag is on
+  const flags = useTraderFlags()
+  const active = activeWhatIf(flags.data)
   return (
     <>
-      <HealthCard />
-      <CombinationsCard />
-      <CapitalCard />
-      <ExitsCard />
+      {active.has("strategy_health") && <HealthCard />}
+      {active.has("transfer_combinations") && <CombinationsCard />}
+      {active.has("capital_efficiency") && <CapitalCard />}
+      {active.has("exit_strategies") && <ExitsCard />}
     </>
   )
 }

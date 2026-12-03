@@ -115,6 +115,8 @@ jobs:
         run: python tests/check_w15_exits.py
       - name: Strategy health check, findings only, never loosens a limit (W15.26)
         run: python tests/check_w15_health.py
+      - name: Shared watchlist request, kept apart per user and league (W15.27)
+        run: python tests/check_w15_perf.py
       - name: Upgrade from the release before Auto-Trader 3.0 (E11.06)
         run: |
           mkdir -p /tmp/old

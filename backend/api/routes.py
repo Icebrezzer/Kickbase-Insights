@@ -97,6 +97,8 @@ class AppState:
     cache_lock: Any = field(default_factory=threading.Lock)
     cache_generation: int = 0
     tasks: set[asyncio.Task] = field(default_factory=set)
+    ### W15.27: the Kickbase watchlist per (user, league), shared by the pages that open together
+    scouted: dict[tuple[str, str], tuple[datetime, asyncio.Future]] = field(default_factory=dict)
 
     def spawn(self, coro: Coroutine) -> None:
         task = asyncio.create_task(coro)
@@ -722,10 +724,37 @@ async def market_raw(state: StateDep, league_id: LeagueIdDep, viewer: ViewerDep,
     return await ask_kickbase(state, viewer, call)
 
 
+### W15.27: the watchlist page asks for the list twice at once (list and squad plan); one Kickbase request
+### serves both. Short, because the background scouting can change the list; every own change drops it
+SCOUTED_TTL = timedelta(seconds=30)
+
+
+async def scouted_list(state: AppState, viewer: Viewer, league_id: str):
+    key = (viewer.user_id, league_id)
+    entry = state.scouted.get(key)
+    if entry is not None:
+        at, future = entry
+        failed = future.done() and (future.cancelled() or future.exception() is not None)
+        if failed or utcnow() - at >= SCOUTED_TTL:
+            entry = None
+    if entry is None:
+        future = asyncio.ensure_future(ask_kickbase(state, viewer, lambda client: client.scouted_players(league_id)))
+        ### Read a failure even when every caller has gone, so asyncio does not log it as never retrieved
+        future.add_done_callback(lambda f: f.cancelled() or f.exception())
+        entry = (utcnow(), future)
+        state.scouted[key] = entry
+    ### Shielded: a request that is cancelled does not cancel the one the other page waits for
+    return await asyncio.shield(entry[1])
+
+
+def forget_scouted(state: AppState, user_id: str, league_id: str) -> None:
+    state.scouted.pop((user_id, league_id), None)
+
+
 @router.get("/watchlist", response_model=list[WatchedPlayerOut])
 async def watchlist(state: StateDep, league: LeagueDep, viewer: ViewerDep) -> list[WatchedPlayerOut]:
     """The viewer's watchlist. Same as the app, data retrieved by Kickbase API."""
-    scouted = await ask_kickbase(state, viewer, lambda client: client.scouted_players(league.id))
+    scouted = await scouted_list(state, viewer, league.id)
 
     def build() -> list[WatchedPlayerOut]:
         with Session(state.engine) as session:
@@ -739,7 +768,9 @@ async def watch(
     state: StateDep, league_id: LeagueIdDep, viewer: ViewerDep, player_id: PlayerIdPath
 ) -> WatchOut:
     """Adds a player to the viewer's watchlist at Kickbase."""
+    forget_scouted(state, viewer.user_id, league_id)
     await ask_kickbase(state, viewer, lambda client: client.add_scouted_player(league_id, player_id))
+    forget_scouted(state, viewer.user_id, league_id)
     return WatchOut(watched=True)
 
 
@@ -748,7 +779,9 @@ async def unwatch(
     state: StateDep, league_id: LeagueIdDep, viewer: ViewerDep, player_id: PlayerIdPath
 ) -> WatchOut:
     """Removes a player from the viewer's watchlist at Kickbase."""
+    forget_scouted(state, viewer.user_id, league_id)
     await ask_kickbase(state, viewer, lambda client: client.remove_scouted_player(league_id, player_id))
+    forget_scouted(state, viewer.user_id, league_id)
     ### W15.21: the priority goes with the wish player
     with Session(state.engine) as session:
         if (target := session.get(TransferTarget, (viewer.user_id, league_id, player_id))) is not None:
@@ -763,7 +796,7 @@ async def unwatch(
 async def squad_plan(state: StateDep, league: LeagueDep, viewer: ViewerDep) -> dict:
     """W15.21: target positions, wish players (the Kickbase watchlist) by priority, capital need and
     replacements. Analytic only."""
-    scouted = await ask_kickbase(state, viewer, lambda client: client.scouted_players(league.id))
+    scouted = await scouted_list(state, viewer, league.id)
 
     def build() -> dict:
         with Session(state.engine) as session:

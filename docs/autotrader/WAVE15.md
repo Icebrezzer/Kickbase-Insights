@@ -32,7 +32,8 @@ Status: `done` · `partial` (Teil umgesetzt, Rest offen) · `open` · `blocked` 
 | W15.24 Kapitaleffizienz | P2 | done | 07 | | check_w15_capital 13, Smoke (+3), whatIf.test (3), alle Backend-Suites, UI-Regressionen 38/0 | Flag `capital_efficiency` (off); nur Anzeige |
 | W15.25 Rollen/Ausstiege | P2 | done | 07 | | check_w15_exits 14, Smoke (+3), alle Backend-Suites inkl. Trader/Safety/Audit, Migration, UI-Regressionen 38/0 | Flag `exit_strategies` (off); Schwellen = `exit_reason` |
 | W15.26 Strategie-Gesundheit | P2 | done | 07 | | check_w15_health 14, Smoke (+3), UI-Regressionen 38/0 | Flag `strategy_health` (off); nur Befunde, lockert nie eine Grenze |
-| W15.27–W15.29 Perf/Betrieb | P1/P2 | open | – | | | |
+| W15.27 API-/Frontend-Performance | P1 | done | – | | check_w15_perf 8, whatIf.test (4), Smoke, alle Backend-Suites, UI-Regressionen 38/0, perf.mjs vorher/nachher | versteckter Tab pollt nicht (gemessen); Experten 10 → 7 Requests; Watchlist 2 → 1 Kickbase-Aufruf |
+| W15.28–W15.29 Perf/Betrieb | P1/P2 | open | – | | | |
 | W15.30 Abschluss | P1 | open | alle | | | |
 
 ## W15.01 – Baseline und Release-Verifikation
@@ -461,3 +462,28 @@ Geprüft wurden nur Kombinationen ohne bisherigen Test. Vorhanden und weiter gr�
 ### Gemeinsam für W15.23–W15.26
 
 Alle vier Analysen sind standardmäßig aus und werden dann nicht berechnet; jede Stufe ≠ off zeigt nur an. Die Planungsrunden lesen keines der Module (je Test geprüft). Ein Flag-Wechsel aktualisiert die Karten (gemeinsamer Query-Präfix `trader-whatif`).
+
+## W15.27 – API- und Frontend-Performance
+
+- **Messwerkzeug:** `tools/ui-audit/perf.mjs`. Gegen den lokalen Demo-Server, 390 px, je Seite ein frischer Tab:
+  - API-Requests, doppelte Requests, API-/JS-Kilobyte, Zeit bis `networkidle`;
+  - Polling über je 70 s sichtbar und versteckt auf `/` und `/automatik`.
+- **Befunde (gemessen, Stand W15.26):**
+  - Kein doppelter Request auf 12 Seiten.
+  - **Versteckter Tab: 0 Requests** (TanStack pausiert `refetchInterval` im Hintergrund). Sichtbar: Status alle 30 s, Trader-Dashboard und Ereignisse alle 60 s.
+  - Seiten laden bereits lazy (`React.lazy` je Route). Größte Antwort: `/api/players` mit 27 KB.
+  - Experten-Reiter: vier What-if-Requests, obwohl alle Flags aus sind.
+  - Watchlist-Seite: zwei parallele Kickbase-Abfragen der Watchlist (Liste und Kaderplanung, W15.21).
+- **Lösung:**
+  - **What-if lazy:** Das Panel liest die Flags einmal (gemeinsamer Query-Key mit dem Strategie-Reiter). Karte und Abfrage existieren nur bei aktivem Flag.
+  - **Geteilte Watchlist-Abfrage:** `scouted_list` hält die Kickbase-Antwort je (Nutzer, Liga) 30 s und führt gleichzeitige Anfragen zusammen. Abgeschirmt: Bricht eine Anfrage ab, bricht die andere nicht mit ab. Fehler werden nie gehalten.
+  - **Invalidierung:** vor und nach jedem eigenen Hinzufügen/Entfernen sowie nach jedem Scouting-Lauf. Die Hintergrund-Scouting-Runde kann die Liste höchstens 30 s veraltet erscheinen lassen.
+
+| Seite | Requests vorher → nachher | API-KB | Bemerkung |
+|---|---|---|---|
+| `/automatik?bereich=experten` | 10 → 7 | 3 → 5 | Flags-Antwort ersetzt vier kleine „off“-Antworten |
+| `/merkliste` | 7 → 7 | 4 → 4 | Kickbase-Aufrufe der Watchlist 2 → 1 (im Test gezählt) |
+| übrige 10 Seiten | unverändert | ±1 | – |
+
+- **Ladezeiten:** lokal 0,7–1,2 s bis `networkidle` (Demo, SQLite). Der Nachher-Lauf lief parallel zu den Backend-Tests; die Zeitunterschiede sind Messrauschen, **keine belegte Verbesserung**.
+- **Tests:** `check_w15_perf` (8: ein Aufruf für zwei gleichzeitige Anfragen, TTL, Trennung je Nutzer und Liga, Invalidierung, Ablauf, Fehler nicht gehalten, Abbruch einer Anfrage), `whatIf.test` (nur aktive Analysen), Smoke (Watchlist und Scouting), alle Backend-Suites, UI-Regressionen 38/0.

@@ -19,6 +19,7 @@ from api.routes import (
     ask_kickbase,
     cached,
     forget_private,
+    forget_scouted,
     insights,
     refresh_after_action,
     shows_balances,
@@ -662,9 +663,12 @@ async def run_scouting(state: StateDep, league: LeagueDep, viewer: ViewerDep) ->
     if last is not None and now - last < SCOUT_COOLDOWN:
         return ScoutRunOut()
     _last_scout[key] = now
-    return await ask_kickbase(
-        state, viewer, lambda client: automation.reconcile_scouting(league, viewer.user_id, client)
-    )
+    try:
+        return await ask_kickbase(
+            state, viewer, lambda client: automation.reconcile_scouting(league, viewer.user_id, client)
+        )
+    finally:
+        forget_scouted(state, viewer.user_id, league.id) # W15.27: the list may have changed
 
 
 @router.get("/automation/forecast", response_model=ForecastQualityOut)
