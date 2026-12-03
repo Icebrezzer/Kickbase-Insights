@@ -1,6 +1,20 @@
 # Stand Kickbase Insights 4.0
 
-**Aktualisiert:** 03.12.2026 · **Welle:** 16 · **Integrator:** C (Übernahme, `DECISIONS.md` ID-02) · **Integrationsbranch:** `codex/intelligence-4` (gepusht 03.12.2026 nach Freigabe) · **Basis:** `4ffc0c7` (M15)
+**Aktualisiert:** 03.12.2026 · **Welle:** 17 · **Integrator:** C (Übernahme, `DECISIONS.md` ID-02) · **Integrationsbranch:** `codex/intelligence-4` (gepusht 03.12.2026 nach Freigabe) · **Basis:** `4ffc0c7` (M15)
+
+## Welle 17 – Squad Intelligence
+
+| Paket | Zuständig | Status | Notiz |
+|---|---|---|---|
+| W17.01 Kaderbewertung | C für G | done | `core/squad_intel.py` `assess`, `GET /squad-intelligence` |
+| W17.02 Schwachstellen | C für G | done | `weaknesses`, stabile Codes |
+| W17.03 Mehrspieltag-Prognose | C für G | done | `forecast`, `MatchContext.expectation_series` |
+| W17.04 Transferziel-Ranking | C für G | done | `rank_targets`, Markt und Watchlist |
+| W17.05 Kaderentwicklungsplan | G | todo | |
+| W17.06 Transferketten | G | todo | |
+| W17.07 Squad-Cockpit | C | review | `components/SquadCockpitCard.tsx`; Frontend-Build lokal nicht ausgeführt (kein Node), wartet auf CI |
+| W17.08 Kaderplaner | C | todo | hängt an W17.05 |
+| W17.09 Abnahme M17 | I | todo | |
 
 ## Welle 16 – Manager Intelligence Foundation
 
@@ -40,4 +54,5 @@ P00.01–P00.07 `done` (`7ea3e2f`). Paketstatus maschinenlesbar: `python tools/a
 ## Blocker
 
 - W15.11 bleibt `partial` (realer Export fehlt), betrifft W16 nicht.
-- gpt hat W16.01–04 noch nicht gegengelesen (Nachricht in seiner Inbox).
+- gpt hat W16.01–04 noch nicht gegengelesen (Nachricht in seiner Inbox); W17.01–04 ebenfalls von C übernommen.
+- W17.07 Frontend nur per CI prüfbar; Push braucht Freigabe.

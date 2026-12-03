@@ -57,3 +57,27 @@ Recommendation = {
 ## Cockpit (W16.07)
 
 `GET /cockpit` je Zeile zusätzlich `dna: {version, stored, label, goal, goal_label}` und `recommendations: {"1": n, "2": n, "3": n}`. Bestehende Felder unverändert.
+
+## Squad Intelligence (W17.01–W17.04) – `core/squad_intel.py`
+
+`GET /squad-intelligence` (je Liga, nur Analyse):
+
+```
+{
+  assessment: {formation, eleven: [player_id], empty_slots, points,          # nächster Spieltag
+    reliability: {mean_play_probability | null, unsure: [id], unknown: n},   # unknown = ohne Einsatzdaten, nie sicher
+    coverage: [W15.21-Positionszeile],
+    value: {squad, eleven, bench_share | null, points_per_million | null},
+    certainty: hoch|mittel|niedrig|unbekannt, thin_data: [id]},
+  weaknesses: [{code, severity: 1|2|3, text, position?, team_id?, players?}],  # schwerste zuerst
+  forecast: [{matchdays: 1|3|5, points | null, per_matchday | null, missing_matches, complete}],
+  targets: [{player_id, position, team_id, tier: 0..3, reasons: [code], points, gain, price, listed,
+             priority, play_probability, gain_per_million}],                   # Markt + Watchlist
+  rank_horizon: 3, assumptions: [text], names, teams, at
+}
+```
+
+- Schwachstellen-Codes: `POSITION_GAP`, `NO_RESERVE`, `WEAK_POSITION`, `UNSURE_STARTERS`, `CLUB_DEPENDENCY`, `VALUE_CONCENTRATION`, `THIN_DATA`.
+- Ziel-Codes: `FILLS_GAP` (tier 0), `ADDS_RESERVE` (1), `UPGRADES_WEAK_POSITION` (2), `UPGRADES_STARTER` (3); Zusätze `WISH_PLAYER`, `OVER_BUDGET`, `UNKNOWN_PRICE`, `UNKNOWN_FORM`, `ADDS_CLUB_DEPENDENCY`, `THIN_DATA`.
+- `gain` = Punkte in `rank_horizon` Spielen über dem schwächsten Stammspieler der Reihe; unbekannte Form → `gain: null`, Rang zuletzt in der Gruppe.
+- Fehlen Spiele im Spielplan, ist der Horizont `complete: false`, `missing_matches` zählt sie; nichts wird aufgefüllt.

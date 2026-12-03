@@ -1,0 +1,26 @@
+{
+  "id": "W17.04",
+  "title": "Transferziel-Ranking",
+  "status": "done",
+  "owner": "gpt",
+  "agent": "claude",
+  "gate": "M17",
+  "depends_on": [
+    "W17.02"
+  ],
+  "files": [],
+  "base_commit": "f2fc8f8340c034f2269b17c0d3c3e34aece5cfa0",
+  "result_commit": "8c36812",
+  "tests": "check_w17_squad, smoke_manager_tools (demo), ruff green",
+  "blockers": [],
+  "updated_at": "2026-12-03T14:30:51+00:00",
+  "claimed_at": "2026-12-03T14:28:42+00:00",
+  "takeover": {
+    "from": "gpt",
+    "reason": "G ohne Stand; Auftraggeber: prüfe nochmal und mache dann weiter (DECISIONS ID-02)",
+    "at": "2026-12-03T14:28:42+00:00"
+  },
+  "completed_at": "2026-12-03T14:30:51+00:00",
+  "integrated_at": "2026-12-03T14:30:51+00:00",
+  "files_released": true
+}

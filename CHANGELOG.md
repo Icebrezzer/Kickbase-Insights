@@ -4,6 +4,13 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Au
 
 ## [Unveröffentlicht] – Kickbase Insights 4.0
 
+### Welle 17 – Squad Intelligence (Details: `docs/intelligence/`)
+
+#### Hinzugefügt
+- W17.01–W17.03: Kaderbewertung, Schwachstellen mit stabilen Codes und Punkteprognose über 1, 3 und 5 Spieltage (`/api/squad-intelligence`); fehlende Spiele werden gezählt, nicht aufgefüllt.
+- W17.04: Transferziele aus Markt und Watchlist, geordnet nach der Schwachstelle, die sie schließen, mit Begründungscodes. Nur Analyse.
+- W17.07: Squad-Cockpit auf der Watchlist-Seite.
+
 ### Welle 16 – Manager Intelligence Foundation (Details: `docs/intelligence/`)
 
 #### Hinzugefügt

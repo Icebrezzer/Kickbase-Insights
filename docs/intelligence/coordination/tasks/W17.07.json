@@ -1,0 +1,21 @@
+{
+  "id": "W17.07",
+  "title": "Squad-Cockpit",
+  "status": "review",
+  "owner": "claude",
+  "agent": "claude",
+  "gate": "M17",
+  "depends_on": [
+    "W17.01",
+    "W17.02",
+    "W17.03"
+  ],
+  "files": [],
+  "base_commit": "8c36812ff8318e633b7ee73a01c86e3ceaf6156c",
+  "result_commit": "ddbdb2a",
+  "tests": "frontend node tests and build NOT run locally (no Node); CI pending",
+  "blockers": [],
+  "updated_at": "2026-12-03T14:32:06+00:00",
+  "claimed_at": "2026-12-03T14:30:51+00:00",
+  "completed_at": "2026-12-03T14:32:06+00:00"
+}

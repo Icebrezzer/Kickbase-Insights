@@ -1,0 +1,24 @@
+{
+  "id": "W17.09",
+  "title": "Abnahme M17",
+  "status": "todo",
+  "owner": "claude",
+  "agent": null,
+  "gate": "M17",
+  "depends_on": [
+    "W17.01",
+    "W17.02",
+    "W17.03",
+    "W17.04",
+    "W17.05",
+    "W17.06",
+    "W17.07",
+    "W17.08"
+  ],
+  "files": [],
+  "base_commit": null,
+  "result_commit": null,
+  "tests": null,
+  "blockers": [],
+  "updated_at": "2026-12-03T14:28:26+00:00"
+}

@@ -1,0 +1,17 @@
+{
+  "id": "W17.06",
+  "title": "Transferketten",
+  "status": "todo",
+  "owner": "gpt",
+  "agent": null,
+  "gate": "M17",
+  "depends_on": [
+    "W17.04"
+  ],
+  "files": [],
+  "base_commit": null,
+  "result_commit": null,
+  "tests": null,
+  "blockers": [],
+  "updated_at": "2026-12-03T14:28:26+00:00"
+}

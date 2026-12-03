@@ -1,0 +1,29 @@
+{
+  "id": "W17.03",
+  "title": "Mehrspieltag-Prognose",
+  "status": "done",
+  "owner": "gpt",
+  "agent": "claude",
+  "gate": "M17",
+  "depends_on": [
+    "W17.01"
+  ],
+  "files": [
+    "backend/api/context.py",
+    "backend/core/squad_intel.py"
+  ],
+  "base_commit": "f2fc8f8340c034f2269b17c0d3c3e34aece5cfa0",
+  "result_commit": "f2fc8f8",
+  "tests": "check_w17_squad, smoke_manager_tools, all backend suites, ruff green",
+  "blockers": [],
+  "updated_at": "2026-12-03T14:28:35+00:00",
+  "claimed_at": "2026-12-03T14:28:35+00:00",
+  "takeover": {
+    "from": "gpt",
+    "reason": "G ohne Stand; Auftraggeber: prüfe nochmal und mache dann weiter (DECISIONS ID-02)",
+    "at": "2026-12-03T14:28:35+00:00"
+  },
+  "completed_at": "2026-12-03T14:28:35+00:00",
+  "integrated_at": "2026-12-03T14:28:35+00:00",
+  "files_released": true
+}
