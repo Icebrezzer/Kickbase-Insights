@@ -1,6 +1,6 @@
 # Projektstatus Auto-Trader 3.0
 
-**Zuletzt aktualisiert:** 03.12.2026 · **Branch:** `claude/kickbase-insights-w15-y6bq0y` (Welle 15, Basis `8b35ebb` aus `codex/autotrader-3-audit-w14`, nicht gepusht) · **Audit-Basis W14:** `7c4ba5ce2c2aa3d5aeb1ed3f9e918bb76e502267` · **validierter Quellstand W14:** `917213e`
+**Zuletzt aktualisiert:** 03.12.2026 · **Branch:** `claude/kickbase-insights-w15-y6bq0y` (Welle 15, Basis `8b35ebb` aus `codex/autotrader-3-audit-w14`, gepusht am 03.12.2026 nach Freigabe) · **Audit-Basis W14:** `7c4ba5ce2c2aa3d5aeb1ed3f9e918bb76e502267` · **validierter Quellstand W14:** `917213e`
 
 ## Kurzfassung
 
@@ -19,7 +19,7 @@
 - **Stand:** 29 von 30 Paketen `done`, W15.11 `partial` (die reale Lernvalidierung braucht einen Export).
   - Arbeitsliste: `WAVE15.md`.
   - Abschlussbericht mit Fehlerliste, Risiken, Performance, TrueNAS-Upgrade und Validierung mit echten Daten: `RELEASE_W15.md`.
-- **Nicht gepusht, CI nicht gelaufen, nicht deployt.** Push und Deployment sind freigabepflichtig.
+- **Gepusht am 03.12.2026 nach Freigabe; CI-Ergebnis ausstehend; nicht deployt.** Das Deployment ist weiter freigabepflichtig.
   - Lokal grün: alle Backend-Suites, Shadow-Unittests, Migration, PostgreSQL 16, Frontend (35 Tests, Build) und UI-Regressionen in Chromium.
 - **Trader ohne geänderte Einstellungen:** Er handelt wie vorher, nur strenger. Die Gründe:
   - Handelslimits sind min(persönlich, hart), `CLUB_UNKNOWN`;
@@ -33,10 +33,10 @@
   - `leagueseason.transfers_synced_at`;
   - Tabelle `transfertarget`.
 - **Nächste Schritte:**
-  1. Freigabe für den Push; CI abwarten.
+  1. CI-Lauf des Pushs prüfen.
   2. Vorschau-Instanz auf TrueNAS (`RELEASE_W15.md` §9).
   3. Nach ≥ 2 Spieltagen Export auswerten und W15.11 abschließen.
-  4. Versionsnummer vor dem Merge festlegen (Auftraggeber).
+  4. Versionsnummer: 3.1.0 (vom Auftraggeber am 03.12.2026 festgelegt).
 
 ## Welle 14 (Audit-Stabilisierung, Branch `codex/autotrader-3-audit-w14`)
 

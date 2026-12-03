@@ -1,6 +1,6 @@
 # Welle 15 – Abschlussbericht und Release-Notiz
 
-Stand 03.12.2026 · Basis `8b35ebb` · Branch `claude/kickbase-insights-w15-y6bq0y` · **nicht gepusht, nicht deployt** (beides freigabepflichtig).
+Stand 03.12.2026 · Basis `8b35ebb` · Branch `claude/kickbase-insights-w15-y6bq0y` · **gepusht am 03.12.2026 nach Freigabe, nicht deployt** (Deployment freigabepflichtig).
 Einzelheiten je Paket stehen in `WAVE15.md`.
 
 ## 1. Ergebnis in Kürze
@@ -13,7 +13,7 @@ Einzelheiten je Paket stehen in `WAVE15.md`.
 - **Tests:**
   - Neu sind 19 Backend-Testskripte (`check_w15_*`) und 11 Frontend-Testdateien (Frontend-Tests 6 → 35).
   - Neu ist auch das Messwerkzeug `tools/ui-audit/perf.mjs`; `regressions.mjs` wurde erweitert.
-  - Alle stehen in der CI (`build.yml`). Die CI selbst lief für diese Commits **nicht**, weil nicht gepusht wurde.
+  - Alle stehen in der CI (`build.yml`). Der CI-Lauf nach dem Push stand beim Schreiben noch aus.
 
 ## 2. Behobene Fehler
 
@@ -116,7 +116,7 @@ Lokal im selben Container gemessen, Basis `8b35ebb` und W15 abwechselnd, Demo-Se
 
 ## 7. Offene Risiken
 
-1. **CI nicht gelaufen.** Kein Push ohne Freigabe. Die CI-Einträge sind ergänzt, aber nicht in GitHub Actions ausgeführt.
+1. **CI-Ergebnis ausstehend.** Der Push erfolgte nach Freigabe; das Ergebnis des GitHub-Actions-Laufs ist hier noch nicht eingetragen.
 2. **Benchmark-Grenzen:** Aufholung p95 ≤ 250/500 ms und Trader-Runde liegen auf diesem Container an der Grenze, **auch für die Basis**. Ein roter CI-Lauf dort ist zuerst als Messrauschen zu prüfen (Basis-Commit gegenmessen), nicht durch Lockern der Ziele zu beheben.
 3. **Keine Validierung mit echten Daten:** keine W15-Ansicht, kein W15-Lernpfad und kein Kickbase-Verhalten bei echtem Rate-Limit wurde mit echten Daten geprüft (Regel: keine echten Transaktionen, keine realen Exporte im Repo).
 4. **W15.11 `partial`:** Die reale Lernvalidierung ist datenabhängig und nicht ausgeführt.
@@ -125,7 +125,7 @@ Lokal im selben Container gemessen, Basis `8b35ebb` und W15 abwechselnd, Demo-Se
    - Der geänderte Sync-Pfad ist nur gegen Mocks getestet; in W15.29 ist der Saisonwechsel ergänzt.
 6. **W15.06:** Kickbase liefert keine ligaspezifischen Limits. Eine Liga mit abweichendem Vereinslimit wird nur über persönliche Werte strenger, nie lockerer (MASTERPLAN §7).
 7. **W15.27:** Nach einem Hintergrund-Scouting kann die Watchlist bis zu 30 s veraltet erscheinen.
-8. **Versionsnummer** ist weiter 3.1.0. Heben vor dem Merge laut `RELEASE_CHECKLIST.md`; die Nummer entscheidet der Auftraggeber (ADR-009).
+8. **Versionsnummer:** Der Auftraggeber hat am 03.12.2026 **3.1.0** festgelegt (ADR-009). Sie bleibt unverändert; `core/version.py`, `pyproject.toml` und `build.yml` tragen sie bereits.
 9. **Mehrere Prozesse:** Die Sperre ist mit zwei Prozessen getestet (W15.05). Ein Lasttest mit vielen gleichzeitigen Nutzern über mehrere Prozesse fehlt.
 10. **Weiter offen aus früheren Wellen:** KI-28 (`paid` > Gebot), ≥ 14 Tage Schattenbetrieb vor Kalibrierung.
 
@@ -133,7 +133,7 @@ Lokal im selben Container gemessen, Basis `8b35ebb` und W15 abwechselnd, Demo-Se
 
 | Test | Grund |
 |---|---|
-| GitHub-Actions-Lauf (backend, frontend, postgres, ui-audit, image) | kein Push ohne Freigabe |
+| GitHub-Actions-Lauf (backend, frontend, postgres, ui-audit, image) | beim Schreiben noch nicht abgeschlossen |
 | `tools/ui-audit/audit.mjs` (WebKit, iPhone/iPad) | nur in CI; lokal lief `regressions.mjs` in Chromium |
 | echte Kickbase-API (Rate-Limit, Ausfälle, Saisonwechsel, Zeitumstellung live) | verboten (keine Live-Transaktionen); alles über `MockTransport`/Demo |
 | Auswertung realer Exporte (W15.07–W15.11, W15.20–W15.26) | kein realer Export in der Sitzung |
