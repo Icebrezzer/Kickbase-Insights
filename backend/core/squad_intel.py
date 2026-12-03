@@ -35,6 +35,19 @@ CLUB_DEPENDENCY = "CLUB_DEPENDENCY"
 VALUE_CONCENTRATION = "VALUE_CONCENTRATION"
 THIN_DATA = "THIN_DATA"
 
+### W17.04: stable reason codes of a transfer target (never rename, only add)
+FILLS_GAP = "FILLS_GAP"
+ADDS_RESERVE = "ADDS_RESERVE"
+UPGRADES_WEAK_POSITION = "UPGRADES_WEAK_POSITION"
+UPGRADES_STARTER = "UPGRADES_STARTER"
+WISH_PLAYER = "WISH_PLAYER"
+OVER_BUDGET = "OVER_BUDGET"
+UNKNOWN_PRICE = "UNKNOWN_PRICE"
+UNKNOWN_FORM = "UNKNOWN_FORM"
+ADDS_CLUB_DEPENDENCY = "ADDS_CLUB_DEPENDENCY"
+### Gain over this many fixtures ranks the targets: one matchday is noise, five rests on today's form too long
+RANK_HORIZON = 3
+
 
 @dataclass(frozen=True)
 class Member:
@@ -169,8 +182,82 @@ def forecast(members: list[Member], assessment: dict) -> list[dict]:
     return result
 
 
-def analyse(members: list[Member], budget: int | None) -> dict:
+@dataclass(frozen=True)
+class Candidate:
+    """A player on the market or on the watchlist, not in the own squad"""
+    player_id: str
+    position: int
+    team_id: str | None
+    available: bool
+    play_probability: float | None
+    samples: int
+    price: int | None # Listing price, or market value when not listed; None: unknown
+    listed: bool
+    wish: bool
+    priority: int | None # W15.21 priority when on the watchlist
+    series: tuple[float, ...] | None # None: no form known
+
+
+def rank_targets(members: list[Member], assessment: dict, found: list[dict], candidates: list[Candidate], budget: int | None) -> list[dict]:
+    """W17.04: transfer targets in the order they help the own squad. First what closes a gap, then a
+    missing substitute, then a weak row, then any other upgrade of a starter; within that by the points
+    gained over the weakest starter of the row in the next RANK_HORIZON fixtures. Every target carries its
+    reason codes; unknown form or price ranks last in its group and is named, never taken as zero."""
+    by_id = {m.player_id: m for m in members}
+    starters = [by_id[pid] for pid in assessment["eleven"]]
+    weakest: dict[int, float] = {}
+    for m in starters:
+        total = sum(m.series[:RANK_HORIZON])
+        weakest[m.position] = min(weakest.get(m.position, total), total)
+    gaps = {w["position"] for w in found if w["code"] == POSITION_GAP}
+    thin = {w["position"] for w in found if w["code"] == NO_RESERVE}
+    weak = {w["position"] for w in found if w["code"] == WEAK_POSITION}
+    club_count: dict[str, int] = defaultdict(int)
+    for m in starters:
+        if m.team_id is not None:
+            club_count[m.team_id] += 1
+    rows = []
+    for c in candidates:
+        if c.player_id in by_id or not c.available:
+            continue
+        points = round(sum(c.series[:RANK_HORIZON]), 1) if c.series is not None else None
+        gain = None if points is None else round(points - weakest[c.position], 1) if c.position in weakest else points
+        reasons = []
+        if c.position in gaps:
+            tier, reasons = 0, [FILLS_GAP]
+        elif c.position in thin:
+            tier, reasons = 1, [ADDS_RESERVE]
+        elif c.position in weak and gain is not None and gain > 0:
+            tier, reasons = 2, [UPGRADES_WEAK_POSITION]
+        elif gain is not None and gain > 0:
+            tier, reasons = 3, [UPGRADES_STARTER]
+        else:
+            continue # Helps neither a weak spot nor the eleven
+        if c.wish:
+            reasons.append(WISH_PLAYER)
+        if c.series is None:
+            reasons.append(UNKNOWN_FORM)
+        if c.price is None:
+            reasons.append(UNKNOWN_PRICE)
+        elif budget is not None and c.price > budget:
+            reasons.append(OVER_BUDGET)
+        if c.team_id is not None and club_count[c.team_id] >= 2:
+            reasons.append(ADDS_CLUB_DEPENDENCY)
+        if c.samples < FEW_SAMPLES and c.series is not None:
+            reasons.append(THIN_DATA)
+        rows.append({
+            "player_id": c.player_id, "position": c.position, "team_id": c.team_id, "tier": tier, "reasons": reasons,
+            "points": points, "gain": gain, "price": c.price, "listed": c.listed, "priority": c.priority,
+            "play_probability": c.play_probability,
+            "gain_per_million": round(gain / (c.price / 1_000_000), 2) if gain is not None and c.price else None,
+        })
+    return sorted(rows, key=lambda r: (r["tier"], r["gain"] is None, -(r["gain"] or 0), r["priority"] or 9, r["player_id"]))
+
+
+def analyse(members: list[Member], budget: int | None, candidates: list[Candidate] | None = None) -> dict:
     assessment = assess(members, budget)
-    return {"assessment": assessment, "weaknesses": weaknesses(members, assessment), "forecast": forecast(members, assessment),
+    found = weaknesses(members, assessment)
+    return {"assessment": assessment, "weaknesses": found, "forecast": forecast(members, assessment),
+            "targets": rank_targets(members, assessment, found, candidates or [], budget), "rank_horizon": RANK_HORIZON,
             "assumptions": ["Status und Form wie heute", "Quoten nur für den nächsten Spieltag, danach Tabelle und Heimvorteil",
                             "Startelf von heute über alle Spieltage"]}

@@ -178,6 +178,11 @@ def main() -> None:
         check(three.get("points") is None or three["points"] >= (body["forecast"][0]["points"] or 0),
               f"W17.03: three matchdays bring at least the points of one ({body.get('forecast')})")
         check(all(w["code"].isupper() and w["text"] for w in body.get("weaknesses", [])), "W17.02: weak spots with codes and text")
+        targets = body.get("targets", [])
+        own = set(assessment.get("eleven", []))
+        check(all(t["player_id"] not in own and t["reasons"] and t["tier"] in (0, 1, 2, 3) for t in targets)
+              and [t["tier"] for t in targets] == sorted(t["tier"] for t in targets),
+              f"W17.04: {len(targets)} transfer targets, none of the own, ranked by what they fix ({targets[:2]})")
 
         ### W15.21: squad planning over the watchlist, priorities stored per user and league
         plan = client.get("/api/squad-plan")

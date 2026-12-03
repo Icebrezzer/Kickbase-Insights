@@ -924,13 +924,18 @@ class Insights:
         result["names"] = names
         return result
 
-    def squad_intelligence(self) -> dict:
-        """W17.01-W17.03: the viewer's squad assessed, its weak spots and its points over 1, 3 and 5 matchdays"""
+    def squad_intelligence(self, scouted: list[ScoutedPlayer] | None = None) -> dict:
+        """W17.01-W17.04: the viewer's squad assessed, its weak spots, its points over 1, 3 and 5 matchdays
+        and the transfer targets (market listings and the watchlist) ranked by what they fix"""
         squad = self._squad()
         own_ids = [pid for pid, e in squad.items() if self.viewer_id and e.manager_id == self.viewer_id]
-        players = [p for p in self.session.exec(select(Player).where(Player.id.in_(own_ids)))]
+        listings = self._market()
+        wish = {entry.id: entry for entry in scouted or []}
+        candidate_ids = [pid for pid in dict.fromkeys([*listings, *wish]) if pid not in own_ids]
+        by_id = {p.id: p for p in self.session.exec(select(Player).where(Player.id.in_([*own_ids, *candidate_ids])))}
+        players = [by_id[pid] for pid in own_ids if pid in by_id]
         now = datetime.now(UTC)
-        context = load_context(self.session, self.league.competition_id, own_ids, now)
+        context = load_context(self.session, self.league.competition_id, [*own_ids, *candidate_ids], now)
         members = []
         for p in players:
             expectation = context.expectation(p.id, p.position, p.status, p.team_id, p.average_points)
@@ -939,9 +944,31 @@ class Insights:
                 expectation.play_probability, context.samples(p.id), p.market_value,
                 context.expectation_series(p.id, p.position, p.status, p.team_id, p.average_points, max(squad_intel.HORIZONS)),
             ))
-        result = squad_intel.analyse(members, self.own_budget())
-        result["names"] = {p.id: p.last_name for p in players}
-        team_ids = {p.team_id for p in players if p.team_id}
+        priorities = {
+            t.player_id: t.priority
+            for t in self.session.exec(select(TransferTarget).where(
+                TransferTarget.user_id == (self.viewer_id or ""), TransferTarget.league_id == self.league_id))
+        }
+        candidates = []
+        for pid in candidate_ids:
+            p, listing, entry = by_id.get(pid), listings.get(pid), wish.get(pid)
+            if p is None and entry is None:
+                continue # A listing of a player not synced yet: nothing known about him
+            position = p.position if p else entry.position
+            status = p.status if p else entry.status
+            price = (listing.price if listing and listing.price else None) or (p.market_value if p else round(entry.market_value)) or None
+            candidates.append(squad_intel.Candidate(
+                pid, position, p.team_id if p else None, coach.STATUS_AVAILABILITY.get(status, 0) > 0,
+                context.expectation(p.id, p.position, p.status, p.team_id, p.average_points).play_probability if p else None,
+                context.samples(pid) if p else 0, price, listing is not None, entry is not None,
+                priorities.get(pid, squad_plan.DEFAULT_PRIORITY) if entry is not None else None,
+                context.expectation_series(p.id, p.position, p.status, p.team_id, p.average_points, squad_intel.RANK_HORIZON) if p else None,
+            ))
+        result = squad_intel.analyse(members, self.own_budget(), candidates)
+        names = {entry.id: entry.last_name for entry in scouted or []}
+        names.update({pid: p.last_name for pid, p in by_id.items()})
+        result["names"] = names
+        team_ids = {p.team_id for p in by_id.values() if p.team_id}
         result["teams"] = {t.id: t.name for t in self.session.exec(select(Team).where(Team.id.in_(team_ids)))} if team_ids else {}
         result["at"] = now.isoformat()
         return result

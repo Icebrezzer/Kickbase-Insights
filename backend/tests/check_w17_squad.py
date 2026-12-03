@@ -75,6 +75,34 @@ def main() -> None:
     f = {row["matchdays"]: row for row in si.forecast(short, si.assess(short, None))}
     check(f[3]["complete"] is False and f[3]["missing_matches"] == 3 and f[1]["complete"], "missing fixtures counted, not filled")
 
+    ### W17.04: transfer targets ranked by what they fix
+    def cand(pid, position, points, price=4_000_000, team="X", wish=False, series=True, available=True):
+        return si.Candidate(pid, position, team, available, 0.9, 5, price, not wish, wish, 1 if wish else None,
+                            tuple([points] * 5) if series else None)
+
+    found = si.weaknesses(hurt, si.assess(hurt, None))
+    a = si.assess(hurt, None)
+    ranked = si.rank_targets(hurt, a, found, [
+        cand("better_mid", 3, 12.0), cand("weak_mid", 3, 1.0), cand("keeper", 1, 3.0), cand("striker", 4, 9.0),
+        cand("hurt_striker", 4, 20.0, available=False), cand("f0", 4, 30.0), cand("blind", 4, 0, series=False, price=None),
+        cand("dear", 3, 15.0, price=50_000_000, wish=True),
+    ], 10_000_000)
+    order = [r["player_id"] for r in ranked]
+    check(order[:2] == ["striker", "keeper"] and ranked[0]["reasons"] == [si.ADDS_RESERVE], f"missing substitutes first ({order})")
+    check(order.index("dear") < order.index("better_mid"), "upgrades by gain over the weakest starter")
+    no_forward = [m for m in base if m.position != 4]
+    gap_found = si.weaknesses(no_forward, si.assess(no_forward, None))
+    gap_ranked = si.rank_targets(no_forward, si.assess(no_forward, None), gap_found, [cand("keeper", 1, 30.0), cand("striker", 4, 5.0)], None)
+    check(gap_ranked[0]["player_id"] == "striker" and gap_ranked[0]["reasons"][0] == si.FILLS_GAP and gap_ranked[0]["gain"] == 15.0,
+          "the gap comes before any upgrade, gain is all its points")
+    check("weak_mid" not in order and "hurt_striker" not in order and "f0" not in order, "no gain, unavailable or own player: not ranked")
+    blind = next(r for r in ranked if r["player_id"] == "blind")
+    check(blind["gain"] is None and {si.UNKNOWN_FORM, si.UNKNOWN_PRICE} <= set(blind["reasons"]) and order.index("blind") > order.index("striker"),
+          "unknown form and price: named and ranked last of its group, never zero")
+    dear = next(r for r in ranked if r["player_id"] == "dear")
+    check({si.UPGRADES_STARTER, si.WISH_PLAYER, si.OVER_BUDGET} <= set(dear["reasons"]) and dear["gain"] == 21.0, f"upgrade over budget named ({dear['reasons']}, {dear['gain']})")
+    check(si.analyse(base, None)["targets"] == [], "no candidates: no targets")
+
     ### No squad at all
     empty = si.analyse([], None)
     check(empty["assessment"]["certainty"] == "unbekannt" and empty["forecast"][0]["points"] is None, "no squad: unknown, not zero")
