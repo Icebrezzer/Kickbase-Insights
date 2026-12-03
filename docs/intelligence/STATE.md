@@ -54,5 +54,5 @@ P00.01–P00.07 `done` (`7ea3e2f`). Paketstatus maschinenlesbar: `python tools/a
 ## Blocker
 
 - W15.11 bleibt `partial` (realer Export fehlt), betrifft W16 nicht.
-- gpt hat W16.01–04 noch nicht gegengelesen (Nachricht in seiner Inbox); W17.01–04 ebenfalls von C übernommen.
+- gpt hat W16.01–04 gegengelesen (`540c5b0`, `HANDOVER_GPT.md`); beide Findings (DNA-Ziel falschen Typs → 500, Codes mit Leerzeichen) sind behoben. W17.01–04 von C übernommen, Review angefragt.
 - W17.07 Frontend nur per CI prüfbar; Push braucht Freigabe.
