@@ -7,6 +7,7 @@ import type { WatchedPlayer } from "@/api/types"
 import { DataTable, numberColumn } from "@/components/DataTable"
 import { Avatar, Delta, Money, PlayerCell, TrendIcon } from "@/components/kickbase"
 import { usePlayerSheet } from "@/components/PlayerSheet"
+import { SquadCockpitCard } from "@/components/SquadCockpitCard"
 import { SquadPlanCard } from "@/components/SquadPlanCard"
 import { Badge, Button, Card, EmptyState, PageHeader, QueryState, Stat } from "@/components/ui"
 import { compareLink, MAX_PLAYERS } from "@/lib/compare"
@@ -137,6 +138,7 @@ function WatchlistView({ players }: { players: WatchedPlayer[] }) {
           hint={(riser.sevenDays ?? 0) > 0 ? `${playerName(riser, true)} · 7 Tage` : "keiner in den letzten 7 Tagen"}
         />
       </Card>
+      <SquadCockpitCard />
       <SquadPlanCard />
       <Card>
         <DataTable

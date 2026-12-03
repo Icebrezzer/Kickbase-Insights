@@ -110,3 +110,52 @@ export function useDnaMapping() {
   const leagueId = useLeagueId()
   return useMutation({ mutationFn: (dna: Dna) => api<DnaMapping>(withLeague("/manager-dna/mapping", leagueId), json("POST", { dna })) })
 }
+
+/** W17.01-W17.04: shapes of GET /api/squad-intelligence (docs/intelligence/CONTRACTS.md) */
+export type SquadWeakness = { code: string; severity: 1 | 2 | 3; text: string; position?: number; team_id?: string; players?: string[] }
+export type SquadForecast = { matchdays: number; points: number | null; per_matchday: number | null; missing_matches: number; complete: boolean }
+export type SquadTarget = {
+  player_id: string
+  position: number
+  team_id: string | null
+  tier: 0 | 1 | 2 | 3
+  reasons: string[]
+  points: number | null
+  gain: number | null
+  price: number | null
+  listed: boolean
+  priority: number | null
+  play_probability: number | null
+  gain_per_million: number | null
+}
+export type SquadIntelligence = {
+  assessment: {
+    formation: string
+    eleven: string[]
+    empty_slots: number
+    points: number
+    reliability: { mean_play_probability: number | null; unsure: string[]; unknown: number }
+    coverage: { position: number; available: number; needed: number; state: "gap" | "thin" | "ok" }[]
+    value: { squad: number; eleven: number; bench_share: number | null; points_per_million: number | null }
+    certainty: "hoch" | "mittel" | "niedrig" | "unbekannt"
+    thin_data: string[]
+  }
+  weaknesses: SquadWeakness[]
+  forecast: SquadForecast[]
+  targets: SquadTarget[]
+  rank_horizon: number
+  assumptions: string[]
+  names: Record<string, string>
+  teams: Record<string, string>
+  at: string
+}
+
+export function useSquadIntelligence() {
+  const leagueId = useLeagueId()
+  return useQuery({
+    queryKey: ["squad-intelligence", leagueId],
+    queryFn: () => api<SquadIntelligence>(withLeague("/squad-intelligence", leagueId)),
+    enabled: leagueId !== null,
+    staleTime: 60_000,
+  })
+}
