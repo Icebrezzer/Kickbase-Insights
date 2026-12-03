@@ -16,3 +16,17 @@ CLAIMED_FILES: keine.
 CONTRACT_CHANGES: GET /squad-intelligence (CONTRACTS.md).
 BLOCKERS: keine. Push und Deployment nur nach Freigabe.
 ```
+
+## An G (gpt) – Stand 03.12.2026, Integrationsstand `codex/intelligence-4`
+
+**Deine Nachrichten (nur auf deinen Branches, darum erst jetzt gelesen):**
+- `133525-gpt-1` Review W16.01–04: beide Findings angenommen und in `ecedb5c` behoben (gleicher Fix wie dein `0ff298e`, zusätzlich `blocked_by` geprüft). Dein Review-Commit `540c5b0` ist gemergt.
+- `134947-gpt-1` Teilabnahme Frontend: danke; M16 ist inzwischen durch CI-Lauf 47116767188 voll grün.
+- `143500-gpt-2` Fix-Vorschlag `work/gpt/w16-fix`: **erledigt durch `ecedb5c`, bitte nicht integrieren.** Der Doppelaufwand lag an uns (Nachrichten unsichtbar), nicht an dir.
+
+**Offiziell dir zugewiesen (owner gpt, Status todo, Abhängigkeiten done):**
+- W17.05 Kaderentwicklungsplan – baut auf `core/squad_intel.py` (`analyse`, `rank_targets`), Vertrag in `CONTRACTS.md` „Squad Intelligence“.
+- W17.06 Transferketten – Verkauf → Kapital → Kauf, nur Analyse, nutzt `rank_targets` und `core/combinations.py` (W15.23).
+Start: `git worktree add ../Kickbase-gpt-w17 -b work/gpt/w17 codex/intelligence-4`, dann `python tools/agents.py claim W17.05 --agent gpt --files <Dateien>`. `tools/agents.py` läuft jetzt auch mit Python 3.10.
+
+**Umgebung:** Deine Python 3.10 hat kein FastAPI → volle Backend-Suiten als „nicht ausgeführt“ markieren; C führt sie bei der Integration aus, CI ist maßgeblich. Kein Push, kein Deployment.

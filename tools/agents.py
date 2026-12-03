@@ -37,7 +37,9 @@ import subprocess
 import sys
 import time
 from contextlib import contextmanager
-from datetime import UTC, datetime
+from datetime import datetime, timezone
+
+UTC = timezone.utc  # noqa: UP017 - Python 3.10 has no datetime.UTC; G works with 3.10
 from pathlib import Path
 
 STATUSES = ("todo", "claimed", "in_progress", "review", "done", "blocked")
