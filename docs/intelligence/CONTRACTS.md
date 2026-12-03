@@ -73,11 +73,18 @@ Recommendation = {
   forecast: [{matchdays: 1|3|5, points | null, per_matchday | null, missing_matches, complete}],
   targets: [{player_id, position, team_id, tier: 0..3, reasons: [code], points, gain, price, listed,
              priority, play_probability, gain_per_million}],                   # Markt + Watchlist
+  development_plan: {horizon: 3, budget | null, steps: [{rank, code, position | null, reason, target_ids: [id],
+                     estimated_gain | null, estimated_cost | null}], assumptions},          # W17.05, je Schwachstelle
+  transfer_chains: {horizon: 1, blocked: [code], excluded_targets: [{player_id, reasons}],
+                    scenarios: [{rank, buy_ids, sell_ids, total_cost, sale_proceeds, net_cost, expected_gain,
+                                 budget_after, budget_status: within_budget|over_budget|unknown, feasible, blocked}],
+                    assumptions},                                                         # W17.06, nur What-if
   rank_horizon: 3, assumptions: [text], names, teams, at
 }
 ```
 
 - Schwachstellen-Codes: `POSITION_GAP`, `NO_RESERVE`, `WEAK_POSITION`, `UNSURE_STARTERS`, `CLUB_DEPENDENCY`, `VALUE_CONCENTRATION`, `THIN_DATA`.
 - Ziel-Codes: `FILLS_GAP` (tier 0), `ADDS_RESERVE` (1), `UPGRADES_WEAK_POSITION` (2), `UPGRADES_STARTER` (3); Zusätze `WISH_PLAYER`, `OVER_BUDGET`, `UNKNOWN_PRICE`, `UNKNOWN_FORM`, `ADDS_CLUB_DEPENDENCY`, `THIN_DATA`.
-- `gain` = Punkte in `rank_horizon` Spielen über dem schwächsten Stammspieler der Reihe; unbekannte Form → `gain: null`, Rang zuletzt in der Gruppe.
+- Transferketten (W17.06) nutzen die Grenzen von W15.23 (`core/combinations.py`); geschützte Spieler (Spielerregeln `never_sell`, `rescue_only`) werden nie verkauft. Ziele ohne Preis, Form oder Verein stehen in `excluded_targets` (`UNKNOWN_PRICE`, `UNKNOWN_FORM`, `UNKNOWN_TEAM`); ein eigener Spieler ohne Verein blockiert alle Szenarien (`blocked: [UNKNOWN_TEAM]`).
+- `gain` = Punkte in `rank_horizon` Spielen über dem schwächsten Stammspieler der Reihe; unbekannte Form (keine oder leere Spielserie, W17.10) → `gain: null`, Rang zuletzt in der Gruppe.
 - Fehlen Spiele im Spielplan, ist der Horizont `complete: false`, `missing_matches` zählt sie; nichts wird aufgefüllt.

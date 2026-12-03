@@ -1,0 +1,24 @@
+{
+  "id": "W17.10",
+  "title": "Review-Finding: leere Spielserie ist unbekannt, nicht 0",
+  "status": "done",
+  "owner": "claude",
+  "agent": "claude",
+  "gate": "M17",
+  "depends_on": [
+    "W17.04"
+  ],
+  "files": [
+    "backend/core/squad_intel.py",
+    "backend/tests/check_w17_squad.py"
+  ],
+  "base_commit": "f0072f2b7e18e284b848a58e4e869c52d8af92ff",
+  "result_commit": "45229e1ed02866f70b7025f84e6410fa923a312d",
+  "tests": "all backend suites, smoke_manager_tools (demo), check_w17_squad, ruff green (run by integrator on Python 3.12)",
+  "blockers": [],
+  "updated_at": "2026-12-03T16:32:42+00:00",
+  "claimed_at": "2026-12-03T16:31:33+00:00",
+  "completed_at": "2026-12-03T16:32:41+00:00",
+  "integrated_at": "2026-12-03T16:32:42+00:00",
+  "files_released": true
+}

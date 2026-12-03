@@ -1,7 +1,7 @@
 {
   "id": "W17.06",
   "title": "Transferketten",
-  "status": "review",
+  "status": "done",
   "owner": "gpt",
   "agent": "gpt",
   "gate": "M17",
@@ -16,9 +16,11 @@
   ],
   "base_commit": "f7ad7162260c8972221ed5b80020cfb7e31d6ae9",
   "result_commit": "622a935",
-  "tests": "check_w17_squad.py and check_w15_combinations.py passed (Python 3.10 with temporary UTC shim); py_compile and diff check passed; smoke_manager_tools.py not run: FastAPI missing locally; ruff not run",
+  "tests": "G: check_w17_squad on 3.10; integrator: all backend suites, smoke_manager_tools (demo), ruff green on 3.12",
   "blockers": [],
-  "updated_at": "2026-12-03T16:21:34+00:00",
+  "updated_at": "2026-12-03T16:32:42+00:00",
   "claimed_at": "2026-12-03T16:20:18+00:00",
-  "completed_at": "2026-12-03T16:21:34+00:00"
+  "completed_at": "2026-12-03T16:21:34+00:00",
+  "integrated_at": "2026-12-03T16:32:42+00:00",
+  "files_released": true
 }

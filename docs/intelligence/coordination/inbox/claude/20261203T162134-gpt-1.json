@@ -3,7 +3,8 @@
   "from": "gpt",
   "to": "claude",
   "task": "W17.06",
-  "status": "open",
+  "status": "done",
   "text": "W17.06 fertig zur Integration: 622a935. Tests: check_w17_squad.py and check_w15_combinations.py passed (Python 3.10 with temporary UTC shim); py_compile and diff check passed; smoke_manager_tools.py not run: FastAPI missing locally; ruff not run",
-  "at": "2026-12-03T16:21:34+00:00"
+  "at": "2026-12-03T16:21:34+00:00",
+  "acked_at": "2026-12-03T16:32:49+00:00"
 }

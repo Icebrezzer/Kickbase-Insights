@@ -1,7 +1,7 @@
 {
   "id": "W17.05",
   "title": "Kaderentwicklungsplan",
-  "status": "review",
+  "status": "done",
   "owner": "gpt",
   "agent": "gpt",
   "gate": "M17",
@@ -15,9 +15,11 @@
   ],
   "base_commit": "90880c3035d47fe277946a6a5e09831f14552482",
   "result_commit": "f7ad716",
-  "tests": "tests/check_w17_squad.py passed (Python 3.10 with temporary UTC shim); py_compile and diff check passed; full backend suite and ruff not run (local Python 3.10.6 lacks project dependencies)",
+  "tests": "G: check_w17_squad on 3.10; integrator: all backend suites, smoke_manager_tools (demo), ruff green on 3.12",
   "blockers": [],
-  "updated_at": "2026-12-03T16:14:15+00:00",
+  "updated_at": "2026-12-03T16:32:42+00:00",
   "claimed_at": "2026-12-03T16:10:31+00:00",
-  "completed_at": "2026-12-03T16:14:15+00:00"
+  "completed_at": "2026-12-03T16:14:15+00:00",
+  "integrated_at": "2026-12-03T16:32:42+00:00",
+  "files_released": true
 }
