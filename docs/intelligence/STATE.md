@@ -1,6 +1,6 @@
 # Stand Kickbase Insights 4.0
 
-**Aktualisiert:** 03.12.2026 · **Welle:** 16 · **Integrator:** C (Übernahme, `DECISIONS.md` ID-02) · **Integrationsbranch:** `codex/intelligence-4` (lokal, nicht gepusht) · **Basis:** `4ffc0c7` (M15)
+**Aktualisiert:** 03.12.2026 · **Welle:** 16 · **Integrator:** C (Übernahme, `DECISIONS.md` ID-02) · **Integrationsbranch:** `codex/intelligence-4` (gepusht 03.12.2026 nach Freigabe) · **Basis:** `4ffc0c7` (M15)
 
 ## Welle 16 – Manager Intelligence Foundation
 
@@ -10,10 +10,10 @@
 | W16.02 Manager DNA | C für G | done | `core/manager_dna.py`, `sync/manager_dna.py`, Tabelle `managerprofile` |
 | W16.03 Strategie-Mapping | C für G | done | `POST /manager-dna/mapping`, nur Vorschau |
 | W16.04 Recommendation Contract | C für G | done | `core/recommendation.py`, `GET /recommendations` |
-| W16.05 Manager-DNA-Editor | C | review | `components/ManagerDnaCard.tsx`; Frontend-Build und -Tests **nicht ausgeführt** (kein Node lokal) |
-| W16.06 Action Center | C | review | `lib/actions.ts`, `pages/Dashboard.tsx`; wie W16.05 |
-| W16.07 Mehr-Ligen-Übersicht | C | review | Backend getestet; Frontend wie W16.05 |
-| W16.08 Integration und Abnahme | I (C) | blocked | Backend vollständig grün; offen: Frontend-Build, `npm test`, UI-Audit (CI) |
+| W16.05 Manager-DNA-Editor | C | done | `components/ManagerDnaCard.tsx` |
+| W16.06 Action Center | C | done | `lib/actions.ts`, `pages/Dashboard.tsx` |
+| W16.07 Mehr-Ligen-Übersicht | C | done | `components/CockpitCard.tsx`, `/api/cockpit` |
+| W16.08 Integration und Abnahme | I (C) | done | CI-Lauf 47116767188 auf `0a18323` grün (backend, postgres, frontend, ui-audit, image) |
 
 ## E00-P – Koordination der Agenten
 
@@ -33,7 +33,11 @@ P00.01–P00.07 `done` (`7ea3e2f`). Paketstatus maschinenlesbar: `python tools/a
 | StrategyVersion | `sync/strategy.py`, Tabelle `strategyconfig` | E02.03 |
 | EvidenceLevel | Auktionen: `lib/evidence.ts` (W15.07); Empfehlungen: `recommendation.EVIDENCE_LEVELS` | W15.07/W16.04 |
 
+## Gate M16 – Manager Core
+
+`release-ready --gate M16`: bereit. Release-Kandidat `0a18323`, nicht deployt. Handelsverhalten ohne Freigabe unverändert (DNA und Mapping ändern nichts, Übernahme nur bestätigt). Nächste Welle: 17 (ungerade, Integrator claude).
+
 ## Blocker
 
-- Frontend-Build, `npm test` und UI-Regressionen wurden nicht ausgeführt: lokal ist kein Node installiert. Erst danach W16.05–07 auf `done` und Gate M16.
 - W15.11 bleibt `partial` (realer Export fehlt), betrifft W16 nicht.
+- gpt hat W16.01–04 noch nicht gegengelesen (Nachricht in seiner Inbox).

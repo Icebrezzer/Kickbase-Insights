@@ -5,4 +5,4 @@ Ablauf je Release: `docs/autotrader/RELEASE_CHECKLIST.md`. Nur unveränderliche 
 | Gate | Commit | Version | CI | Deployt | Offene Risiken |
 |---|---|---|---|---|---|
 | M15 | `4ffc0c7` | 3.1.0 | „Build“ grün | nein | W15.11 partial (realer Export fehlt), `docs/autotrader/RELEASE_W15.md` §7 |
-| M16 | – | – | – | – | in Abnahme, siehe `STATE.md` |
+| M16 | `0a18323` | – | Lauf 47116767188 grün (backend, postgres, frontend, ui-audit, image) | nein | Image nur mit Branch-Tag; DB-Upgrade additiv (`managerprofile`); gpt-Review W16.01–04 offen |

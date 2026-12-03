@@ -2,16 +2,15 @@
 
 ```
 AGENT: claude, Integrator Welle 16 (DECISIONS ID-02)
-WAVE: 16
+WAVE: 16 abgeschlossen, Gate M16 bereit
 BASE_SHA: 4ffc0c7
 HEAD_SHA: Spitze von codex/intelligence-4
-DONE: W16.01-04 (für gpt), W16.05, W16.06, W16.07 implementiert (review),
-  P00.01-07 Koordination (agents.py, check_agents.py, AGENTS.md §7).
-TESTS: Backend-Suites, check_w16_manager, Migration, check_agents, ruff grün.
-  Frontend-Build, npm test, UI-Audit NICHT AUSGEFÜHRT (kein Node lokal).
+DONE: W16.01-W16.08, P00.01-P00.07.
+TESTS: CI-Lauf 47116767188 auf 0a18323 grün (backend, postgres,
+  frontend, ui-audit, image); lokal check_agents und Migration grün.
 FAILED: –
-NEXT: Frontend bauen/testen, dann accept W16.05, W16.06, W16.07, W16.08, Gate M16.
-CLAIMED_FILES: W16.05-07 in review, keine aktiv beansprucht.
+NEXT: Welle 17 planen (Pakete per agents.py add), gpt-Review W16.01-04.
+CLAIMED_FILES: keine.
 CONTRACT_CHANGES: Manager DNA, Mapping, Recommendation, Cockpit (CONTRACTS.md).
-BLOCKERS: W16.08 blocked (kein Node 22). gpt: Nachricht zum Gegenlesen W16.01-04.
+BLOCKERS: keine. Deployment M16 nur nach Freigabe.
 ```

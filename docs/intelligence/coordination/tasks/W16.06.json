@@ -1,7 +1,7 @@
 {
   "id": "W16.06",
   "title": "Action Center",
-  "status": "review",
+  "status": "done",
   "owner": "claude",
   "agent": "claude",
   "gate": "M16",
@@ -11,7 +11,9 @@
   "files": [],
   "base_commit": "4ffc0c7df19dd9ba21ee50ffff8425181a1a6403",
   "result_commit": "06d28b8f3372d2d1f2f330d58f0859ece5f7147c",
-  "tests": "backend green; frontend build, npm test and UI audit not run (no Node locally)",
+  "tests": "backend suites and check_w16_manager green locally; CI run 47116767188 on 0a18323 green: backend, postgres, frontend (build, npm test), ui-audit, image",
   "blockers": [],
-  "updated_at": "2026-12-03T13:17:01+00:00"
+  "updated_at": "2026-12-03T13:47:01+00:00",
+  "integrated_at": "2026-12-03T13:47:01+00:00",
+  "files_released": true
 }
