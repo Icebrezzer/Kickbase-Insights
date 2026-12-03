@@ -46,7 +46,7 @@ export type CapitalView = {
   buckets?: { key: string; value: number | null; share: number | null }[]
   total?: number
   realized_per_euro_day?: number | null
-  positions?: { player_id: string; paid: number; market_value: number; unrealized: number; days: number; per_euro_day: number | null; slow: boolean }[]
+  positions?: { player_id: string; paid: number; market_value: number; unrealized: number; days: number; per_euro_day: number | null; slow: boolean; in_eleven?: boolean }[]
   surplus?: string[]
   names?: Record<string, string>
 }

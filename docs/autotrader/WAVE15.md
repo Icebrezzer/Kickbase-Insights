@@ -33,7 +33,8 @@ Status: `done` · `partial` (Teil umgesetzt, Rest offen) · `open` · `blocked` 
 | W15.25 Rollen/Ausstiege | P2 | done | 07 | | check_w15_exits 14, Smoke (+3), alle Backend-Suites inkl. Trader/Safety/Audit, Migration, UI-Regressionen 38/0 | Flag `exit_strategies` (off); Schwellen = `exit_reason` |
 | W15.26 Strategie-Gesundheit | P2 | done | 07 | | check_w15_health 14, Smoke (+3), UI-Regressionen 38/0 | Flag `strategy_health` (off); nur Befunde, lockert nie eine Grenze |
 | W15.27 API-/Frontend-Performance | P1 | done | – | | check_w15_perf 8, whatIf.test (4), Smoke, alle Backend-Suites, UI-Regressionen 38/0, perf.mjs vorher/nachher | versteckter Tab pollt nicht (gemessen); Experten 10 → 7 Requests; Watchlist 2 → 1 Kickbase-Aufruf |
-| W15.28–W15.29 Perf/Betrieb | P1/P2 | open | – | | | |
+| W15.28 DB-/Langzeittests | P1 | done | 22–27 | | check_w15_longrun 76 (SQLite) + 76 (PG 16 lokal), check_w15_capital 14, alle Backend-Suites, Migration | Fehler in W15.24 gefunden und behoben (Gewinnposition in der Elf fehlte) |
+| W15.29 Fehler-/Recovery-Tests | P1 | open | – | | | |
 | W15.30 Abschluss | P1 | open | alle | | | |
 
 ## W15.01 – Baseline und Release-Verifikation
@@ -487,3 +488,17 @@ Alle vier Analysen sind standardmäßig aus und werden dann nicht berechnet; jed
 
 - **Ladezeiten:** lokal 0,7–1,2 s bis `networkidle` (Demo, SQLite). Der Nachher-Lauf lief parallel zu den Backend-Tests; die Zeitunterschiede sind Messrauschen, **keine belegte Verbesserung**.
 - **Tests:** `check_w15_perf` (8: ein Aufruf für zwei gleichzeitige Anfragen, TTL, Trennung je Nutzer und Liga, Invalidierung, Ablauf, Fehler nicht gehalten, Abbruch einer Anfrage), `whatIf.test` (nur aktive Analysen), Smoke (Watchlist und Scouting), alle Backend-Suites, UI-Regressionen 38/0.
+
+## W15.28 – DB- und Langzeittests
+
+- **Test:** `check_w15_longrun`, 3 Nutzer in 3 Ligen, je Liga 2 Nutzer.
+  - **Überlappung mit Absicht:** Ein Nutzer besitzt dieselben Spieler-IDs in zwei Ligen, offene Gewinnpositionen aber je Liga auf anderen Spielern.
+  - **Synthetische Daten, 90 Tage:** Werthistorie (Random Walk, 448 Spieler); fast täglich abgeschlossene Profit-Zyklen, verlorene Auktionen und 10 % Verkäufe ohne bekanntes Ergebnis; offene Positionen; eigene Gebote; je Nutzer und Liga 90 gespeicherte Trader-Runden; je Nutzer andere Stop-, Trailing- und Zeitgrenzen.
+  - **Unabhängig nachgerechnet und verglichen:**
+    - Statistik `_stats` (Ergebnis, Verkäufe, unbekannte Ergebnisse, Auktionen, Haltedauer);
+    - Kapital (W15.24): offene Positionen genau dieser Liga, Preis, eigene Gebote;
+    - Ausstiegspläne (W15.25): neueste Runde, Trailing-Stop aus dem echten Höchststand und der Grenze *dieses* Nutzers, Zeitlimit exakt;
+    - Cockpit (W15.22): genau die eigenen Ligen und Gebote.
+  - **Zeitbudget:** höchstens 3 s je Aufruf. Gemessen (min/max ms) SQLite: Statistik 3/9, Kapital 3/19, Ausstiege 6/14, Cockpit 10/84; PostgreSQL 16: 6/12, 8/15, 12/17, 15/63.
+- **Gefundener Fehler (W15.24):** Eine Gewinnposition, die in die beste Elf gerückt war, fehlte in der Effizienzliste, obwohl ihr Kapital weiter gebunden ist. Jetzt wird jede offene Position gelistet, mit „in der Startelf“. Ihr Wert bleibt im Topf Startelf, die Töpfe bleiben disjunkt. Neuer Test in `check_w15_capital`.
+- **Nicht ausgeführt:** Lasttest mit gleichzeitigen Nutzern über mehrere Prozesse (dafür gibt es `benchmark_audit.py`, in dieser Welle nicht erneut gelaufen). Kein Test mit realen Exporten.

@@ -49,6 +49,10 @@ def main() -> None:
     check(positions["fast"]["unrealized"] == 1_000_000 and not positions["fast"]["slow"], f"fast position works ({positions['fast']})")
     check(positions["flat"]["slow"] and positions["flat"]["per_euro_day"] == 0, "flat position slower than realized return")
     check(result["positions"][0]["player_id"] == "flat", "slowest first")
+    starter = assess(NOW, [*squad(), Holding("star", 4, 99, 8_000_000, paid=7_000_000, since=NOW - timedelta(days=3))], 10_000_000, 0, 0.005)
+    star = {p["player_id"]: p for p in starter["positions"]}.get("star")
+    check(star is not None and star["in_eleven"] and {b["key"]: b for b in starter["buckets"]}["profit"]["value"] == 10_000_000,
+          "a profit position in the eleven is listed, its value stays in the eleven's bucket")
 
     unknown = assess(NOW, squad(), None, 0, None)
     cash = next(b for b in unknown["buckets"] if b["key"] == "cash")

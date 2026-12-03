@@ -51,7 +51,9 @@ def assess(now: datetime, squad: list[Holding], budget: int | None, open_bids: i
 
     positions = []
     for h in squad:
-        if h.paid is None or h.since is None or bucket[h.player_id] != PROFIT:
+        ### W15.28: every open profit position, also one that moved into the eleven (its money still works);
+        ### its value is counted in the eleven's bucket, so the buckets stay disjoint
+        if h.paid is None or h.since is None:
             continue
         days = max((now - h.since).total_seconds() / 86_400, 1.0)
         unrealized = h.market_value - h.paid
@@ -59,7 +61,8 @@ def assess(now: datetime, squad: list[Holding], budget: int | None, open_bids: i
         ### Slower than the trader's own realized return: capital that may work better elsewhere
         slow = rate is not None and (rate < 0 if realized_per_euro_day is None else rate < realized_per_euro_day)
         positions.append({"player_id": h.player_id, "paid": h.paid, "market_value": h.market_value, "unrealized": unrealized,
-                          "days": round(days, 1), "per_euro_day": round(rate, 6) if rate is not None else None, "slow": slow})
+                          "days": round(days, 1), "per_euro_day": round(rate, 6) if rate is not None else None, "slow": slow,
+                          "in_eleven": bucket[h.player_id] == ELEVEN})
     positions.sort(key=lambda p: (p["per_euro_day"] is None, p["per_euro_day"] or 0, p["player_id"]))
     surplus = sorted((h.player_id for h in squad if bucket[h.player_id] == SURPLUS), key=lambda pid: -next(h.market_value for h in squad if h.player_id == pid))
     return {"buckets": buckets, "total": total, "realized_per_euro_day": realized_per_euro_day, "positions": positions, "surplus": surplus}

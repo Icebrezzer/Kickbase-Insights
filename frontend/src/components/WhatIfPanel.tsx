@@ -92,6 +92,7 @@ function CapitalCard() {
                     <li key={p.player_id} className="flex justify-between gap-3 py-1.5 text-xs">
                       <span>
                         {data.names?.[p.player_id] ?? "Unbekannt"} · {decimal(p.days)} Tage
+                        {p.in_eleven && <span className="ml-1 text-muted">· in der Startelf</span>}
                         {p.slow && <span className="ml-1 text-down">langsamer als bisher realisiert</span>}
                       </span>
                       <span className="shrink-0 tabular-nums">
