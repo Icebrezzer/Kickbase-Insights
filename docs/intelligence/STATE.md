@@ -12,7 +12,7 @@
 | W17.04 Transferziel-Ranking | C für G | done | `rank_targets`, Markt und Watchlist |
 | W17.05 Kaderentwicklungsplan | G | todo | |
 | W17.06 Transferketten | G | todo | |
-| W17.07 Squad-Cockpit | C | review | `components/SquadCockpitCard.tsx`; Frontend-Build lokal nicht ausgeführt (kein Node), wartet auf CI |
+| W17.07 Squad-Cockpit | C | done | `components/SquadCockpitCard.tsx`; CI-Lauf 47132191886 auf `90880c3` grün (frontend, ui-audit) |
 | W17.08 Kaderplaner | C | todo | hängt an W17.05 |
 | W17.09 Abnahme M17 | I | todo | |
 
@@ -55,4 +55,3 @@ P00.01–P00.07 `done` (`7ea3e2f`). Paketstatus maschinenlesbar: `python tools/a
 
 - W15.11 bleibt `partial` (realer Export fehlt), betrifft W16 nicht.
 - gpt hat W16.01–04 gegengelesen (`540c5b0`, `HANDOVER_GPT.md`); beide Findings (DNA-Ziel falschen Typs → 500, Codes mit Leerzeichen) sind behoben. W17.01–04 von C übernommen, Review angefragt.
-- W17.07 Frontend nur per CI prüfbar; Push braucht Freigabe.
