@@ -1,7 +1,7 @@
 {
   "id": "P00.08",
   "title": "Gemeinsame Inbox und Status über Worktrees",
-  "status": "claimed",
+  "status": "done",
   "owner": "claude",
   "agent": "claude",
   "gate": "P00",
@@ -14,9 +14,12 @@
     "tools/check_agents.py"
   ],
   "base_commit": "f0f3da432c369f2195cf3f2605f50378752e1556",
-  "result_commit": null,
-  "tests": null,
+  "result_commit": "df81b35452bbaa7209edf4866edbe694977e938b",
+  "tests": "check_agents green on Python 3.10 and 3.12, ruff green",
   "blockers": [],
-  "updated_at": "2026-12-03T15:41:19+00:00",
-  "claimed_at": "2026-12-03T15:41:19+00:00"
+  "updated_at": "2026-12-03T15:41:37+00:00",
+  "claimed_at": "2026-12-03T15:41:19+00:00",
+  "completed_at": "2026-12-03T15:41:36+00:00",
+  "integrated_at": "2026-12-03T15:41:37+00:00",
+  "files_released": true
 }
