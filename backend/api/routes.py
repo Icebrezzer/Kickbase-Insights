@@ -581,6 +581,9 @@ async def ask_kickbase[T](
         await asyncio.to_thread(state.accounts.forget_client, client)
         raise HTTPException(401, "Deine Kickbase-Sitzung ist abgelaufen. Bitte melde dich erneut an.") from e
     except KickbaseError as e:
+        ### W15.29: a rate limit is temporary like an outage, not a refusal (reads may try again, writes never do)
+        if e.status_code == 429:
+            raise HTTPException(502, "Kickbase begrenzt gerade die Anfragen. Bitte gleich noch einmal versuchen.") from e
         if e.status_code and 400 <= e.status_code < 500:
             raise HTTPException(400, f"Error: {e.reason or e}") from e
         raise HTTPException(502, f"Kickbase ist gerade nicht erreichbar: {e}") from e

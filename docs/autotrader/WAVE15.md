@@ -34,7 +34,7 @@ Status: `done` · `partial` (Teil umgesetzt, Rest offen) · `open` · `blocked` 
 | W15.26 Strategie-Gesundheit | P2 | done | 07 | | check_w15_health 14, Smoke (+3), UI-Regressionen 38/0 | Flag `strategy_health` (off); nur Befunde, lockert nie eine Grenze |
 | W15.27 API-/Frontend-Performance | P1 | done | – | | check_w15_perf 8, whatIf.test (4), Smoke, alle Backend-Suites, UI-Regressionen 38/0, perf.mjs vorher/nachher | versteckter Tab pollt nicht (gemessen); Experten 10 → 7 Requests; Watchlist 2 → 1 Kickbase-Aufruf |
 | W15.28 DB-/Langzeittests | P1 | done | 22–27 | | check_w15_longrun 76 (SQLite) + 76 (PG 16 lokal), check_w15_capital 14, alle Backend-Suites, Migration | Fehler in W15.24 gefunden und behoben (Gewinnposition in der Elf fehlte) |
-| W15.29 Fehler-/Recovery-Tests | P1 | open | – | | | |
+| W15.29 Fehler-/Recovery-Tests | P1 | done | – | | check_w15_recovery 32, alle Backend-Suites | Fehler gefunden und behoben: Kickbase-429 kam als „400 Error“ an |
 | W15.30 Abschluss | P1 | open | alle | | | |
 
 ## W15.01 – Baseline und Release-Verifikation
@@ -502,3 +502,33 @@ Alle vier Analysen sind standardmäßig aus und werden dann nicht berechnet; jed
   - **Zeitbudget:** höchstens 3 s je Aufruf. Gemessen (min/max ms) SQLite: Statistik 3/9, Kapital 3/19, Ausstiege 6/14, Cockpit 10/84; PostgreSQL 16: 6/12, 8/15, 12/17, 15/63.
 - **Gefundener Fehler (W15.24):** Eine Gewinnposition, die in die beste Elf gerückt war, fehlte in der Effizienzliste, obwohl ihr Kapital weiter gebunden ist. Jetzt wird jede offene Position gelistet, mit „in der Startelf“. Ihr Wert bleibt im Topf Startelf, die Töpfe bleiben disjunkt. Neuer Test in `check_w15_capital`.
 - **Nicht ausgeführt:** Lasttest mit gleichzeitigen Nutzern über mehrere Prozesse (dafür gibt es `benchmark_audit.py`, in dieser Welle nicht erneut gelaufen). Kein Test mit realen Exporten.
+
+## W15.29 – Fehler- und Recovery-Tests
+
+- **Test:** `check_w15_recovery` (32 Prüfungen, alles über `httpx.MockTransport`, keine echten Aufrufe).
+  - **Geldaktionen** (Gebot, Rückzug, Verkauf an Kickbase) nach 429, 503 und Verbindungsabbruch: genau ein HTTP-Aufruf, danach ein Fehler. Nie eine Wiederholung (S5).
+  - **Lesezugriffe:**
+    - 429 wartet laut `Retry-After`, höchstens 30 s;
+    - 5xx: 1 + 3 Versuche, danach ein Fehler mit Status, keine leeren Daten;
+    - ein Verbindungsabbruch wird wiederholt.
+  - **Fehlende Felder:**
+    - Markt ohne Spielerliste: Fehler;
+    - fehlende Spielerfelder: neutrale Standardwerte;
+    - unlesbarer Saisonstart: unbekannt;
+    - ohne Preis und Marktwert: kein Gebot;
+    - nie synchronisiert: Spielplan gilt als veraltet.
+  - **Zeitumstellung:**
+    - 4000 Zufallszeitpunkte um den 29.03. und 25.10.2026, verglichen mit einer Zählung von Hand: Anzahl der 22-Uhr-Updates bis zur Frist und gültiger Marktwerttag;
+    - beide Umstellungsabende einzeln;
+    - Frische in UTC über die Umstellungsnacht.
+  - **Saisonwechsel:**
+    - Neuer Start: Alle Transferlisten werden ab dem neuen Start neu gelesen, nichts gilt als bekannt.
+    - Gleiche Saison, vollständig: Bekanntes wird übersprungen.
+    - Kein Start: nichts gelesen.
+    - Bilanzen zählen ab dem Start (inklusive).
+- **Gefundener Fehler:** Ein 429 von Kickbase (Rate-Limit nach allen Wiederholungen bzw. sofort bei Geldaktionen) wurde den Seiten als `400 Error: …` gemeldet. Das Frontend wiederholt 4xx nie, eine Leseseite blieb also auf dem Fehler stehen, und die Meldung klang nach Ablehnung.
+  - **Jetzt:** HTTP 502 mit „Kickbase begrenzt gerade die Anfragen. Bitte gleich noch einmal versuchen.“ (`api/routes.py`, `ask_kickbase`).
+  - **Abfragen** wiederholen wie bei einem Ausfall höchstens zweimal.
+  - **Geldaktionen** (Mutationen, `retry: false`) werden weiterhin nie automatisch wiederholt. Keine Sicherheitsregel ist berührt.
+- **Rollback:** Commit zurücknehmen. Keine Daten und kein Schema betroffen.
+- **Nicht ausgeführt:** Verhalten bei echtem Kickbase-Rate-Limit (nur simuliert).
