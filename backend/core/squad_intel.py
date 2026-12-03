@@ -254,10 +254,36 @@ def rank_targets(members: list[Member], assessment: dict, found: list[dict], can
     return sorted(rows, key=lambda r: (r["tier"], r["gain"] is None, -(r["gain"] or 0), r["priority"] or 9, r["player_id"]))
 
 
+def development_plan(found: list[dict], targets: list[dict], budget: int | None) -> dict:
+    """W17.05: rank squad needs and attach the best matching known target, without inventing costs or gains."""
+    target_reason = {POSITION_GAP: FILLS_GAP, NO_RESERVE: ADDS_RESERVE, WEAK_POSITION: UPGRADES_WEAK_POSITION}
+    used: set[str] = set()
+    steps = []
+    for rank, issue in enumerate(found, start=1):
+        reason = target_reason.get(issue["code"])
+        target = next((row for row in targets if row["player_id"] not in used and reason in row["reasons"]
+                       and (issue.get("position") is None or row["position"] == issue["position"])), None) if reason else None
+        if target:
+            used.add(target["player_id"])
+        steps.append({
+            "rank": rank, "code": issue["code"], "position": issue.get("position"), "reason": issue["text"],
+            "target_ids": [target["player_id"]] if target else [],
+            "estimated_gain": target["gain"] if target else None,
+            "estimated_cost": target["price"] if target else None,
+        })
+    return {
+        "horizon": RANK_HORIZON, "budget": budget, "steps": steps,
+        "assumptions": ["Schwere der Schwachstelle bestimmt die Reihenfolge.",
+                        "Punktezuwachs bezieht sich auf den Ranghorizont und den schwächsten Stammspieler der Position.",
+                        "Kosten gelten je Schritt, nicht kumuliert; unbekannte Werte bleiben null."],
+    }
+
+
 def analyse(members: list[Member], budget: int | None, candidates: list[Candidate] | None = None) -> dict:
     assessment = assess(members, budget)
     found = weaknesses(members, assessment)
+    targets = rank_targets(members, assessment, found, candidates or [], budget)
     return {"assessment": assessment, "weaknesses": found, "forecast": forecast(members, assessment),
-            "targets": rank_targets(members, assessment, found, candidates or [], budget), "rank_horizon": RANK_HORIZON,
+            "targets": targets, "development_plan": development_plan(found, targets, budget), "rank_horizon": RANK_HORIZON,
             "assumptions": ["Status und Form wie heute", "Quoten nur für den nächsten Spieltag, danach Tabelle und Heimvorteil",
                             "Startelf von heute über alle Spieltage"]}
