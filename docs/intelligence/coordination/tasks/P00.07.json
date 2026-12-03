@@ -1,0 +1,19 @@
+{
+  "id": "P00.07",
+  "title": "Tests und Dokumentation",
+  "status": "todo",
+  "owner": "claude",
+  "agent": null,
+  "gate": "P00",
+  "depends_on": [
+    "P00.04",
+    "P00.05",
+    "P00.06"
+  ],
+  "files": [],
+  "base_commit": null,
+  "result_commit": null,
+  "tests": null,
+  "blockers": [],
+  "updated_at": "2026-12-03T13:17:01+00:00"
+}

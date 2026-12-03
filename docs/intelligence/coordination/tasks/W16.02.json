@@ -1,0 +1,22 @@
+{
+  "id": "W16.02",
+  "title": "Manager DNA",
+  "status": "done",
+  "owner": "gpt",
+  "agent": "claude",
+  "gate": "M16",
+  "depends_on": [
+    "W16.01"
+  ],
+  "files": [],
+  "base_commit": "4ffc0c7df19dd9ba21ee50ffff8425181a1a6403",
+  "result_commit": "06d28b8f3372d2d1f2f330d58f0859ece5f7147c",
+  "tests": "backend CI suites green, check_w16_manager green, migration from 4ffc0c7 green, ruff green",
+  "blockers": [],
+  "updated_at": "2026-12-03T13:17:01+00:00",
+  "takeover": {
+    "from": "gpt",
+    "reason": "G ohne Stand; Auftraggeber: Mach weiter (DECISIONS ID-02)",
+    "at": "2026-12-03T13:17:01+00:00"
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "id": "P00.01",
+  "title": "Koordinationsstruktur",
+  "status": "todo",
+  "owner": "claude",
+  "agent": null,
+  "gate": "P00",
+  "depends_on": [],
+  "files": [],
+  "base_commit": null,
+  "result_commit": null,
+  "tests": null,
+  "blockers": [],
+  "updated_at": "2026-12-03T13:17:01+00:00"
+}

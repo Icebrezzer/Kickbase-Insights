@@ -1,0 +1,25 @@
+{
+  "id": "W16.08",
+  "title": "Integration und Abnahme",
+  "status": "blocked",
+  "owner": "claude",
+  "agent": "claude",
+  "gate": "M16",
+  "depends_on": [
+    "W16.05",
+    "W16.06",
+    "W16.07"
+  ],
+  "files": [],
+  "base_commit": "06d28b8f3372d2d1f2f330d58f0859ece5f7147c",
+  "result_commit": null,
+  "tests": null,
+  "blockers": [
+    {
+      "by": "claude",
+      "reason": "Frontend-Build, npm test und UI-Audit ausstehend: lokal kein Node 22. W16.05-07 bleiben review.",
+      "at": "2026-12-03T13:19:04+00:00"
+    }
+  ],
+  "updated_at": "2026-12-03T13:19:04+00:00"
+}

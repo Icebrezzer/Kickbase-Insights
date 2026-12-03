@@ -327,3 +327,7 @@ test/
 
 ### Real autotrader exports of users (personal data, never commit)
 exports/
+
+### Agent coordination (tools/agents.py): local state only
+docs/intelligence/coordination/.local/
+docs/intelligence/coordination/**/.*.tmp

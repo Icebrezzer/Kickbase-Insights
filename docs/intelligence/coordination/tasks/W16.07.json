@@ -1,0 +1,18 @@
+{
+  "id": "W16.07",
+  "title": "Mehr-Ligen-Übersicht",
+  "status": "review",
+  "owner": "claude",
+  "agent": "claude",
+  "gate": "M16",
+  "depends_on": [
+    "W16.02",
+    "W16.04"
+  ],
+  "files": [],
+  "base_commit": "4ffc0c7df19dd9ba21ee50ffff8425181a1a6403",
+  "result_commit": "06d28b8f3372d2d1f2f330d58f0859ece5f7147c",
+  "tests": "backend green; frontend build, npm test and UI audit not run (no Node locally)",
+  "blockers": [],
+  "updated_at": "2026-12-03T13:17:01+00:00"
+}

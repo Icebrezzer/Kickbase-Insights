@@ -4,6 +4,7 @@ Gilt für jede KI (Claude, Codex, andere), die an diesem Repository arbeitet. Me
 
 ## 1. Zuerst lesen (in dieser Reihenfolge)
 
+0. Ab Kickbase Insights 4.0: `python tools/agents.py start --agent <name>` und `docs/intelligence/STATE.md` (§7).
 1. `docs/autotrader/PROJECT_STATE.md` – wo das Projekt steht, nächstes Arbeitspaket, Blocker.
 2. `docs/autotrader/SAFETY_RULES.md` – nicht verhandelbare Regeln. Gehen allem anderen vor.
 3. `docs/autotrader/MASTERPLAN.md` – Ziel, Epics, Reihenfolge, Abhängigkeiten.
@@ -50,7 +51,7 @@ python tests/smoke_manager_tools.py
 python tests/check_trader_migration.py <backend-Ordner einer alten Version>   # z. B. git archive ebf50d3 backend
 ```
 
-Werkzeuge (aus dem Repo-Root): `python -I tools/autotrader/check_analyze_export.py`, Export-Analyse: `python -I tools/autotrader/analyze_export.py export.json`.
+Werkzeuge (aus dem Repo-Root): `python -I tools/autotrader/check_analyze_export.py`, Koordination: `python -I tools/check_agents.py`, Export-Analyse: `python -I tools/autotrader/analyze_export.py export.json`.
 
 Frontend (aus `frontend/`, Node 22): `npm ci`, `npm run build`, `npm test`.
 
@@ -70,3 +71,14 @@ Frontend (aus `frontend/`, Node 22): `npm ci`, `npm run build`, `npm test`.
 - Zeiten in UTC speichern, Tageslogik in Berlin-Zeit (`analytics.MARKET_VALUE_TIMEZONE`).
 - Reason Codes sind stabil, maschinenlesbar, GROSSBUCHSTABEN (`core/risk.py`). Nie umbenennen, nur ergänzen.
 - Commits: kurze Zusammenfassung, Paket-ID im Text (z. B. `E01.02: ...`).
+
+## 7. Koordination mehrerer Agenten (ab Kickbase Insights 4.0)
+
+Verbindlich für gpt (ChatGPT/Codex) und claude (Claude Code). Details: `docs/intelligence/coordination/README.md`.
+
+- **Sitzungsstart und Paketgrenzen:** `python tools/agents.py start --agent <name>`. Danach nur `docs/intelligence/STATE.md`, `CONTRACTS.md`, die eigene Übergabe und die betroffenen Quelldateien lesen; nicht den ganzen Projektverlauf.
+- **Ein Paket nur nach `claim`.** Kein Paket und keine Datei, die ein anderer Agent beansprucht hat. Fremde Pakete nur mit `--takeover "Grund"` nach Absprache.
+- **Nach jedem Paket:** eigener Commit, `complete --tests "..."` (nicht ausgeführte Tests nennen), Übergabe aktualisieren (`handover-check`), Blocker mit `block`, Hinweise mit `send` (höchstens 100 Wörter).
+- **Integrator** (`config.json`): besitzt gemeinsame Dateien (zentrale Router, Migrationen, CI, Lockfiles, `CONTRACTS.md`, `STATE.md`, `config.json`), führt nur Pakete im Status `review` zusammen, prüft vorher `conflicts` und setzt den Integrationscommit neu.
+- **Release:** `release-ready --gate <M..>` muss bereit melden. Push und Deployment bleiben freigabepflichtig (§5).
+- `tools/agents.py` sperrt nur lokal (alle Worktrees eines Repositorys). Zwischen getrennten Umgebungen ist die vom Integrator zusammengeführte Paketdatei verbindlich.
