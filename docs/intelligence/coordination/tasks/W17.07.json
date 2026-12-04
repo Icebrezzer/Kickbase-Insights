@@ -13,7 +13,7 @@
   "files": [],
   "base_commit": "8c36812ff8318e633b7ee73a01c86e3ceaf6156c",
   "result_commit": "ddbdb2a",
-  "tests": "frontend node tests and build NOT run locally (no Node); CI pending",
+  "tests": "CI run 47132191886 on 90880c3 green (backend, postgres, frontend incl. node tests and build, ui-audit, image)",
   "blockers": [],
   "updated_at": "2026-12-03T15:09:43+00:00",
   "claimed_at": "2026-12-03T14:30:51+00:00",

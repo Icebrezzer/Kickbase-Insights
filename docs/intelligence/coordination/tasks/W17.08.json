@@ -1,7 +1,7 @@
 {
   "id": "W17.08",
   "title": "Kaderplaner",
-  "status": "review",
+  "status": "done",
   "owner": "claude",
   "agent": "claude",
   "gate": "M17",
@@ -17,9 +17,11 @@
   ],
   "base_commit": "d000751bf635df336806a4585fd308cc9d14e39b",
   "result_commit": "33f418061f9ac48a40a442d5778dc1c410246762",
-  "tests": "frontend node tests and build NOT run locally (no Node on this machine); CI pending",
+  "tests": "CI run 47313207689 on 965c352 green (backend, postgres, frontend incl. node tests and build, ui-audit, image)",
   "blockers": [],
-  "updated_at": "2026-12-04T10:02:14+00:00",
+  "updated_at": "2026-12-04T10:23:48+00:00",
   "claimed_at": "2026-12-04T10:00:24+00:00",
-  "completed_at": "2026-12-04T10:02:14+00:00"
+  "completed_at": "2026-12-04T10:02:14+00:00",
+  "integrated_at": "2026-12-04T10:23:48+00:00",
+  "files_released": true
 }

@@ -1,9 +1,9 @@
 {
   "id": "W17.09",
   "title": "Abnahme M17",
-  "status": "todo",
+  "status": "done",
   "owner": "claude",
-  "agent": null,
+  "agent": "claude",
   "gate": "M17",
   "depends_on": [
     "W17.01",
@@ -15,10 +15,16 @@
     "W17.07",
     "W17.08"
   ],
-  "files": [],
-  "base_commit": null,
-  "result_commit": null,
-  "tests": null,
+  "files": [
+    "docs/intelligence/RELEASES.md"
+  ],
+  "base_commit": "965c35268a8ba54ac4ce07db4c19a713354f3037",
+  "result_commit": "4601022079c04faaa0c38768261877d0a4c952ec",
+  "tests": "CI run 47313207689 on 965c352 green (backend, postgres, frontend, ui-audit, image); no DB, trader or risk changes since M16",
   "blockers": [],
-  "updated_at": "2026-12-03T14:28:26+00:00"
+  "updated_at": "2026-12-04T10:24:14+00:00",
+  "claimed_at": "2026-12-04T10:23:48+00:00",
+  "completed_at": "2026-12-04T10:24:14+00:00",
+  "integrated_at": "2026-12-04T10:24:14+00:00",
+  "files_released": true
 }
