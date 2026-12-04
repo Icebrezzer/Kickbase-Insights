@@ -4,6 +4,11 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Au
 
 ## [Unveröffentlicht] – Kickbase Insights 4.0
 
+### Welle 18 – Trading Intelligence (Details: `docs/intelligence/`)
+
+#### Hinzugefügt
+- W18.07: Opportunity Scanner auf der Marktseite: Marktchancen nach risikobereinigten Punkten je Million, Schatten-Budgetplan, Effizienz und sich ausschließende Tauschideen. Nur Analyse; solange `/api/trading-intelligence` fehlt, sagt die Karte das.
+
 ### Welle 17 – Squad Intelligence (Details: `docs/intelligence/`)
 
 #### Hinzugefügt

@@ -27,7 +27,7 @@
 | W18.04 Portfolio-Risiko | G | done | `core/portfolio_risk.py`: Team-/Positionskonzentration und bekannte/unbekannte Einsatzwahrscheinlichkeit (`b4cf90d`, integriert `9024037`) |
 | W18.05 Handelsprioritäten (Shadow) | G | done | `core/trade_priorities.py`: Rendite-Ranking mit Budget-, Marktphasen- und Konzentrationskontext; nur Analyse (`398b347`, integriert `e9ed6c7`) |
 | W18.06 Exit-Optimierung | G | done | `core/exit_optimizer.py`: sichere, gegenseitig ausschließende Ersatzszenarien im Shadow-Modus (`be39389`, integriert `a6d2d70`) |
-| W18.07 Opportunity Scanner | C | todo | Abhängig von W18.01, W18.03, W18.05; API-Vertrag in `CONTRACTS.md` |
+| W18.07 Opportunity Scanner | C | review | `OpportunityScannerCard` auf der Marktseite (`api/tradingIntelligence.ts`, `lib/tradingIntel.ts`); zeigt bis zur Route aus W18.09 „noch nicht verfügbar“ |
 | W18.08 Marktbarometer | C | todo | Abhängig von W18.03, W18.07; API-Vertrag in `CONTRACTS.md` |
 | W18.09 Abnahme M18 | I (G) | todo | Abhängig von W18.01–08 |
 

@@ -1,9 +1,9 @@
 {
   "id": "W18.07",
   "title": "Opportunity Scanner",
-  "status": "todo",
+  "status": "claimed",
   "owner": "claude",
-  "agent": null,
+  "agent": "claude",
   "gate": "M18",
   "depends_on": [
     "W18.01",
@@ -12,11 +12,15 @@
   ],
   "files": [
     "frontend/src/api/tradingIntelligence.ts",
-    "frontend/src/components/OpportunityScannerCard.tsx"
+    "frontend/src/components/OpportunityScannerCard.tsx",
+    "frontend/src/lib/tradingIntel.ts",
+    "frontend/tests/tradingIntel.test.mjs",
+    "frontend/src/pages/Market.tsx"
   ],
-  "base_commit": null,
+  "base_commit": "6d8860909bf2a6b9d9e0e3c35ee0b11da9bfd41e",
   "result_commit": null,
   "tests": null,
   "blockers": [],
-  "updated_at": "2026-12-04T10:47:37+00:00"
+  "updated_at": "2026-12-04T12:03:11+00:00",
+  "claimed_at": "2026-12-04T12:03:11+00:00"
 }

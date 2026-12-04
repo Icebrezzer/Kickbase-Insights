@@ -5,6 +5,7 @@ import { useAutomationSettings, useBuyPlanner, useManagerMap, useMarket, useRunS
 import type { MarketPlayer, PlayerRating } from "@/api/types"
 import { BidDialog } from "@/components/BidDialog"
 import { DataTable, numberColumn } from "@/components/DataTable"
+import { OpportunityScannerCard } from "@/components/OpportunityScannerCard"
 import { Avatar, Delta, Money, PercentDelta, PlayerCell, TrendIcon } from "@/components/kickbase"
 import { usePlayerSheet } from "@/components/PlayerSheet"
 import { Badge, Card, Chips, PageHeader, QueryState, SearchInput, Segmented, Stat } from "@/components/ui"
@@ -194,6 +195,8 @@ function MarketView({ players }: { players: MarketPlayer[] }) {
       </Card>
 
       <BuyPlanner onBid={setBidding} />
+
+      <OpportunityScannerCard />
 
       <Card>
         <div className="flex flex-col gap-3 p-4 sm:p-5 lg:flex-row lg:items-center lg:justify-between">
