@@ -5,6 +5,7 @@ the realized return per euro and day. Shown only: nothing here sells or bids, th
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -66,3 +67,23 @@ def assess(now: datetime, squad: list[Holding], budget: int | None, open_bids: i
     positions.sort(key=lambda p: (p["per_euro_day"] is None, p["per_euro_day"] or 0, p["player_id"]))
     surplus = sorted((h.player_id for h in squad if bucket[h.player_id] == SURPLUS), key=lambda pid: -next(h.market_value for h in squad if h.player_id == pid))
     return {"buckets": buckets, "total": total, "realized_per_euro_day": realized_per_euro_day, "positions": positions, "surplus": surplus}
+
+
+def allocation_efficiency(plan: dict) -> dict[str, object]:
+    """W18.02: summarize the return and utilization of a W18.01 capital plan."""
+    available = plan.get("available")
+    allocated = plan.get("allocated")
+    points = plan.get("risk_adjusted_points")
+    if available is None or allocated is None or points is None:
+        return {"status": "unknown", "risk_adjusted_points_per_million": None,
+                "capital_utilization": None, "unallocated": None}
+    if (type(available) is not int or available < 0 or type(allocated) is not int or allocated < 0
+            or allocated > available or type(points) not in (int, float) or not math.isfinite(points) or points < 0):
+        raise ValueError("invalid capital allocation plan")
+
+    return {
+        "status": plan.get("status", "unknown"),
+        "risk_adjusted_points_per_million": round(points / (allocated / 1_000_000), 2) if allocated else None,
+        "capital_utilization": round(allocated / available, 3) if available else None,
+        "unallocated": available - allocated,
+    }
