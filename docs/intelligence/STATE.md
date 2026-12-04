@@ -25,7 +25,7 @@
 | W18.02 Kapitaleffizienz | G | done | `core/capital.py`: Rendite pro Mio. € und Kapitalnutzung (`57d6b23`, integriert `5c3b3f2`) |
 | W18.03 Marktphasen | G | done | `core/market_phase.py`: schedule-based phases; missing timestamps remain unknown (`df1f2c6`, integriert `0466e98`) |
 | W18.04 Portfolio-Risiko | G | done | `core/portfolio_risk.py`: Team-/Positionskonzentration und bekannte/unbekannte Einsatzwahrscheinlichkeit (`b4cf90d`, integriert `9024037`) |
-| W18.05 Handelsprioritäten (Shadow) | G | todo | Abhängig von W18.01, W18.03, W18.04 |
+| W18.05 Handelsprioritäten (Shadow) | G | review | `core/trade_priorities.py`: Rendite-Ranking mit Budget-, Marktphasen- und Konzentrationskontext; nur Analyse (`398b347`) |
 | W18.06 Exit-Optimierung | G | todo | Abhängig von W18.02, W18.04, W18.05 |
 | W18.07 Opportunity Scanner | C | todo | Abhängig von W18.01, W18.03, W18.05; API-Vertrag vor Claim |
 | W18.08 Marktbarometer | C | todo | Abhängig von W18.03, W18.07 |
