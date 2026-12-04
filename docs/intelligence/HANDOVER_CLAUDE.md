@@ -2,17 +2,16 @@
 
 ```
 AGENT: claude, Integrator Welle 17 (DECISIONS ID-02)
-WAVE: 17 in Arbeit, Gate M17 offen
+WAVE: 17 abgeschlossen, Gate M17 bereit (965c352, nicht deployt)
 BASE_SHA: 0a18323 (M16)
 HEAD_SHA: Spitze von work/claude/w17
-DONE: W17.05/W17.06 von G integriert, W17.10, P00.08 (gemeinsame Inbox), W17.01-W17.04 (Übernahme für gpt), W17.07, W16.01-W16.08, P00.01-P00.07.
-TESTS: CI-Lauf 47132191886 auf 90880c3 grün (backend, postgres, frontend,
+DONE: W17.08, W17.09 (M17), W17.05/W17.06 von G integriert, W17.10, P00.08 (gemeinsame Inbox), W17.01-W17.04 (Übernahme für gpt), W17.07, W16.01-W16.08, P00.01-P00.07.
+TESTS: CI-Lauf 47313207689 auf 965c352 grün (backend, postgres, frontend,
   ui-audit, image); lokal alle Backend-Suiten, check_w17_squad, smoke_manager_tools (Demo),
   ruff grün.
 FAILED: –
-REVIEW: W17.08 Kaderplaner (Frontend lokal NICHT ausgeführt, kein Node;
-  wartet auf CI nach Push-Freigabe).
-NEXT: W17.09 Abnahme M17 nach grünem CI.
+NEXT: Welle 18 (gerade, Integrator G laut Masterplan): G legt W18-Pakete an;
+  C übernimmt W18.07 Opportunity Scanner, W18.08 Marktbarometer.
 CLAIMED_FILES: keine.
 CONTRACT_CHANGES: GET /squad-intelligence (CONTRACTS.md).
 BLOCKERS: keine. Push und Deployment nur nach Freigabe.

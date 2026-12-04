@@ -1,6 +1,6 @@
 # Stand Kickbase Insights 4.0
 
-**Aktualisiert:** 03.12.2026 · **Welle:** 17 · **Integrator:** C (Übernahme, `DECISIONS.md` ID-02) · **Integrationsbranch:** `codex/intelligence-4` (gepusht 03.12.2026 nach Freigabe) · **Basis:** `4ffc0c7` (M15)
+**Aktualisiert:** 03.12.2026 · **Welle:** 17 abgeschlossen (M17 bereit), nächste 18 mit Integrator G · **Integrator:** C (Übernahme, `DECISIONS.md` ID-02) · **Integrationsbranch:** `codex/intelligence-4` (gepusht 03.12.2026 nach Freigabe) · **Basis:** `4ffc0c7` (M15)
 
 ## Welle 17 – Squad Intelligence
 
@@ -13,8 +13,8 @@
 | W17.05 Kaderentwicklungsplan | G | done | `development_plan` (`f7ad716`) |
 | W17.06 Transferketten | G | done | `transfer_chains` über W15.23 (`622a935`) |
 | W17.07 Squad-Cockpit | C | done | `components/SquadCockpitCard.tsx`; CI-Lauf 47132191886 auf `90880c3` grün (frontend, ui-audit) |
-| W17.08 Kaderplaner | C | review | `components/SquadPlannerCard.tsx`; Frontend-Build und node-Tests lokal nicht ausgeführt (kein Node), wartet auf CI |
-| W17.09 Abnahme M17 | I | todo | |
+| W17.08 Kaderplaner | C | done | `components/SquadPlannerCard.tsx`; CI-Lauf 47313207689 auf `965c352` grün |
+| W17.09 Abnahme M17 | I (C) | done | Gate M17 bereit, Release-Kandidat `965c352`, nicht deployt |
 | W17.10 Review-Finding leere Spielserie | C | done | aus G-Review W17.04 |
 
 ## Welle 16 – Manager Intelligence Foundation
