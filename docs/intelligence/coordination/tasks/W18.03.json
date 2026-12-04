@@ -1,7 +1,7 @@
 {
   "id": "W18.03",
   "title": "Marktphasen",
-  "status": "review",
+  "status": "done",
   "owner": "gpt",
   "agent": "gpt",
   "gate": "M18",
@@ -16,7 +16,9 @@
   "result_commit": "df1f2c6289e58cacab17eb8f0b9b1f3f5dae8d54",
   "tests": "check_w18_market_phase.py passed; py_compile and diff-check passed; ruff not run (not installed)",
   "blockers": [],
-  "updated_at": "2026-12-04T11:03:51+00:00",
+  "updated_at": "2026-12-04T11:04:27+00:00",
   "claimed_at": "2026-12-04T11:01:35+00:00",
-  "completed_at": "2026-12-04T11:03:51+00:00"
+  "completed_at": "2026-12-04T11:03:51+00:00",
+  "integrated_at": "2026-12-04T11:04:27+00:00",
+  "files_released": true
 }
