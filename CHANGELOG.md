@@ -10,6 +10,7 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Au
 - W17.01–W17.03: Kaderbewertung, Schwachstellen mit stabilen Codes und Punkteprognose über 1, 3 und 5 Spieltage (`/api/squad-intelligence`); fehlende Spiele werden gezählt, nicht aufgefüllt.
 - W17.04: Transferziele aus Markt und Watchlist, geordnet nach der Schwachstelle, die sie schließen, mit Begründungscodes. Nur Analyse.
 - W17.07: Squad-Cockpit auf der Watchlist-Seite.
+- W17.08: Kaderplaner auf der Watchlist-Seite: Entwicklungsplan Schritt für Schritt und Transferketten mit Kosten, Erlös und Kontostand danach.
 - W17.05/W17.06: Kaderentwicklungsplan je Schwachstelle und Transferketten (Verkauf finanziert Kauf) als What-if im selben Endpunkt; geschützte Spieler werden nie vorgeschlagen.
 
 #### Behoben

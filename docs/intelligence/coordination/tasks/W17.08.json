@@ -1,17 +1,25 @@
 {
   "id": "W17.08",
   "title": "Kaderplaner",
-  "status": "todo",
+  "status": "review",
   "owner": "claude",
-  "agent": null,
+  "agent": "claude",
   "gate": "M17",
   "depends_on": [
     "W17.05"
   ],
-  "files": [],
-  "base_commit": null,
-  "result_commit": null,
-  "tests": null,
+  "files": [
+    "frontend/src/api/intelligence.ts",
+    "frontend/src/components/SquadPlannerCard.tsx",
+    "frontend/src/lib/squadIntel.ts",
+    "frontend/src/pages/Watchlist.tsx",
+    "frontend/tests/squadIntel.test.mjs"
+  ],
+  "base_commit": "d000751bf635df336806a4585fd308cc9d14e39b",
+  "result_commit": "33f418061f9ac48a40a442d5778dc1c410246762",
+  "tests": "frontend node tests and build NOT run locally (no Node on this machine); CI pending",
   "blockers": [],
-  "updated_at": "2026-12-03T14:28:26+00:00"
+  "updated_at": "2026-12-04T10:02:14+00:00",
+  "claimed_at": "2026-12-04T10:00:24+00:00",
+  "completed_at": "2026-12-04T10:02:14+00:00"
 }

@@ -13,7 +13,7 @@
 | W17.05 Kaderentwicklungsplan | G | done | `development_plan` (`f7ad716`) |
 | W17.06 Transferketten | G | done | `transfer_chains` über W15.23 (`622a935`) |
 | W17.07 Squad-Cockpit | C | done | `components/SquadCockpitCard.tsx`; CI-Lauf 47132191886 auf `90880c3` grün (frontend, ui-audit) |
-| W17.08 Kaderplaner | C | todo | hängt an W17.05 |
+| W17.08 Kaderplaner | C | review | `components/SquadPlannerCard.tsx`; Frontend-Build und node-Tests lokal nicht ausgeführt (kein Node), wartet auf CI |
 | W17.09 Abnahme M17 | I | todo | |
 | W17.10 Review-Finding leere Spielserie | C | done | aus G-Review W17.04 |
 

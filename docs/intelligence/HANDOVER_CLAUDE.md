@@ -10,8 +10,9 @@ TESTS: CI-Lauf 47132191886 auf 90880c3 grün (backend, postgres, frontend,
   ui-audit, image); lokal alle Backend-Suiten, check_w17_squad, smoke_manager_tools (Demo),
   ruff grün.
 FAILED: –
-NEXT: W17.08 Kaderplaner (UI für Entwicklungsplan und Transferketten),
-  W17.09 Abnahme.
+REVIEW: W17.08 Kaderplaner (Frontend lokal NICHT ausgeführt, kein Node;
+  wartet auf CI nach Push-Freigabe).
+NEXT: W17.09 Abnahme M17 nach grünem CI.
 CLAIMED_FILES: keine.
 CONTRACT_CHANGES: GET /squad-intelligence (CONTRACTS.md).
 BLOCKERS: keine. Push und Deployment nur nach Freigabe.
