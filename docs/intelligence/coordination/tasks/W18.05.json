@@ -1,7 +1,7 @@
 {
   "id": "W18.05",
   "title": "Handelsprioritäten im Shadow-Modus",
-  "status": "review",
+  "status": "done",
   "owner": "gpt",
   "agent": "gpt",
   "gate": "M18",
@@ -19,7 +19,9 @@
   "result_commit": "398b347557882a9b6383ff7e5576f279dc9ed486",
   "tests": "check_w18_trade_priorities.py passed; py_compile and diff-check passed; ruff not run (not installed)",
   "blockers": [],
-  "updated_at": "2026-12-04T11:14:13+00:00",
+  "updated_at": "2026-12-04T11:15:09+00:00",
   "claimed_at": "2026-12-04T11:08:44+00:00",
-  "completed_at": "2026-12-04T11:14:13+00:00"
+  "completed_at": "2026-12-04T11:14:13+00:00",
+  "integrated_at": "2026-12-04T11:15:09+00:00",
+  "files_released": true
 }

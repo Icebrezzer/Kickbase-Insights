@@ -88,3 +88,41 @@ Recommendation = {
 - Transferketten (W17.06) nutzen die Grenzen von W15.23 (`core/combinations.py`); geschützte Spieler (Spielerregeln `never_sell`, `rescue_only`) werden nie verkauft. Ziele ohne Preis, Form oder Verein stehen in `excluded_targets` (`UNKNOWN_PRICE`, `UNKNOWN_FORM`, `UNKNOWN_TEAM`); ein eigener Spieler ohne Verein blockiert alle Szenarien (`blocked: [UNKNOWN_TEAM]`).
 - `gain` = Punkte in `rank_horizon` Spielen über dem schwächsten Stammspieler der Reihe; unbekannte Form (keine oder leere Spielserie, W17.10) → `gain: null`, Rang zuletzt in der Gruppe.
 - Fehlen Spiele im Spielplan, ist der Horizont `complete: false`, `missing_matches` zählt sie; nichts wird aufgefüllt.
+
+## Trading Intelligence (W18.01–W18.05)
+
+`GET /trading-intelligence?league=<id>` liefert die Analyse für die gewählte Liga. Ohne `league` gilt die bevorzugte Liga. Das Response-Schema ist die Frontend-Basis für W18.07 und W18.08:
+
+```
+{
+  contract_version: 1, league_id, as_of, stage: "shadow", shadow_only: true,
+  names: { [player_id]: string },
+  market_phase: {
+    phase: between_matchdays|pre_matchday|matchday|post_matchday|unknown,
+    evidence: computed|unknown, as_of, next_kickoff, hours_to_next_kickoff,
+    matches_total, matches_started, matches_finished, matches_pending
+  },
+  portfolio_risk: {
+    status: ready|unknown, market_value, holdings,
+    player_concentration: Concentration, team_concentration: Concentration,
+    position_concentration: Concentration,
+    availability: { unlikely_play_threshold, low_probability_value_share,
+                    unknown_probability_value_share, known_value_weighted_play_probability }
+  },
+  capital_allocation: {
+    status: ready|unknown|reserve_unmet, budget, reserve, available, reserve_shortfall,
+    allocated, remaining, risk_adjusted_points,
+    selected: [{ player_id, cost, expected_points, play_probability, risk }]
+  },
+  capital_efficiency: {
+    status: ready|unknown, risk_adjusted_points_per_million, capital_utilization, unallocated
+  },
+  trade_priorities: [{ priority, player_id, cost, risk_adjusted_points,
+    risk_adjusted_points_per_million, team_hhi_after, position_hhi_after,
+    concentration_delta, selected_for_shadow, shadow_only: true }]
+}
+Concentration = { hhi: number|null, top_share: number|null, known_value_share: number|null,
+                  unknown_value_share: number|null, groups: [{id, value, share}] }
+```
+
+All money values are whole euros; probabilities, shares and HHI values are in `[0, 1]`; expected points and efficiency are numeric. Unavailable inputs stay `null` and never become zero. `names` can omit unknown names; clients fall back to `player_id`. This is the target contract for the endpoint; W18.09 adds its route. It is read-only: it does not place, persist, or modify bids or sales, and the trader never consumes these priorities. W18.06 may add `exit_optimization` additively.

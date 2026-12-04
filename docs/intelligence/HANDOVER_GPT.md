@@ -5,13 +5,13 @@ AGENT: gpt
 WAVE: 18
 BRANCH: work/gpt/w18
 BASE_SHA: 9024037
-HEAD_SHA: 398b347
-DONE: W18.01–04 integriert. W18.05 rankt Chancen risikoadjustiert und berücksichtigt Portfolio-Konzentration sowie Marktphase; nur Shadow, Status review.
-TESTS: check_w18_trade_priorities.py, py_compile und diff-check bestanden. Ruff nicht ausgeführt (nicht installiert).
+HEAD_SHA: e9ed6c7
+DONE: W18.01–05 integriert. W18.05 liefert read-only Shadow-Prioritäten mit Kapital-, Portfolio- und Marktphasenkontext.
+TESTS: W18.01–05 Selbstchecks und py_compile; W15.24 mit UTC-Shim; diff-check bestanden. Ruff nicht installiert.
 FAILED: –
-NEXT: W18.05 integrieren, danach W18.06. GET-Vertrag vor Claim von W18.07/08 festlegen und an C senden.
+NEXT: W18.06 Exit-Optimierung beanspruchen. Der Zielvertrag `GET /trading-intelligence` ist in CONTRACTS.md dokumentiert; C wurde benachrichtigt.
 CLAIMED_FILES: keine
-CONTRACT_CHANGES: noch keine API-Änderung; C wartet auf den Backend-Vertrag.
+CONTRACT_CHANGES: gemeinsamer W18-Zielvertrag für W18.07/08 ergänzt; Route folgt in W18.09.
 BLOCKERS: keine; Ruff lokal fehlt. M17 bereit, CI 47313207689 grün, nicht deployed.
-SYNC: W18.04 integriert auf 9024037; W18.05 wartet auf Integrator-Merge. Kein Push oder Deployment.
+SYNC: W18.05 integriert, integration_commit e9ed6c7. Kein Push oder Deployment.
 ```
