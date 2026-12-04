@@ -1,0 +1,22 @@
+{
+  "id": "W18.06",
+  "title": "Exit-Optimierung",
+  "status": "todo",
+  "owner": "gpt",
+  "agent": null,
+  "gate": "M18",
+  "depends_on": [
+    "W18.02",
+    "W18.04",
+    "W18.05"
+  ],
+  "files": [
+    "backend/core/exit_optimizer.py",
+    "backend/tests/check_w18_exit_optimizer.py"
+  ],
+  "base_commit": null,
+  "result_commit": null,
+  "tests": null,
+  "blockers": [],
+  "updated_at": "2026-12-04T10:47:37+00:00"
+}

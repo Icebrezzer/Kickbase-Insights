@@ -1,0 +1,20 @@
+{
+  "id": "W18.08",
+  "title": "Marktbarometer",
+  "status": "todo",
+  "owner": "claude",
+  "agent": null,
+  "gate": "M18",
+  "depends_on": [
+    "W18.03",
+    "W18.07"
+  ],
+  "files": [
+    "frontend/src/components/MarketBarometerCard.tsx"
+  ],
+  "base_commit": null,
+  "result_commit": null,
+  "tests": null,
+  "blockers": [],
+  "updated_at": "2026-12-04T10:47:37+00:00"
+}
