@@ -4,14 +4,14 @@
 AGENT: gpt
 WAVE: 18
 BRANCH: work/gpt/w18
-BASE_SHA: 506eee3
-HEAD_SHA: 5c3b3f2
-DONE: W18.01 und W18.02 integriert. W18.03 ist das nächste unabhängige G-Paket.
-TESTS: W18.02, W18.01, W15.24 mit UTC-Shim, py_compile und diff-check bestanden. Ruff nicht ausgeführt (nicht installiert).
+BASE_SHA: 5c3b3f2
+HEAD_SHA: df1f2c6
+DONE: W18.01/02 integriert. W18.03 klassifiziert Spieltagsphasen aus UTC-Spielplanzeiten; fehlende oder naive Zeiten bleiben unknown. Status review.
+TESTS: check_w18_market_phase.py, py_compile und diff-check bestanden. Ruff nicht ausgeführt (nicht installiert).
 FAILED: –
-NEXT: W18.03 Marktphasen beanspruchen und umsetzen. API-Vertrag vor Claim von W18.07/08 veröffentlichen.
+NEXT: W18.04 Portfolio-Risiko beanspruchen. API-Vertrag vor Claim von W18.07/08 veröffentlichen.
 CLAIMED_FILES: keine
-CONTRACT_CHANGES: keine API-Änderung; C über UI-Paketzuweisung und Abhängigkeiten informiert.
+CONTRACT_CHANGES: noch keine API-Änderung; C wartet auf den Backend-Vertrag.
 BLOCKERS: keine; Ruff lokal fehlt. M17 bereit, CI 47313207689 grün, nicht deployed.
-SYNC: W18.02 integriert; `integration_commit` auf 5c3b3f2 gesetzt. Kein Push oder Deployment.
+SYNC: W18.01/02 integriert auf 5c3b3f2; W18.03 wartet auf Integrator-Merge. Kein Push oder Deployment.
 ```
