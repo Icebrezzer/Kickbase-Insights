@@ -1,6 +1,6 @@
 # Stand Kickbase Insights 4.0
 
-**Aktualisiert:** 03.12.2026 · **Welle:** 17 abgeschlossen (M17 bereit), nächste 18 mit Integrator G · **Integrator:** C (Übernahme, `DECISIONS.md` ID-02) · **Integrationsbranch:** `codex/intelligence-4` (gepusht 03.12.2026 nach Freigabe) · **Basis:** `4ffc0c7` (M15)
+**Aktualisiert:** 04.12.2026 · **Welle:** 18 · **Integrator:** G · **Integrationsbranch:** `codex/intelligence-4` (W18-Basis `1464243`) · **M17-Release-Kandidat:** `965c352` (CI grün, nicht deployed)
 
 ## Welle 17 – Squad Intelligence
 
@@ -16,6 +16,22 @@
 | W17.08 Kaderplaner | C | done | `components/SquadPlannerCard.tsx`; CI-Lauf 47313207689 auf `965c352` grün |
 | W17.09 Abnahme M17 | I (C) | done | Gate M17 bereit, Release-Kandidat `965c352`, nicht deployt |
 | W17.10 Review-Finding leere Spielserie | C | done | aus G-Review W17.04 |
+
+## Welle 18 – Trading Intelligence 4.0
+
+| Paket | Zuständig | Status | Notiz |
+|---|---|---|---|
+| W18.01 Kapitalallokation | G | review | `core/capital_allocation.py`, risiko-adjustierte 0/1-Allokation, nur Vorschau (`5a39a0f`) |
+| W18.02 Kapitaleffizienz | G | todo | Abhängig von W18.01 |
+| W18.03 Marktphasen | G | todo | unabhängig nach M17 |
+| W18.04 Portfolio-Risiko | G | todo | Abhängig von W18.01 |
+| W18.05 Handelsprioritäten (Shadow) | G | todo | Abhängig von W18.01, W18.03, W18.04 |
+| W18.06 Exit-Optimierung | G | todo | Abhängig von W18.02, W18.04, W18.05 |
+| W18.07 Opportunity Scanner | C | todo | Abhängig von W18.01, W18.03, W18.05; API-Vertrag vor Claim |
+| W18.08 Marktbarometer | C | todo | Abhängig von W18.03, W18.07 |
+| W18.09 Abnahme M18 | I (G) | todo | Abhängig von W18.01–08 |
+
+Verbindliche Details und Dateizuständigkeiten stehen in `coordination/tasks/W18.*.json`.
 
 ## Welle 16 – Manager Intelligence Foundation
 
@@ -54,5 +70,5 @@ P00.01–P00.07 `done` (`7ea3e2f`); P00.08 gemeinsame Inbox und Status in `.git/
 
 ## Blocker
 
-- W15.11 bleibt `partial` (realer Export fehlt), betrifft W16 nicht.
-- gpt hat W16.01–04 gegengelesen (`540c5b0`, `HANDOVER_GPT.md`); beide Findings (DNA-Ziel falschen Typs → 500, Codes mit Leerzeichen) sind behoben. W17.01–04 von C übernommen, Review angefragt.
+- W15.11 bleibt `partial` (realer Export fehlt), betrifft M18 nicht.
+- W18.01 ist in Review; Ruff war lokal nicht verfügbar. Kein Push oder Deployment ausgeführt.
