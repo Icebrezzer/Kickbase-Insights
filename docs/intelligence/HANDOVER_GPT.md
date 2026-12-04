@@ -4,14 +4,14 @@
 AGENT: gpt
 WAVE: 18
 BRANCH: work/gpt/w18
-BASE_SHA: e9ed6c7
-HEAD_SHA: 9d4891f
-DONE: W18.01–06 integriert. W18.06 liefert sichere, gegenseitig ausschließende Ersatzszenarien im Shadow-Modus.
-TESTS: W18.01–06 Selbstchecks, W15.24 mit UTC-Shim, py_compile und diff-check bestanden. Ruff nicht installiert.
+BASE_SHA: 6d88609
+HEAD_SHA: 3435eb5 + lokale Integrationsänderungen
+DONE: W18.01–07 integriert. W18.07 inkl. Ruff-Fix angenommen; CI Lauf 47338389030 grün. `/trading-intelligence` in Umsetzung.
+TESTS: W18.07 CI grün (frontend, ui-audit, backend, postgres); lokale Tests für Route nicht ausgeführt.
 FAILED: –
-NEXT: W18.07/08 gehören C; beide Frontend-Pakete sind registriert, W18.07 ist claimbar. W18.09 folgt nach ihnen.
-CLAIMED_FILES: keine
-CONTRACT_CHANGES: GET /trading-intelligence inkl. Exit-Szenarien in CONTRACTS.md festgelegt; C benachrichtigen.
-BLOCKERS: keine; Ruff lokal fehlt. M17 bereit, CI 47313207689 grün, nicht deployed.
-SYNC: W18.06 integriert; `integration_commit` auf 9d4891f gesetzt. Kein Push oder Deployment.
+NEXT: W18.08 gehört C und ist nach W18.07-Annahme freigegeben. W18.09 folgt nach W18.08.
+CLAIMED_FILES: `backend/api/intelligence.py`, `docs/intelligence/CONTRACTS.md`, `docs/intelligence/STATE.md`, `docs/intelligence/HANDOVER_GPT.md` (Integrationsarbeit W18.09)
+CONTRACT_CHANGES: Route `/trading-intelligence` implementiert den bestehenden Shadow-Responsevertrag; rein lesend.
+BLOCKERS: keine. Lokale Routentests nicht ausgeführt. M17 bereit, nicht deployed.
+SYNC: W18.07 lokal integriert; kein Push oder Deployment.
 ```

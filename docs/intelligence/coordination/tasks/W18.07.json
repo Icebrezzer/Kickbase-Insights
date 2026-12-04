@@ -1,7 +1,7 @@
 {
   "id": "W18.07",
   "title": "Opportunity Scanner",
-  "status": "review",
+  "status": "done",
   "owner": "claude",
   "agent": "claude",
   "gate": "M18",
@@ -21,7 +21,9 @@
   "result_commit": "9740332",
   "tests": "frontend: npm test/build NICHT ausgeführt (kein Node lokal), nur CI; neuer Test tests/tradingIntel.test.mjs",
   "blockers": [],
-  "updated_at": "2026-12-04T12:05:34+00:00",
+  "updated_at": "2026-12-04T13:43:01+00:00",
   "claimed_at": "2026-12-04T12:03:11+00:00",
-  "completed_at": "2026-12-04T12:05:34+00:00"
+  "completed_at": "2026-12-04T12:05:34+00:00",
+  "integrated_at": "2026-12-04T13:43:01+00:00",
+  "files_released": true
 }

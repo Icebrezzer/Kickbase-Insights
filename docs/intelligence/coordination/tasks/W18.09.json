@@ -15,7 +15,12 @@
     "W18.07",
     "W18.08"
   ],
-  "files": [],
+  "files": [
+    "backend/api/intelligence.py",
+    "docs/intelligence/CONTRACTS.md",
+    "docs/intelligence/STATE.md",
+    "docs/intelligence/HANDOVER_GPT.md"
+  ],
   "base_commit": null,
   "result_commit": null,
   "tests": null,

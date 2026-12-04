@@ -7,12 +7,26 @@ proposal over is the existing, versioned POST /automation/trader/config/activate
 from __future__ import annotations
 
 import asyncio
+import math
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, HTTPException
-from sqlmodel import Session
+from sqlmodel import Session, select
 
+from api.context import load_context
 from api.routes import LeagueDep, LeagueIdDep, StateDep, ViewerDep, insights, scouted_list
-from core import manager_dna
+from core import (
+    capital,
+    capital_allocation,
+    coach,
+    exit_optimizer,
+    manager_dna,
+    market_phase,
+    portfolio_risk,
+    trade_priorities,
+    trader,
+)
+from db.models import Fixture, Player, UserAutomation
 from sync import manager_dna as store
 from sync.strategy import StrategyStore
 
@@ -82,5 +96,87 @@ async def squad_intelligence(state: StateDep, league: LeagueDep, viewer: ViewerD
     def build() -> dict:
         with Session(state.engine) as session:
             return insights(state, session, league, viewer).squad_intelligence(scouted.players)
+
+    return await asyncio.to_thread(build)
+
+
+@router.get("/trading-intelligence")
+async def trading_intelligence(state: StateDep, league: LeagueDep, viewer: ViewerDep) -> dict:
+    """W18: read-only shadow analysis for the viewer's own league portfolio and market."""
+    scouted = await scouted_list(state, viewer, league.id)
+
+    def build() -> dict:
+        now = datetime.now(UTC)
+        with Session(state.engine) as session:
+            manager = insights(state, session, league, viewer)
+            squad = manager._squad()
+            own_ids = [pid for pid, row in squad.items() if row.manager_id == viewer.user_id]
+            player_ids = list(dict.fromkeys([*own_ids, *(entry.id for entry in scouted.players)]))
+            players = {p.id: p for p in session.exec(select(Player).where(Player.id.in_(player_ids)))} if player_ids else {}
+            context = load_context(session, league.competition_id, player_ids, now)
+            analysis = manager.squad_intelligence(scouted.players)
+            automation = session.get(UserAutomation, (viewer.user_id, league.id))
+            options = trader.Options.load(automation.trader_options if automation else {})
+            locked = set(trader.player_rules(automation.trader_player_rules if automation else {}))
+
+            risk_holdings = []
+            exit_holdings = []
+            names = analysis.get("names", {})
+            starters = set(analysis.get("assessment", {}).get("eleven", []))
+            for player_id in own_ids:
+                player = players.get(player_id) or session.get(Player, player_id)
+                if player is None:
+                    continue
+                expectation = context.expectation(player.id, player.position, player.status, player.team_id, player.average_points)
+                risk_holdings.append(portfolio_risk.Holding(player.id, player.market_value, player.team_id,
+                                                            player.position, expectation.play_probability))
+                exit_holdings.append(exit_optimizer.ExitHolding(
+                    player.id, player.market_value, expectation.expected, expectation.play_probability,
+                    1 - expectation.play_probability if expectation.play_probability is not None else None,
+                    player.team_id, player.position, player.id in starters, player.id in locked,
+                ))
+
+            opportunities = []
+            for target in analysis.get("targets", []):
+                player_id = target.get("player_id")
+                price, points, probability = target.get("price"), target.get("points"), target.get("play_probability")
+                if (not player_id or type(price) is not int or price <= 0 or price % capital_allocation.UNIT
+                        or type(points) not in (int, float) or not math.isfinite(points) or points < 0
+                        or type(probability) not in (int, float) or not math.isfinite(probability) or not 0 <= probability <= 1):
+                    continue
+                player = players.get(player_id)
+                position = target.get("position")
+                if type(position) is not int or position < 1:
+                    continue
+                candidate = capital_allocation.Candidate(player_id, price, points, probability, 1 - probability)
+                opportunities.append(trade_priorities.Opportunity(candidate, player.team_id if player else target.get("team_id"), position))
+
+            fixtures = list(session.exec(select(Fixture).where(Fixture.competition_id == league.competition_id)))
+            infos = [coach.FixtureInfo(f.day, f.kickoff, f.status, f.team1_id, f.team2_id, f.id) for f in fixtures]
+            live_day = coach.live_matchday(infos, now)
+            next_day = coach.next_matchday(infos, now)
+            phase_day = live_day if live_day is not None else next_day.day if next_day else max((f.day for f in fixtures), default=None)
+            phase_fixtures = [
+                market_phase.Fixture(f.kickoff, f.kickoff if f.status == coach.MATCH_FINISHED else None)
+                for f in fixtures if f.day == phase_day and f.kickoff is not None
+            ]
+            phase = market_phase.assess(now, phase_fixtures)
+            budget = manager.own_budget()
+            reserve = options.reserve
+            priorities = trade_priorities.prioritize(opportunities, risk_holdings, budget, reserve, market_phase=phase)
+            allocation = priorities["allocation"]
+            efficiency = capital.allocation_efficiency(allocation)
+            exits = exit_optimizer.optimize(exit_holdings, opportunities, budget, reserve, options.sell_ratio / 100)
+            names.update({player_id: p.last_name for player_id, p in players.items()})
+            return {
+                "contract_version": 1, "league_id": league.id, "as_of": now.isoformat(),
+                "stage": "shadow", "shadow_only": True, "names": names,
+                "market_phase": phase,
+                "portfolio_risk": portfolio_risk.assess(risk_holdings),
+                "capital_allocation": allocation,
+                "capital_efficiency": efficiency,
+                "trade_priorities": priorities["priorities"],
+                "exit_optimization": exits,
+            }
 
     return await asyncio.to_thread(build)
