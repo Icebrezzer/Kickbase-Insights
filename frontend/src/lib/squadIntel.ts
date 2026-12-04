@@ -17,10 +17,11 @@ export const REASON_TEXT: Record<string, string> = {
   UNKNOWN_FORM: "Form unbekannt",
   ADDS_CLUB_DEPENDENCY: "noch ein Spieler desselben Vereins",
   THIN_DATA: "wenige Einsätze",
+  UNKNOWN_TEAM: "Verein unbekannt",
 }
 
 /** Reasons that speak against a target, shown as a warning */
-export const CAUTION = new Set(["OVER_BUDGET", "UNKNOWN_PRICE", "UNKNOWN_FORM", "ADDS_CLUB_DEPENDENCY", "THIN_DATA"])
+export const CAUTION = new Set(["OVER_BUDGET", "UNKNOWN_PRICE", "UNKNOWN_FORM", "ADDS_CLUB_DEPENDENCY", "THIN_DATA", "UNKNOWN_TEAM"])
 
 export function reasonText(code: string): string {
   return REASON_TEXT[code] ?? code
@@ -50,4 +51,35 @@ export function gainText(gain: number | null, horizon: number): string {
 /** Share 0..1 as percent, unknown as a dash */
 export function shareText(value: number | null): string {
   return value == null ? "–" : `${Math.round(value * 100)} %`
+}
+
+/** W17.08: words for the squad planner (development plan W17.05, transfer chains W17.06) */
+type Money = (value: number) => string
+type Step = { target_ids: string[]; estimated_gain: number | null; estimated_cost: number | null }
+
+/** What a development step would bring in: the linked target, or that none fits */
+export function stepTargetText(step: Step, names: Record<string, string>, horizon: number, money: Money): string {
+  if (step.target_ids.length === 0) return "Kein passendes Ziel auf Markt oder Watchlist"
+  const who = step.target_ids.map((id) => names[id] ?? "Unbekannt").join(", ")
+  const cost = step.estimated_cost == null ? "Preis unbekannt" : money(step.estimated_cost)
+  return `${who} · ${gainText(step.estimated_gain, horizon)} · ${cost}`
+}
+
+export const BUDGET_STATUS_LABEL: Record<string, string> = { within_budget: "finanzierbar", over_budget: "über dem Kontostand", unknown: "Kontostand unbekannt" }
+
+type Chain = { total_cost: number | null; sale_proceeds: number | null; net_cost: number | null; budget_after: number | null }
+
+/** Cost, proceeds, net and the balance afterwards; unknown values are named, never 0 */
+export function chainMoneyText(chain: Chain, money: Money): string {
+  const show = (value: number | null) => (value == null ? "unbekannt" : money(value))
+  const parts = [`Kauf ${show(chain.total_cost)}`]
+  if (chain.sale_proceeds != null && chain.sale_proceeds !== 0) parts.push(`Erlös ${money(chain.sale_proceeds)}`)
+  parts.push(`netto ${show(chain.net_cost)}`, `danach ${show(chain.budget_after)}`)
+  return parts.join(" · ")
+}
+
+/** Next-matchday points gained by a chain */
+export function chainGainText(gain: number | null): string {
+  if (gain == null) return "Zugewinn unbekannt"
+  return gain > 0 ? `+${decimal(gain)} Pkt. am nächsten Spieltag` : "keine Verbesserung"
 }

@@ -128,6 +128,33 @@ export type SquadTarget = {
   play_probability: number | null
   gain_per_million: number | null
 }
+/** W17.05: one step per weak spot, with the best matching known target */
+export type SquadDevelopmentPlan = {
+  horizon: number
+  budget: number | null
+  steps: { rank: number; code: string; position: number | null; reason: string; target_ids: string[]; estimated_gain: number | null; estimated_cost: number | null }[]
+  assumptions: string[]
+}
+/** W17.06: buy/sell what-if chains for the next matchday (W15.23 bounds), nothing is executed */
+export type SquadTransferChains = {
+  horizon: number
+  blocked: string[]
+  excluded_targets: { player_id: string; reasons: string[] }[]
+  scenarios: {
+    rank: number
+    buy_ids: string[]
+    sell_ids: string[]
+    total_cost: number | null
+    sale_proceeds: number | null
+    net_cost: number | null
+    expected_gain: number | null
+    budget_after: number | null
+    budget_status: "within_budget" | "over_budget" | "unknown"
+    feasible: boolean
+    blocked: string[]
+  }[]
+  assumptions: string[]
+}
 export type SquadIntelligence = {
   assessment: {
     formation: string
@@ -143,6 +170,8 @@ export type SquadIntelligence = {
   weaknesses: SquadWeakness[]
   forecast: SquadForecast[]
   targets: SquadTarget[]
+  development_plan: SquadDevelopmentPlan
+  transfer_chains: SquadTransferChains
   rank_horizon: number
   assumptions: string[]
   names: Record<string, string>

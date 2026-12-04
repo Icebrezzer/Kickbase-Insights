@@ -9,6 +9,7 @@ import { Avatar, Delta, Money, PlayerCell, TrendIcon } from "@/components/kickba
 import { usePlayerSheet } from "@/components/PlayerSheet"
 import { SquadCockpitCard } from "@/components/SquadCockpitCard"
 import { SquadPlanCard } from "@/components/SquadPlanCard"
+import { SquadPlannerCard } from "@/components/SquadPlannerCard"
 import { Badge, Button, Card, EmptyState, PageHeader, QueryState, Stat } from "@/components/ui"
 import { compareLink, MAX_PLAYERS } from "@/lib/compare"
 import { compactMoney, countdown, number } from "@/lib/format"
@@ -139,6 +140,7 @@ function WatchlistView({ players }: { players: WatchedPlayer[] }) {
         />
       </Card>
       <SquadCockpitCard />
+      <SquadPlannerCard />
       <SquadPlanCard />
       <Card>
         <DataTable
