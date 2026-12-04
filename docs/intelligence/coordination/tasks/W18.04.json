@@ -1,9 +1,9 @@
 {
   "id": "W18.04",
   "title": "Portfolio-Risiko",
-  "status": "todo",
+  "status": "in_progress",
   "owner": "gpt",
-  "agent": null,
+  "agent": "gpt",
   "gate": "M18",
   "depends_on": [
     "W18.01"
@@ -12,9 +12,10 @@
     "backend/core/portfolio_risk.py",
     "backend/tests/check_w18_portfolio_risk.py"
   ],
-  "base_commit": null,
+  "base_commit": "ce1aa8fd11a7c72a5ebc6600b0a1d852beabaf17",
   "result_commit": null,
   "tests": null,
   "blockers": [],
-  "updated_at": "2026-12-04T10:47:36+00:00"
+  "updated_at": "2026-12-04T11:07:08+00:00",
+  "claimed_at": "2026-12-04T11:05:08+00:00"
 }
