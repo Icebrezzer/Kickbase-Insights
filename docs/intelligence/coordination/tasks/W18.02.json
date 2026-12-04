@@ -1,9 +1,9 @@
 {
   "id": "W18.02",
   "title": "Kapitaleffizienz",
-  "status": "todo",
+  "status": "review",
   "owner": "gpt",
-  "agent": null,
+  "agent": "gpt",
   "gate": "M18",
   "depends_on": [
     "W18.01"
@@ -12,9 +12,11 @@
     "backend/core/capital.py",
     "backend/tests/check_w18_capital_efficiency.py"
   ],
-  "base_commit": null,
-  "result_commit": null,
-  "tests": null,
+  "base_commit": "506eee3281e900f78731afca42a6725b52209ddb",
+  "result_commit": "57d6b23ab8cc3e9d59281c06ce8d7f0326da5229",
+  "tests": "check_w18_capital_efficiency.py and check_w18_allocation.py passed; check_w15_capital.py passed with Python 3.10 UTC shim; py_compile and diff-check passed; ruff not run (not installed)",
   "blockers": [],
-  "updated_at": "2026-12-04T10:47:36+00:00"
+  "updated_at": "2026-12-04T11:00:02+00:00",
+  "claimed_at": "2026-12-04T10:57:28+00:00",
+  "completed_at": "2026-12-04T11:00:02+00:00"
 }
