@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 import math
+from dataclasses import dataclass
 
-from core.capital_allocation import Candidate, allocate
-from core.portfolio_risk import Holding, assess as assess_portfolio
+from core.capital_allocation import allocate
+from core.portfolio_risk import Holding
+from core.portfolio_risk import assess as assess_portfolio
 from core.trade_priorities import Opportunity
 
 

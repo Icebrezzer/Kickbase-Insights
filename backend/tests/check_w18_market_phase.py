@@ -1,15 +1,14 @@
 """W18.03 schedule-phase self-check; run with python tests/check_w18_market_phase.py."""
 
 import sys
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from core.market_phase import Fixture, assess
 
-
-UTC = timezone.utc
+UTC = UTC
 NOW = datetime(2026, 12, 4, 12, tzinfo=UTC)
 
 

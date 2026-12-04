@@ -3,8 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
-
+from datetime import UTC, datetime, timedelta
 
 PRE_MATCHDAY_WINDOW = timedelta(hours=36)
 UNKNOWN = "unknown"
@@ -19,7 +18,7 @@ class Fixture:
 def _utc(value: datetime | None) -> datetime | None:
     if value is None or value.tzinfo is None or value.utcoffset() is None:
         return None
-    return value.astimezone(timezone.utc)
+    return value.astimezone(UTC)
 
 
 def assess(now: datetime, fixtures: list[Fixture]) -> dict[str, object]:

@@ -5,7 +5,6 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
-
 UNLIKELY_PLAY_THRESHOLD = 0.5
 
 

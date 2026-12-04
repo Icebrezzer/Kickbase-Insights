@@ -1,13 +1,14 @@
 """W18.05 shadow-priority self-check; run with python tests/check_w18_trade_priorities.py."""
 
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from core.capital_allocation import Candidate
-from core.market_phase import Fixture, assess as assess_market_phase
+from core.market_phase import Fixture
+from core.market_phase import assess as assess_market_phase
 from core.portfolio_risk import Holding
 from core.trade_priorities import Opportunity, prioritize
 
@@ -19,8 +20,8 @@ def main() -> None:
         Opportunity(Candidate("risky", 200_000, 40, 0.5, 0.5), "club-a", 1),
     ]
     holdings = [Holding("owned", 1_000_000, "club-a", 1, 0.8)]
-    phase = assess_market_phase(datetime(2026, 12, 4, 12, tzinfo=timezone.utc),
-                                [Fixture(datetime(2026, 12, 5, 12, tzinfo=timezone.utc))])
+    phase = assess_market_phase(datetime(2026, 12, 4, 12, tzinfo=UTC),
+                                [Fixture(datetime(2026, 12, 5, 12, tzinfo=UTC))])
     result = prioritize(opportunities, holdings, 900_000, reserve=100_000, risk_aversion=0.5, market_phase=phase)
     assert result["stage"] == "shadow" and result["shadow_only"] is True
     assert result["market_phase"] == phase
