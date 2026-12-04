@@ -1,6 +1,6 @@
 # Stand Kickbase Insights 4.0
 
-**Aktualisiert:** 04.12.2026 · **Welle:** 18 · **Integrator:** G · **Integrationsbranch:** `codex/intelligence-4` (Basis `f8946d3`) · **M17-Release-Kandidat:** `965c352` (CI grün, nicht deployed)
+**Aktualisiert:** 04.12.2026 · **Welle:** 18 · **Integrator:** G · **Integrationsbranch:** `codex/intelligence-4` (Basis `5c3b3f2`) · **M17-Release-Kandidat:** `965c352` (CI grün, nicht deployed)
 
 ## Welle 17 – Squad Intelligence
 
@@ -22,7 +22,7 @@
 | Paket | Zuständig | Status | Notiz |
 |---|---|---|---|
 | W18.01 Kapitalallokation | G | done | `core/capital_allocation.py`, risiko-adjustierte 0/1-Allokation, nur Vorschau (`5a39a0f`, integriert `f8946d3`) |
-| W18.02 Kapitaleffizienz | G | review | `core/capital.py`: Rendite pro Mio. € und Kapitalnutzung (`57d6b23`) |
+| W18.02 Kapitaleffizienz | G | done | `core/capital.py`: Rendite pro Mio. € und Kapitalnutzung (`57d6b23`, integriert `5c3b3f2`) |
 | W18.03 Marktphasen | G | todo | unabhängig nach M17 |
 | W18.04 Portfolio-Risiko | G | todo | Abhängig von W18.01 |
 | W18.05 Handelsprioritäten (Shadow) | G | todo | Abhängig von W18.01, W18.03, W18.04 |
