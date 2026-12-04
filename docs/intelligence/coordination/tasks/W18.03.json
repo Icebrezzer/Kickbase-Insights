@@ -1,9 +1,9 @@
 {
   "id": "W18.03",
   "title": "Marktphasen",
-  "status": "todo",
+  "status": "in_progress",
   "owner": "gpt",
-  "agent": null,
+  "agent": "gpt",
   "gate": "M18",
   "depends_on": [
     "W17.09"
@@ -12,9 +12,10 @@
     "backend/core/market_phase.py",
     "backend/tests/check_w18_market_phase.py"
   ],
-  "base_commit": null,
+  "base_commit": "fedfbae13953752490433f09d5b8ba9e4bc79ce8",
   "result_commit": null,
   "tests": null,
   "blockers": [],
-  "updated_at": "2026-12-04T10:47:36+00:00"
+  "updated_at": "2026-12-04T11:03:50+00:00",
+  "claimed_at": "2026-12-04T11:01:35+00:00"
 }
