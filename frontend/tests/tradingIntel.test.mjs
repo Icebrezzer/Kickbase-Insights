@@ -23,3 +23,14 @@ test("W18.07: exit reasons and gains", () => {
   assert.equal(exitGainText(2.04), "+2,0 Pkt. risikobereinigt")
   assert.equal(exitGainText(0), "keine Verbesserung")
 })
+
+test("W18.08: market phase and concentration texts", async () => {
+  const { PHASE_LABEL, hhiText, phaseDetail } = await import("../src/lib/tradingIntel.ts")
+  assert.equal(PHASE_LABEL.matchday, "Spieltag läuft")
+  assert.equal(phaseDetail({ hours_to_next_kickoff: 2.2, matches_total: 9, matches_finished: 1 }), "nächster Anstoß in 2 Std. · 1 von 9 Spielen beendet")
+  assert.equal(phaseDetail({ hours_to_next_kickoff: 0.4, matches_total: null, matches_finished: null }), "nächster Anstoß in unter einer Stunde")
+  assert.equal(phaseDetail({ hours_to_next_kickoff: 75, matches_total: 9, matches_finished: 0 }), "nächster Anstoß in 3 Tagen · 0 von 9 Spielen beendet")
+  assert.equal(phaseDetail({ hours_to_next_kickoff: null, matches_total: null, matches_finished: null }), "Spielplan unbekannt")
+  assert.equal(hhiText(null), "–")
+  assert.equal(hhiText(0.1348), "0,13")
+})

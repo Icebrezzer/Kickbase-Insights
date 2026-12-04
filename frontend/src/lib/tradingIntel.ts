@@ -55,3 +55,32 @@ export function exitGainText(gain: number | null): string {
   if (gain == null) return "Zugewinn unbekannt"
   return gain > 0 ? `+${oneDecimal(gain)} Pkt. risikobereinigt` : "keine Verbesserung"
 }
+
+/** W18.08: the market phase (W18.03), worked out from the fixture schedule */
+export const PHASE_LABEL: Record<string, string> = {
+  between_matchdays: "Zwischen den Spieltagen",
+  pre_matchday: "Vor dem Spieltag",
+  matchday: "Spieltag läuft",
+  post_matchday: "Nach dem Spieltag",
+  unknown: "Unbekannt",
+}
+
+type PhaseCounts = { hours_to_next_kickoff: number | null; matches_total: number | null; matches_finished: number | null }
+
+/** Time to the next kickoff and the games played so far; unknown parts are left out, never shown as 0 */
+export function phaseDetail(phase: PhaseCounts): string {
+  const parts: string[] = []
+  const hours = phase.hours_to_next_kickoff
+  if (hours != null) {
+    if (hours < 1) parts.push("nächster Anstoß in unter einer Stunde")
+    else if (hours < 48) parts.push(`nächster Anstoß in ${Math.round(hours)} Std.`)
+    else parts.push(`nächster Anstoß in ${Math.round(hours / 24)} Tagen`)
+  }
+  if (phase.matches_total != null && phase.matches_finished != null) parts.push(`${phase.matches_finished} von ${phase.matches_total} Spielen beendet`)
+  return parts.length ? parts.join(" · ") : "Spielplan unbekannt"
+}
+
+/** Concentration index 0..1 (HHI) as a number with two digits, unknown as a dash */
+export function hhiText(value: number | null): string {
+  return value == null ? "–" : value.toFixed(2).replace(".", ",")
+}

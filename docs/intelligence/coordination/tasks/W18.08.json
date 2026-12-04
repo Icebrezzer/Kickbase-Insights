@@ -1,20 +1,24 @@
 {
   "id": "W18.08",
   "title": "Marktbarometer",
-  "status": "todo",
+  "status": "claimed",
   "owner": "claude",
-  "agent": null,
+  "agent": "claude",
   "gate": "M18",
   "depends_on": [
     "W18.03",
     "W18.07"
   ],
   "files": [
-    "frontend/src/components/MarketBarometerCard.tsx"
+    "frontend/src/components/MarketBarometerCard.tsx",
+    "frontend/src/lib/tradingIntel.ts",
+    "frontend/src/pages/Market.tsx",
+    "frontend/tests/tradingIntel.test.mjs"
   ],
-  "base_commit": null,
+  "base_commit": "d98506dce2d84e233a13c2a76ca8545f09d79ede",
   "result_commit": null,
   "tests": null,
   "blockers": [],
-  "updated_at": "2026-12-04T10:47:37+00:00"
+  "updated_at": "2026-12-04T13:57:30+00:00",
+  "claimed_at": "2026-12-04T13:57:30+00:00"
 }

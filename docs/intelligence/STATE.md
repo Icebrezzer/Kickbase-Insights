@@ -28,7 +28,7 @@
 | W18.05 Handelsprioritäten (Shadow) | G | done | `core/trade_priorities.py`: Rendite-Ranking mit Budget-, Marktphasen- und Konzentrationskontext; nur Analyse (`398b347`, integriert `e9ed6c7`) |
 | W18.06 Exit-Optimierung | G | done | `core/exit_optimizer.py`: sichere, gegenseitig ausschließende Ersatzszenarien im Shadow-Modus (`be39389`, integriert `a6d2d70`) |
 | W18.07 Opportunity Scanner | C | done | `OpportunityScannerCard` auf der Marktseite; integriert inkl. Ruff-Fix in `3435eb5`; GitHub Actions Lauf `47338389030` grün |
-| W18.08 Marktbarometer | C | todo | Abhängig von W18.03, W18.07; Claude kann nach W18.07-Abnahme starten |
+| W18.08 Marktbarometer | C | review | `MarketBarometerCard` auf der Marktseite über dem Opportunity Scanner; Marktphase (W18.03) und Portfolio-Risiko (W18.04), nur Beschreibung |
 | W18.09 Abnahme M18 | I (G) | todo | Abhängig von W18.01–08; Route `/trading-intelligence` wird in der Integration ergänzt |
 
 Verbindliche Details und Dateizuständigkeiten stehen in `coordination/tasks/W18.*.json`.
