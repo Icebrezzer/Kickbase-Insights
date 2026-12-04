@@ -1,6 +1,6 @@
 # Stand Kickbase Insights 4.0
 
-**Aktualisiert:** 04.12.2026 · **Welle:** 18 · **Integrator:** G · **Integrationsbranch:** `codex/intelligence-4` (Basis `a6d2d70`) · **M17-Release-Kandidat:** `965c352` (CI grün, nicht deployed)
+**Aktualisiert:** 04.12.2026 · **Welle:** 18 · **Integrator:** G · **Integrationsbranch:** `codex/intelligence-4` (Basis `9d4891f`) · **M17-Release-Kandidat:** `965c352` (CI grün, nicht deployed)
 
 ## Welle 17 – Squad Intelligence
 
