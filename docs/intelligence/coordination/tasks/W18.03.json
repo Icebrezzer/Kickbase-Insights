@@ -1,0 +1,20 @@
+{
+  "id": "W18.03",
+  "title": "Marktphasen",
+  "status": "todo",
+  "owner": "gpt",
+  "agent": null,
+  "gate": "M18",
+  "depends_on": [
+    "W17.09"
+  ],
+  "files": [
+    "backend/core/market_phase.py",
+    "backend/tests/check_w18_market_phase.py"
+  ],
+  "base_commit": null,
+  "result_commit": null,
+  "tests": null,
+  "blockers": [],
+  "updated_at": "2026-12-04T10:47:36+00:00"
+}

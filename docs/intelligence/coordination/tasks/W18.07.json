@@ -1,0 +1,22 @@
+{
+  "id": "W18.07",
+  "title": "Opportunity Scanner",
+  "status": "todo",
+  "owner": "claude",
+  "agent": null,
+  "gate": "M18",
+  "depends_on": [
+    "W18.01",
+    "W18.03",
+    "W18.05"
+  ],
+  "files": [
+    "frontend/src/api/tradingIntelligence.ts",
+    "frontend/src/components/OpportunityScannerCard.tsx"
+  ],
+  "base_commit": null,
+  "result_commit": null,
+  "tests": null,
+  "blockers": [],
+  "updated_at": "2026-12-04T10:47:37+00:00"
+}

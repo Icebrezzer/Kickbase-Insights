@@ -1,0 +1,24 @@
+{
+  "id": "W18.09",
+  "title": "Abnahme M18",
+  "status": "todo",
+  "owner": "gpt",
+  "agent": null,
+  "gate": "M18",
+  "depends_on": [
+    "W18.01",
+    "W18.02",
+    "W18.03",
+    "W18.04",
+    "W18.05",
+    "W18.06",
+    "W18.07",
+    "W18.08"
+  ],
+  "files": [],
+  "base_commit": null,
+  "result_commit": null,
+  "tests": null,
+  "blockers": [],
+  "updated_at": "2026-12-04T10:47:37+00:00"
+}

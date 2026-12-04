@@ -1,0 +1,22 @@
+{
+  "id": "W18.01",
+  "title": "Kapitalallokation",
+  "status": "review",
+  "owner": "gpt",
+  "agent": "gpt",
+  "gate": "M18",
+  "depends_on": [
+    "W17.09"
+  ],
+  "files": [
+    "backend/core/capital_allocation.py",
+    "backend/tests/check_w18_allocation.py"
+  ],
+  "base_commit": "d95c33b3994729395611c8761e0958c5cd69fe2f",
+  "result_commit": "5a39a0f72d2aa23797a3bd8026f5105b03f91ef8",
+  "tests": "check_w18_allocation.py passed; py_compile passed; git diff --check passed; ruff not run (not installed)",
+  "blockers": [],
+  "updated_at": "2026-12-04T10:54:08+00:00",
+  "claimed_at": "2026-12-04T10:47:45+00:00",
+  "completed_at": "2026-12-04T10:54:08+00:00"
+}
