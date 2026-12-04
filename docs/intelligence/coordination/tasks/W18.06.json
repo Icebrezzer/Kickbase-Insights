@@ -1,7 +1,7 @@
 {
   "id": "W18.06",
   "title": "Exit-Optimierung",
-  "status": "in_progress",
+  "status": "review",
   "owner": "gpt",
   "agent": "gpt",
   "gate": "M18",
@@ -15,9 +15,10 @@
     "backend/tests/check_w18_exit_optimizer.py"
   ],
   "base_commit": "69b16e3f1a6a9c65fcbc7640d4b7409394dbe3ad",
-  "result_commit": null,
-  "tests": null,
+  "result_commit": "be3938992d5a396c7c4aa24e661cd3d14ba04107",
+  "tests": "check_w18_exit_optimizer.py passed; py_compile and diff-check passed; ruff not run (not installed)",
   "blockers": [],
   "updated_at": "2026-12-04T11:20:53+00:00",
-  "claimed_at": "2026-12-04T11:16:46+00:00"
+  "claimed_at": "2026-12-04T11:16:46+00:00",
+  "completed_at": "2026-12-04T11:20:53+00:00"
 }
