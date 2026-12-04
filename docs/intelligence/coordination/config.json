@@ -7,7 +7,7 @@
   "integrator": "gpt",
   "wave": 18,
   "integration_branch": "codex/intelligence-4",
-  "integration_commit": "e9ed6c74769538456e245467afe60bba06181b1c",
+  "integration_commit": "a6d2d70435d03f04bf23a1af6749c5c5248946d7",
   "work_branches": {
     "gpt": "work/gpt/w<nn>",
     "claude": "work/claude/w<nn>"

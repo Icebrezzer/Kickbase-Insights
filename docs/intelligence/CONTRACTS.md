@@ -119,10 +119,19 @@ Recommendation = {
   },
   trade_priorities: [{ priority, player_id, cost, risk_adjusted_points,
     risk_adjusted_points_per_million, team_hhi_after, position_hhi_after,
-    concentration_delta, selected_for_shadow, shadow_only: true }]
+    concentration_delta, selected_for_shadow, shadow_only: true }],
+  exit_optimization: {
+    status: ready|unknown, shadow_only: true, mutually_exclusive: true,
+    budget, reserve, sale_ratio, portfolio_risk_before,
+    options: [{ player_id, replacement_id, reason_code, sale_proceeds, replacement_cost,
+      budget_after, risk_adjusted_points_before, risk_adjusted_points_after,
+      risk_adjusted_points_gain, efficiency_before, efficiency_after,
+      portfolio_risk_after, selected, shadow_only: true }],
+    skipped: [{ player_id, reason_code }]
+  }
 }
 Concentration = { hhi: number|null, top_share: number|null, known_value_share: number|null,
                   unknown_value_share: number|null, groups: [{id, value, share}] }
 ```
 
-All money values are whole euros; probabilities, shares and HHI values are in `[0, 1]`; expected points and efficiency are numeric. Unavailable inputs stay `null` and never become zero. `names` can omit unknown names; clients fall back to `player_id`. This is the target contract for the endpoint; W18.09 adds its route. It is read-only: it does not place, persist, or modify bids or sales, and the trader never consumes these priorities. W18.06 may add `exit_optimization` additively.
+All money values are whole euros; probabilities, shares and HHI values are in `[0, 1]`; expected points and efficiency are numeric. Unavailable inputs stay `null` and never become zero. `names` can omit unknown names; clients fall back to `player_id`. Exit options are mutually exclusive single-player scenarios; only one option is marked `selected`. This is the target contract for the endpoint; W18.09 adds its route. It is read-only: it does not place, persist, or modify bids or sales, and the trader never consumes these priorities.
