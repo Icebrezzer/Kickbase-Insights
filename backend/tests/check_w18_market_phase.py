@@ -8,7 +8,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from core.market_phase import Fixture, assess
 
-UTC = UTC
 NOW = datetime(2026, 12, 4, 12, tzinfo=UTC)
 
 
