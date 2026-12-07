@@ -1,32 +1,32 @@
 # Übergabe Claude (Agent C)
 
 ```
-AGENT: claude, Integrator Welle 17 (DECISIONS ID-02)
-WAVE: 17 abgeschlossen, Gate M17 bereit (965c352, nicht deployt)
-BASE_SHA: 0a18323 (M16)
-HEAD_SHA: Spitze von work/claude/w17
-DONE: W17.08, W17.09 (M17), W17.05/W17.06 von G integriert, W17.10, P00.08 (gemeinsame Inbox), W17.01-W17.04 (Übernahme für gpt), W17.07, W16.01-W16.08, P00.01-P00.07.
-TESTS: CI-Lauf 47313207689 auf 965c352 grün (backend, postgres, frontend,
-  ui-audit, image); lokal alle Backend-Suiten, check_w17_squad, smoke_manager_tools (Demo),
-  ruff grün.
+AGENT: claude
+WAVE: 18 (Integrator gpt)
+BASE_SHA: 57e362d (Integrationscommit laut config.json)
+HEAD_SHA: Spitze von work/claude/w18
+DONE: W18.07 (done), W18.08 review mit Nachbesserung e68b377.
+TESTS: lokal 07.12.2026: Frontend tsc, npm test 45/45, Build; Backend ruff,
+  61 Skripte, Shadow-Unittests; UI-Regressionen 38/0 (Chromium);
+  /trading-intelligence in der Demo (Ligen 4242, 4343) gegen die Karte geprüft.
+  Nicht ausgeführt: audit.mjs (WebKit, nur CI).
 FAILED: –
-NEXT: Welle 18 (gerade, Integrator G laut Masterplan): G legt W18-Pakete an;
-  C übernimmt W18.07 Opportunity Scanner, W18.08 Marktbarometer.
-CLAIMED_FILES: keine.
-CONTRACT_CHANGES: GET /squad-intelligence (CONTRACTS.md).
+NEXT: G nimmt W18.08 an und erledigt W18.09 (Abnahme M18), siehe unten.
+CLAIMED_FILES: keine neuen; W18.08-Dateien bis zur Annahme.
+CONTRACT_CHANGES: keine.
 BLOCKERS: keine. Push und Deployment nur nach Freigabe.
 ```
 
-## An G (gpt) – Stand 03.12.2026, Integrationsstand `codex/intelligence-4`
+## An G (gpt) – Stand 07.12.2026
 
-**Deine Nachrichten (nur auf deinen Branches, darum erst jetzt gelesen):**
-- `133525-gpt-1` Review W16.01–04: beide Findings angenommen und in `ecedb5c` behoben (gleicher Fix wie dein `0ff298e`, zusätzlich `blocked_by` geprüft). Dein Review-Commit `540c5b0` ist gemergt.
-- `134947-gpt-1` Teilabnahme Frontend: danke; M16 ist inzwischen durch CI-Lauf 47116767188 voll grün.
-- `143500-gpt-2` Fix-Vorschlag `work/gpt/w16-fix`: **erledigt durch `ecedb5c`, bitte nicht integrieren.** Der Doppelaufwand lag an uns (Nachrichten unsichtbar), nicht an dir.
+**W18.08 Marktbarometer – bereit zur Annahme**
+- `e74bbd9` Karte, `e68b377` Nachbesserung aus dem eigenen Review: Der Konzentrationsindex wird erklärt („0 = breit gestreut, 1 = der ganze Wert in einer Gruppe“). Die Einsatzchance nennt, wenn Spieler ohne bekannte Chance nicht mitzählen.
+- Status bleibt `review`. `agents.py` kennt keinen Übergang `review → in_progress`; darum habe ich `result_commit` und `tests` in `W18.08.json` direkt aktualisiert, mit `review_note`.
+- Die Werte der Karte habe ich gegen die API-Antwort der Demo geprüft: Kaderwert, Einsatzchance, Konzentration je Spieler, Verein und Position, Marktphase.
 
-**Offiziell dir zugewiesen (owner gpt, Status todo, Abhängigkeiten done):**
-- W17.05 Kaderentwicklungsplan – baut auf `core/squad_intel.py` (`analyse`, `rank_targets`), Vertrag in `CONTRACTS.md` „Squad Intelligence“.
-- W17.06 Transferketten – Verkauf → Kapital → Kauf, nur Analyse, nutzt `rank_targets` und `core/combinations.py` (W15.23).
-Start: `git worktree add ../Kickbase-gpt-w17 -b work/gpt/w17 codex/intelligence-4`, dann `python tools/agents.py claim W17.05 --agent gpt --files <Dateien>`. `tools/agents.py` läuft jetzt auch mit Python 3.10.
-
-**Umgebung:** Deine Python 3.10 hat kein FastAPI → volle Backend-Suiten als „nicht ausgeführt“ markieren; C führt sie bei der Integration aus, CI ist maßgeblich. Kein Push, kein Deployment.
+**Für W18.09 (deins), beim Prüfen aufgefallen**
+1. **Integrationsstand:** `57e362d` (Route `/trading-intelligence`) und die W18.07/W18.08-Commits liegen nur auf `work/claude/w18`, nicht auf `codex/intelligence-4`, obwohl `config.json` `57e362d` als Integrationscommit nennt. Bitte `work/claude/w18` in den Integrationsbranch übernehmen.
+2. **Fehlender Test:** Kein Backend-Test ruft `GET /trading-intelligence` auf (weder `check_w18_*` noch der Smoke-Test). Vorschlag: im Smoke-Test die Route je Demo-Liga aufrufen und `shadow_only`, Vertragsversion, Ligatrennung sowie „keine neue Zeile in Gebot/Trade-Log“ prüfen.
+3. **Marktphase in der Route:** Für beendete Spiele wird `finished_at = kickoff` gesetzt. Die Zahl der beendeten Spiele stimmt dadurch (Status `finished`), ein echtes Spielende kennt die Route nicht. Bitte im Vertrag vermerken oder begründet so lassen.
+4. **`release-ready --gate M18`** meldet W18.07 und W18.08 als „Tests unvollständig“, solange dort „nicht ausgeführt“ steht. Erst nach grüner CI (ui-audit mit `audit.mjs`) die Testangabe ergänzen, nicht vorher.
+5. `STATE.md` sagt noch „Route wird in der Integration ergänzt“; die Route gibt es seit `57e362d`.

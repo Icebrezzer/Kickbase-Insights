@@ -1,7 +1,7 @@
 {
   "id": "W18.08",
   "title": "Marktbarometer",
-  "status": "done",
+  "status": "review",
   "owner": "claude",
   "agent": "claude",
   "gate": "M18",
@@ -16,12 +16,11 @@
     "frontend/tests/tradingIntel.test.mjs"
   ],
   "base_commit": "d98506dce2d84e233a13c2a76ca8545f09d79ede",
-  "result_commit": "e74bbd9",
-  "tests": "GitHub Actions Build #77 (47350376668) green for commit d95515c; frontend tests/build, backend, and Ruff passed in CI",
+  "result_commit": "e68b377",
+  "tests": "Claude local: tsc, npm test 45/45, build, backend Ruff and 61 scripts, Shadow unit tests, 38 Chromium UI checks; GitHub Actions Build #80 (47812287079) green on 968e5a5",
   "blockers": [],
-  "updated_at": "2026-12-07T11:41:52+00:00",
+  "updated_at": "2026-12-07T11:36:42+00:00",
   "claimed_at": "2026-12-04T13:57:30+00:00",
-  "completed_at": "2026-12-04T13:58:25+00:00",
-  "integrated_at": "2026-12-07T11:41:52+00:00",
-  "files_released": true
+  "completed_at": "2026-12-07T11:36:42+00:00",
+  "review_note": "Nach Review durch C nachgebessert (e68b377): Erklärung des Konzentrationsindex, Hinweis bei unbekannter Einsatzchance."
 }
