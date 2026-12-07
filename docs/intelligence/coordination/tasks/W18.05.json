@@ -17,7 +17,7 @@
   ],
   "base_commit": "bcc7dc4006684a46ad812c4f3c131aec708a96f6",
   "result_commit": "398b347557882a9b6383ff7e5576f279dc9ed486",
-  "tests": "check_w18_trade_priorities.py passed; py_compile and diff-check passed; ruff not run (not installed)",
+  "tests": "check_w18_trade_priorities.py passed; GitHub Actions Build #76 (47338389030) green, including Ruff",
   "blockers": [],
   "updated_at": "2026-12-04T11:15:09+00:00",
   "claimed_at": "2026-12-04T11:08:44+00:00",

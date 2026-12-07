@@ -189,6 +189,20 @@ def main() -> None:
         check(chains.get("horizon") == 1 and isinstance(chains.get("scenarios"), list)
               and isinstance(chains.get("excluded_targets"), list), "W17.06: read-only transfer chains returned")
 
+        trading = client.get("/api/trading-intelligence")
+        trading_body = trading.json() if trading.status_code == 200 else {}
+        check(trading.status_code == 200 and trading_body.get("contract_version") == 1
+              and trading_body.get("league_id") == "4242" and trading_body.get("shadow_only") is True,
+              f"W18.09: trading intelligence route ({trading.status_code} {trading.text[:200]})")
+        priorities = trading_body.get("trade_priorities", [])
+        non_step_targets = [target for target in targets if type(target.get("price")) is int
+                            and target["price"] > 0 and target["price"] % 10_000]
+        rounded = {row["player_id"]: row["cost"] for row in priorities}
+        check(any(rounded.get(target["player_id"]) == ((target["price"] + 9_999) // 10_000) * 10_000
+                  for target in non_step_targets),
+              "W18.09: non-step target prices are rounded up and retained in priorities")
+        check(all(row["cost"] % 10_000 == 0 for row in priorities), "W18.09: priority costs use valid bid steps")
+
         ### W15.21: squad planning over the watchlist, priorities stored per user and league
         plan = client.get("/api/squad-plan")
         check(plan.status_code == 200 and len(plan.json()["positions"]) == 4 and len(plan.json()["capital"]) == 3,

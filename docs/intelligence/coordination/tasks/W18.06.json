@@ -16,7 +16,7 @@
   ],
   "base_commit": "69b16e3f1a6a9c65fcbc7640d4b7409394dbe3ad",
   "result_commit": "be3938992d5a396c7c4aa24e661cd3d14ba04107",
-  "tests": "check_w18_exit_optimizer.py passed; py_compile and diff-check passed; ruff not run (not installed)",
+  "tests": "check_w18_exit_optimizer.py passed; GitHub Actions Build #76 (47338389030) green, including Ruff",
   "blockers": [],
   "updated_at": "2026-12-04T11:21:27+00:00",
   "claimed_at": "2026-12-04T11:16:46+00:00",

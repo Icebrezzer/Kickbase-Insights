@@ -14,7 +14,7 @@
   ],
   "base_commit": "ce1aa8fd11a7c72a5ebc6600b0a1d852beabaf17",
   "result_commit": "b4cf90d0efe3831fda9585fd41eaa519581a74fc",
-  "tests": "check_w18_portfolio_risk.py passed; py_compile and diff-check passed; ruff not run (not installed)",
+  "tests": "check_w18_portfolio_risk.py passed; GitHub Actions Build #76 (47338389030) green, including Ruff",
   "blockers": [],
   "updated_at": "2026-12-04T11:07:43+00:00",
   "claimed_at": "2026-12-04T11:05:08+00:00",

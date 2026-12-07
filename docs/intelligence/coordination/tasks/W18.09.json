@@ -1,9 +1,9 @@
 {
   "id": "W18.09",
   "title": "Abnahme M18",
-  "status": "todo",
+  "status": "in_progress",
   "owner": "gpt",
-  "agent": null,
+  "agent": "gpt",
   "gate": "M18",
   "depends_on": [
     "W18.01",
@@ -17,13 +17,15 @@
   ],
   "files": [
     "backend/api/intelligence.py",
+    "backend/tests/smoke_manager_tools.py",
     "docs/intelligence/CONTRACTS.md",
-    "docs/intelligence/STATE.md",
-    "docs/intelligence/HANDOVER_GPT.md"
+    "docs/intelligence/HANDOVER_GPT.md",
+    "docs/intelligence/STATE.md"
   ],
-  "base_commit": null,
+  "base_commit": "d95515ca854f92862a64f3095572475d161d36eb",
   "result_commit": null,
   "tests": null,
   "blockers": [],
-  "updated_at": "2026-12-04T10:47:37+00:00"
+  "updated_at": "2026-12-07T11:45:16+00:00",
+  "claimed_at": "2026-12-07T11:42:11+00:00"
 }

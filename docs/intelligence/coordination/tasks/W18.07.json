@@ -19,7 +19,7 @@
   ],
   "base_commit": "6d8860909bf2a6b9d9e0e3c35ee0b11da9bfd41e",
   "result_commit": "9740332",
-  "tests": "frontend: npm test/build NICHT ausgeführt (kein Node lokal), nur CI; neuer Test tests/tradingIntel.test.mjs",
+  "tests": "GitHub Actions Build #76 (47338389030) green for commit 3435eb5; frontend tests/build, backend, and Ruff passed in CI",
   "blockers": [],
   "updated_at": "2026-12-04T13:43:01+00:00",
   "claimed_at": "2026-12-04T12:03:11+00:00",

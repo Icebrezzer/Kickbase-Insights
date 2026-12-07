@@ -128,19 +128,21 @@ async def trading_intelligence(state: StateDep, league: LeagueDep, viewer: Viewe
                 if player is None:
                     continue
                 expectation = context.expectation(player.id, player.position, player.status, player.team_id, player.average_points)
+                position = player.position if player.position > 0 else None
                 risk_holdings.append(portfolio_risk.Holding(player.id, player.market_value, player.team_id,
-                                                            player.position, expectation.play_probability))
-                exit_holdings.append(exit_optimizer.ExitHolding(
-                    player.id, player.market_value, expectation.expected, expectation.play_probability,
-                    1 - expectation.play_probability if expectation.play_probability is not None else None,
-                    player.team_id, player.position, player.id in starters, player.id in locked,
-                ))
+                                                            position, expectation.play_probability))
+                if position is not None:
+                    exit_holdings.append(exit_optimizer.ExitHolding(
+                        player.id, player.market_value, expectation.expected, expectation.play_probability,
+                        1 - expectation.play_probability if expectation.play_probability is not None else None,
+                        player.team_id, position, player.id in starters, player.id in locked,
+                    ))
 
             opportunities = []
             for target in analysis.get("targets", []):
                 player_id = target.get("player_id")
                 price, points, probability = target.get("price"), target.get("points"), target.get("play_probability")
-                if (not player_id or type(price) is not int or price <= 0 or price % capital_allocation.UNIT
+                if (not player_id or type(price) is not int or price <= 0
                         or type(points) not in (int, float) or not math.isfinite(points) or points < 0
                         or type(probability) not in (int, float) or not math.isfinite(probability) or not 0 <= probability <= 1):
                     continue
@@ -148,7 +150,8 @@ async def trading_intelligence(state: StateDep, league: LeagueDep, viewer: Viewe
                 position = target.get("position")
                 if type(position) is not int or position < 1:
                     continue
-                candidate = capital_allocation.Candidate(player_id, price, points, probability, 1 - probability)
+                cost = ((price + capital_allocation.UNIT - 1) // capital_allocation.UNIT) * capital_allocation.UNIT
+                candidate = capital_allocation.Candidate(player_id, cost, points, probability, 1 - probability)
                 opportunities.append(trade_priorities.Opportunity(candidate, player.team_id if player else target.get("team_id"), position))
 
             fixtures = list(session.exec(select(Fixture).where(Fixture.competition_id == league.competition_id)))
