@@ -13,7 +13,7 @@ Einzelheiten je Paket stehen in `WAVE15.md`.
 - **Tests:**
   - Neu sind 19 Backend-Testskripte (`check_w15_*`) und 11 Frontend-Testdateien (Frontend-Tests 6 → 35).
   - Neu ist auch das Messwerkzeug `tools/ui-audit/perf.mjs`; `regressions.mjs` wurde erweitert.
-  - Alle stehen in der CI (`build.yml`). Der CI-Lauf nach dem Push stand beim Schreiben noch aus.
+  - Alle stehen in der CI (`build.yml`). Der CI-Lauf für `4ffc0c7` ist grün ([Lauf 47060226770](https://github.com/Icebrezzer/Kickbase-Insights/actions/runs/47060226770)): backend, frontend, postgres, ui-audit und image.
 
 ## 2. Behobene Fehler
 
@@ -116,7 +116,7 @@ Lokal im selben Container gemessen, Basis `8b35ebb` und W15 abwechselnd, Demo-Se
 
 ## 7. Offene Risiken
 
-1. **CI-Ergebnis ausstehend.** Der Push erfolgte nach Freigabe; das Ergebnis des GitHub-Actions-Laufs ist hier noch nicht eingetragen.
+1. **CI grün, aber nur einmal gelaufen.** [Lauf 47060226770](https://github.com/Icebrezzer/Kickbase-Insights/actions/runs/47060226770) für `4ffc0c7`: alle fünf Jobs erfolgreich, einschließlich der Benchmarks. Wegen der knappen Benchmark-Grenzen (Punkt 2) beweist ein einzelner grüner Lauf keine stabile Einhaltung.
 2. **Benchmark-Grenzen:** Aufholung p95 ≤ 250/500 ms und Trader-Runde liegen auf diesem Container an der Grenze, **auch für die Basis**. Ein roter CI-Lauf dort ist zuerst als Messrauschen zu prüfen (Basis-Commit gegenmessen), nicht durch Lockern der Ziele zu beheben.
 3. **Keine Validierung mit echten Daten:** keine W15-Ansicht, kein W15-Lernpfad und kein Kickbase-Verhalten bei echtem Rate-Limit wurde mit echten Daten geprüft (Regel: keine echten Transaktionen, keine realen Exporte im Repo).
 4. **W15.11 `partial`:** Die reale Lernvalidierung ist datenabhängig und nicht ausgeführt.
@@ -133,12 +133,9 @@ Lokal im selben Container gemessen, Basis `8b35ebb` und W15 abwechselnd, Demo-Se
 
 | Test | Grund |
 |---|---|
-| GitHub-Actions-Lauf (backend, frontend, postgres, ui-audit, image) | beim Schreiben noch nicht abgeschlossen |
-| `tools/ui-audit/audit.mjs` (WebKit, iPhone/iPad) | nur in CI; lokal lief `regressions.mjs` in Chromium |
 | echte Kickbase-API (Rate-Limit, Ausfälle, Saisonwechsel, Zeitumstellung live) | verboten (keine Live-Transaktionen); alles über `MockTransport`/Demo |
 | Auswertung realer Exporte (W15.07–W15.11, W15.20–W15.26) | kein realer Export in der Sitzung |
 | Lasttest mit vielen Nutzern über mehrere Prozesse | nicht vorhanden; nur Zwei-Prozess-Tests |
-| Dependency-Audit gegen das Live-Advisory-Netz | nur in CI |
 | Windows-Lauf | Linux-Container |
 
 ## 9. TrueNAS-Upgrade

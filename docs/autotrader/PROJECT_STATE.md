@@ -19,7 +19,7 @@
 - **Stand:** 29 von 30 Paketen `done`, W15.11 `partial` (die reale Lernvalidierung braucht einen Export).
   - Arbeitsliste: `WAVE15.md`.
   - Abschlussbericht mit Fehlerliste, Risiken, Performance, TrueNAS-Upgrade und Validierung mit echten Daten: `RELEASE_W15.md`.
-- **Gepusht am 03.12.2026 nach Freigabe; CI-Ergebnis ausstehend; nicht deployt.** Das Deployment ist weiter freigabepflichtig.
+- **Gepusht am 03.12.2026 nach Freigabe; CI grün ([Lauf 47060226770](https://github.com/Icebrezzer/Kickbase-Insights/actions/runs/47060226770), Commit `4ffc0c7`, Image `sha-4ffc0c7`); nicht deployt.** Das Deployment ist weiter freigabepflichtig.
   - Lokal grün: alle Backend-Suites, Shadow-Unittests, Migration, PostgreSQL 16, Frontend (35 Tests, Build) und UI-Regressionen in Chromium.
 - **Trader ohne geänderte Einstellungen:** Er handelt wie vorher, nur strenger. Die Gründe:
   - Handelslimits sind min(persönlich, hart), `CLUB_UNKNOWN`;
@@ -33,7 +33,7 @@
   - `leagueseason.transfers_synced_at`;
   - Tabelle `transfertarget`.
 - **Nächste Schritte:**
-  1. CI-Lauf des Pushs prüfen.
+  1. Freigabe für das Deployment einholen.
   2. Vorschau-Instanz auf TrueNAS (`RELEASE_W15.md` §9).
   3. Nach ≥ 2 Spieltagen Export auswerten und W15.11 abschließen.
   4. Versionsnummer: 3.1.0 (vom Auftraggeber am 03.12.2026 festgelegt).
