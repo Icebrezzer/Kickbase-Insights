@@ -5,9 +5,9 @@ AGENT: gpt
 WAVE: 18
 BRANCH: codex/intelligence-4
 BASE_SHA: 6d88609
-HEAD_SHA: d95515c + W18.09 local
+HEAD_SHA: 7d88e8c
 DONE: W18.01–08 integriert und angenommen. Read-only `/trading-intelligence`-Route ergänzt.
-TESTS: CI #76 (47338389030) und #77 (47350376668) grün; W18.09 Smoke-Test hinzugefügt, lokal wegen fehlendem FastAPI nicht ausführbar.
+TESTS: CI #76 (47338389030) und #77 (47350376668) grün; W18.09 py_compile/diff-check passed, smoke_manager_tools.py wegen fehlendem FastAPI nicht ausführbar.
 FAILED: –
 NEXT: W18.09: testen, M18 abnehmen, release-ready aktualisieren.
 CLAIMED_FILES: `backend/api/intelligence.py`, `backend/tests/smoke_manager_tools.py`, `docs/intelligence/CONTRACTS.md`, `docs/intelligence/STATE.md`, `docs/intelligence/HANDOVER_GPT.md`
