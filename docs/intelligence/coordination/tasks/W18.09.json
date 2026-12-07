@@ -1,7 +1,7 @@
 {
   "id": "W18.09",
   "title": "Abnahme M18",
-  "status": "in_progress",
+  "status": "done",
   "owner": "gpt",
   "agent": "gpt",
   "gate": "M18",
@@ -23,9 +23,12 @@
     "docs/intelligence/STATE.md"
   ],
   "base_commit": "d95515ca854f92862a64f3095572475d161d36eb",
-  "result_commit": null,
-  "tests": "py_compile and git diff --check passed; smoke_manager_tools.py attempted but not run: FastAPI missing from local Python",
+  "result_commit": "c968cb95bf26482dd71519cb952bd0352f360ba8",
+  "tests": "py_compile and diff-check passed; GitHub Actions Build #81 (47817368529) green on c968cb9; backend smoke test /api/trading-intelligence and rounded bid-step priorities passed; frontend, postgres, ui-audit, image green",
   "blockers": [],
-  "updated_at": "2026-12-07T11:49:10+00:00",
-  "claimed_at": "2026-12-07T11:42:11+00:00"
+  "updated_at": "2026-12-07T12:25:34+00:00",
+  "claimed_at": "2026-12-07T11:42:11+00:00",
+  "completed_at": "2026-12-07T12:25:33+00:00",
+  "integrated_at": "2026-12-07T12:25:34+00:00",
+  "files_released": true
 }
