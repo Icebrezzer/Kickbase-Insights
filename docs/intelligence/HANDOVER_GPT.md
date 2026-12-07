@@ -5,13 +5,13 @@ AGENT: gpt
 WAVE: 18
 BRANCH: codex/intelligence-4
 BASE_SHA: 6d88609
-HEAD_SHA: 63679ac
-DONE: W18.01–08 integriert und angenommen. Read-only `/trading-intelligence`-Route ergänzt.
-TESTS: CI #76 (47338389030) für W18.07 und #80 (47812287079) für W18.08 grün; W18.09 py_compile/diff-check passed, smoke_manager_tools.py wegen fehlendem FastAPI nicht ausführbar.
+HEAD_SHA: c968cb9
+DONE: W18.01–09 integriert und angenommen; Gate M18 bereit. `/trading-intelligence` read-only mit Backend-Smoke-Test.
+TESTS: CI #76 (47338389030), #80 (47812287079) und #81 (47817368529) grün; W18.09 Routentest und 10.000-€-Rundung bestanden.
 FAILED: –
-NEXT: W18.09: testen, M18 abnehmen, release-ready aktualisieren.
-CLAIMED_FILES: `backend/api/intelligence.py`, `backend/tests/smoke_manager_tools.py`, `docs/intelligence/CONTRACTS.md`, `docs/intelligence/STATE.md`, `docs/intelligence/HANDOVER_GPT.md`
+NEXT: Nächste freigegebene Welle gemäß Masterplan.
+CLAIMED_FILES: keine.
 CONTRACT_CHANGES: Route `/trading-intelligence` implementiert den bestehenden Shadow-Responsevertrag; rein lesend.
-BLOCKERS: FastAPI fehlt lokal, daher läuft `smoke_manager_tools.py` erst im CI. M18 noch nicht abgenommen.
-SYNC: W18.08 inkl. Nachbesserung integriert; `integration_commit` auf `63679ac` gesetzt. Kein Deployment.
+BLOCKERS: keine. M18 nicht deployed.
+SYNC: Integrationsbranch auf `c968cb9` gepusht; `release-ready --gate M18` meldet bereit.
 ```

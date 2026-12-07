@@ -29,7 +29,7 @@
 | W18.06 Exit-Optimierung | G | done | `core/exit_optimizer.py`: sichere, gegenseitig ausschließende Ersatzszenarien im Shadow-Modus (`be39389`, integriert `a6d2d70`) |
 | W18.07 Opportunity Scanner | C | done | `OpportunityScannerCard` auf der Marktseite; integriert inkl. Ruff-Fix in `3435eb5`; GitHub Actions Lauf `47338389030` grün |
 | W18.08 Marktbarometer | C | done | `MarketBarometerCard` auf der Marktseite; CI #80 (`47812287079`) grün nach UI-Nachbesserung |
-| W18.09 Abnahme M18 | I (G) | in_progress | Route `/trading-intelligence` integriert; Backend-Smoke-Test und Rundung auf 10.000-€-Gebotsschritte committed (`7d88e8c`); lokaler Lauf benötigt fehlendes FastAPI |
+| W18.09 Abnahme M18 | I (G) | done | Backend-Smoke-Test für `/trading-intelligence` und Gebotsschritt-Rundung grün in CI #81 (`47817368529`); M18 release-ready auf `c968cb9`, nicht deployed |
 
 Verbindliche Details und Dateizuständigkeiten stehen in `coordination/tasks/W18.*.json`.
 
@@ -71,4 +71,4 @@ P00.01–P00.07 `done` (`7ea3e2f`); P00.08 gemeinsame Inbox und Status in `.git/
 ## Blocker
 
 - W15.11 bleibt `partial` (realer Export fehlt), betrifft M18 nicht.
-- Kein Push von G auf `codex/intelligence-4` oder Deployment ausgeführt; W18.09 läuft lokal.
+- G-Integration auf `codex/intelligence-4` gepusht (`c968cb9`); M18 nicht deployed.
