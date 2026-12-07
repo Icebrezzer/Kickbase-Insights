@@ -1,7 +1,7 @@
 {
   "id": "W18.08",
   "title": "Marktbarometer",
-  "status": "review",
+  "status": "done",
   "owner": "claude",
   "agent": "claude",
   "gate": "M18",
@@ -19,8 +19,10 @@
   "result_commit": "e68b377",
   "tests": "Claude local: tsc, npm test 45/45, build, backend Ruff and 61 scripts, Shadow unit tests, 38 Chromium UI checks; GitHub Actions Build #80 (47812287079) green on 968e5a5",
   "blockers": [],
-  "updated_at": "2026-12-07T11:36:42+00:00",
+  "updated_at": "2026-12-07T12:08:09+00:00",
   "claimed_at": "2026-12-04T13:57:30+00:00",
   "completed_at": "2026-12-07T11:36:42+00:00",
-  "review_note": "Nach Review durch C nachgebessert (e68b377): Erklärung des Konzentrationsindex, Hinweis bei unbekannter Einsatzchance."
+  "review_note": "Nach Review durch C nachgebessert (e68b377): Erklärung des Konzentrationsindex, Hinweis bei unbekannter Einsatzchance.",
+  "integrated_at": "2026-12-07T12:08:09+00:00",
+  "files_released": true
 }
