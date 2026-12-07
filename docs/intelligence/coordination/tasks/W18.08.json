@@ -16,10 +16,11 @@
     "frontend/tests/tradingIntel.test.mjs"
   ],
   "base_commit": "d98506dce2d84e233a13c2a76ca8545f09d79ede",
-  "result_commit": "e74bbd9",
-  "tests": "frontend: npm test/build NICHT lokal ausgeführt (kein Node), nur CI; tradingIntel.test.mjs erweitert",
+  "result_commit": "e68b377",
+  "tests": "lokal ausgeführt 07.12.2026: frontend tsc -b, npm test 45/45 (tradingIntel.test.mjs +1 Test), npm run build; backend ruff, 61 Skripte check_*/smoke_* grün, Shadow-Unittests; UI-Regressionen 38 Screens/0 Fehler (Chromium); Demo: GET /trading-intelligence für Liga 4242 und 4343 gegen die Karte geprüft, Desktop und iPhone 13 ohne Überlauf. Nicht ausgeführt: audit.mjs (WebKit) nur in CI; kein Backend-Test der Route (gehört zu W18.09).",
   "blockers": [],
-  "updated_at": "2026-12-04T13:58:25+00:00",
+  "updated_at": "2026-12-07T11:36:42+00:00",
   "claimed_at": "2026-12-04T13:57:30+00:00",
-  "completed_at": "2026-12-04T13:58:25+00:00"
+  "completed_at": "2026-12-07T11:36:42+00:00",
+  "review_note": "Nach Review durch C nachgebessert (e68b377): Erklärung des Konzentrationsindex, Hinweis bei unbekannter Einsatzchance. Status bleibt review; agents.py kennt keinen Übergang review -> in_progress."
 }
