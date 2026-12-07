@@ -3,7 +3,7 @@ import { notAvailable, useTradingIntelligence, type Concentration, type TradingI
 import { Card, CardHeader, QueryState, StateNote, Stat } from "@/components/ui"
 import { compactMoney } from "@/lib/format"
 import { position } from "@/lib/kickbase"
-import { hhiText, percentText, PHASE_LABEL, phaseDetail } from "@/lib/tradingIntel"
+import { HHI_HINT, hhiText, percentText, PHASE_LABEL, phaseDetail, playChanceHint } from "@/lib/tradingIntel"
 
 const GROUPS_SHOWN = 3
 
@@ -43,7 +43,7 @@ function BarometerView({ intel }: { intel: TradingIntelligence }) {
           hint={phase.evidence === "computed" ? phaseDetail(phase) : "Spielplan unbekannt"} className="col-span-2" />
         <Stat label="Kaderwert" value={known ? compactMoney(risk.market_value) : "–"} hint={`${risk.holdings} Spieler`} />
         <Stat label="Einsatzchance" value={percentText(risk.availability.known_value_weighted_play_probability)}
-          hint="nach Marktwert gewichtet" />
+          hint={playChanceHint(risk.availability.unknown_probability_value_share)} />
       </section>
 
       {known ? (
@@ -58,6 +58,7 @@ function BarometerView({ intel }: { intel: TradingIntelligence }) {
             {percentText(risk.availability.low_probability_value_share)} · ohne bekannte Einsatzchance:{" "}
             {percentText(risk.availability.unknown_probability_value_share)}
           </p>
+          <p className="text-xs text-muted">{HHI_HINT}</p>
         </>
       ) : (
         <p className="text-xs text-muted">Kaderwert unbekannt, die Konzentration lässt sich nicht berechnen.</p>

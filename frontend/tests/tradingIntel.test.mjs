@@ -34,3 +34,11 @@ test("W18.08: market phase and concentration texts", async () => {
   assert.equal(hhiText(null), "–")
   assert.equal(hhiText(0.1348), "0,13")
 })
+
+test("W18.08: the play chance says when unknown players are left out", async () => {
+  const { HHI_HINT, playChanceHint } = await import("../src/lib/tradingIntel.ts")
+  assert.equal(playChanceHint(0), "nach Marktwert gewichtet")
+  assert.equal(playChanceHint(null), "nach Marktwert gewichtet")
+  assert.equal(playChanceHint(0.12), "nach Marktwert gewichtet, nur Spieler mit bekannter Chance")
+  assert.match(HHI_HINT, /0 = breit gestreut, 1 = /)
+})

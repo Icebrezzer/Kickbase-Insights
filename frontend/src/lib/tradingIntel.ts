@@ -80,6 +80,14 @@ export function phaseDetail(phase: PhaseCounts): string {
   return parts.length ? parts.join(" · ") : "Spielplan unbekannt"
 }
 
+/** What the concentration index means, said once under the groups */
+export const HHI_HINT = "Konzentration: 0 = breit gestreut, 1 = der ganze Wert in einer Gruppe."
+
+/** The value-weighted play chance counts only players whose chance is known; then it says so */
+export function playChanceHint(unknownShare: number | null | undefined): string {
+  return unknownShare != null && unknownShare > 0 ? "nach Marktwert gewichtet, nur Spieler mit bekannter Chance" : "nach Marktwert gewichtet"
+}
+
 /** Concentration index 0..1 (HHI) as a number with two digits, unknown as a dash */
 export function hhiText(value: number | null): string {
   return value == null ? "–" : value.toFixed(2).replace(".", ",")
