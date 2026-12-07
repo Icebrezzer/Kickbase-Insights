@@ -4,7 +4,7 @@
 
 ## Kurzfassung
 
-- Wellen 1–13 sind umgesetzt. Welle 6 (ChatGPT/Codex, E03.03–E03.09) ist seit `5eaf06b` in diesem Branch zusammengeführt und mit `c39f4fc` abgeschlossen.
+- Wellen 1–13 sind umgesetzt, dazu die Audit-Welle 14 und Welle 15 (Manager Intelligence & UX), siehe unten. Welle 6 (ChatGPT/Codex, E03.03–E03.09) ist seit `5eaf06b` in diesem Branch zusammengeführt und mit `c39f4fc` abgeschlossen.
 - **Ohne geänderte Einstellungen handelt der Trader wie 2.0.**
   - Jede neue Handelslogik steht hinter einem Feature Flag (Standard `off`) oder ist eine Option, die nur vorsichtiger macht.
   - Geprüft wurde das je Welle mit einem Vergleich der geplanten Aktionen zum selben Zeitpunkt, zuletzt vor und nach dem Merge von Welle 6.
@@ -68,6 +68,7 @@
 | 12 | E10.01–E10.07 adaptives Lernen, E06.01 variable Haltedauer | `learning_confidence`, `bounded_learning`, `variable_hold`; Server-Schalter Walk-Forward | ✅ `a66e862` |
 | 13 | E07.03–E07.05 Auktionen, E11.02–E11.08 Qualitätssicherung (E11.01 teilweise) | `marginal_bid` | ✅ `a66e862` (PostgreSQL-Job grün) |
 | UI 2 | E02.09 Teil 2, E04.11 Teil 2, E09.07, E10.08 | – (Oberfläche) | ✅ `a66e862` (Build, Tests, ui-audit) |
+| 15 | W15.01–W15.30 (W15.11 teilweise), Details `WAVE15.md`, `RELEASE_W15.md` | `transfer_combinations`, `capital_efficiency`, `exit_strategies`, `strategy_health` (nur Anzeige) | ✅ `4ffc0c7`, `84514ff` |
 
 **Welle 6, Abschluss durch Claude (29.11.2026):**
 - Merge der vollständigen Commitfolge (`5eaf06b`).
@@ -95,12 +96,12 @@
 |---|---|---|
 | Oberfläche | – (Teil 2 umgesetzt, Abnahme über CI und ui-audit) | Formular, Regeln, Versionsvergleich, Finanzen, Schattenportfolios, Lernen, Gegner und Zeitpunkte |
 | Finanzierung, Rest | E04.02 (P2, laut Daten derzeit ohne Nutzen), E04.09 Teil 2 | E04.07 Teil 2 ist seit Welle 9 über Regeln abgedeckt |
-| Kader | E05.04, E05.06, E05.07 | Upgrade-Watchlist, adaptive Ersatzbank, erweiterte Bewertung (Rollen seit Welle 10) |
-| Trading | E06.04–E06.07 | Haltedauer aus Schattendaten, Ausstiegsstrategien, Rendite je Kapital und Zeit (Rotation seit Welle 10) |
-| Qualität | E11.01 (Snapshot-Backtest ganzer Strategien) | braucht gesammelte Snapshots |
-| Strategie | E08.04, E08.05, E02.10 | Regelwerk, Vorlagen und Regel-Editor stehen (Welle 9, Oberfläche Teil 2) |
+| Kader | E05.04, E05.06, E05.07 | E05.04 Upgrade-Ziele mit Finanzierungsplan: W15.21 zeigt Transferziele mit Priorität und Kapitalbedarf, der Finanzierungsplan fehlt. E05.06 adaptive Ersatzbank: offen. E05.07 Gewichte aus dem Schema mit Kalibrierung: offen; W15.20 ist nur eine Anzeige-Bewertung (Rollen seit Welle 10) |
+| Trading | E06.04–E06.07 | E06.04 echte Verkaufsquoten auswerten: offen. E06.05 Ausstiegsparameter aus dem Schema je Rolle: offen; W15.25 zeigt die Ausstiegspläne nur an (Flag `exit_strategies`). E06.06 Rendite je Kapital und Zeit: teilweise, W15.24 zeigt sie je offener Position (Flag `capital_efficiency`), je Strategie und im Export fehlt sie. E06.07 portfolioübergreifende Priorisierung: offen (Rotation seit Welle 10) |
+| Qualität | E11.01 (Snapshot-Backtest ganzer Strategien), W15.11 (reale Lernvalidierung) | beide brauchen gesammelte Snapshots bzw. einen realen Export |
+| Strategie | E08.04, E08.05, E02.10 | E08.04 hängt an E06.07, E08.05 an E10.03; E02.10 (feste Regeln einzeln konfigurierbar) ist `todo`. Regelwerk, Vorlagen und Regel-Editor stehen (Welle 9, Oberfläche Teil 2) |
 | Trading, Haltedauer | – | variable Haltedauer seit Welle 12; aus Schattendaten erst, wenn Snapshots gesammelt sind |
-| Abschluss-QS | KI-29 | seltener Start-Wettlauf im Smoke-Test; PostgreSQL-Job informativ bis mehrmals grün |
+| Abschluss-QS | KI-25 | Keine Freigabe für unbeaufsichtigten Live-Betrieb und mehrere Replikate. Der PostgreSQL-Job ist noch informativ (`continue-on-error`), lief aber in beiden W15-Läufen grün; ihn blockierend zu schalten, ist eine eigene Entscheidung. KI-29 ist behoben (W14.21 `434ebb4`) |
 
 ## Offene Entscheidungen beim Auftraggeber
 
