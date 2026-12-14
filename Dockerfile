@@ -47,7 +47,7 @@ USER kbi
 VOLUME /data
 EXPOSE 8000
 
-HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 CMD ["python", "main.py", "healthcheck"]
+HEALTHCHECK --interval=20s --timeout=5s --start-period=60s --retries=3 CMD ["python", "main.py", "healthcheck"]
 
 ### Set entrypoint
 CMD ["python", "main.py", "start"]

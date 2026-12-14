@@ -37,6 +37,8 @@ jobs:
           python ../tools/autotrader/check_dependency_audit_test.py
       - name: Lint the backend
         run: ruff check --extend-ignore E501 .
+      - name: Standalone health probe
+        run: python tests/check_healthcheck.py
       - name: Unit checks of the manager formulas
         run: python tests/check_coach.py
       - name: Autotrader decisions
@@ -325,13 +327,13 @@ jobs:
             type=raw,value=latest,enable={{is_default_branch}}
             type=ref,event=branch
             type=sha,format=short
-      - name: Build and push
+      - name: Build local image
         uses: docker/build-push-action@v6
         with:
           context: .
           platforms: linux/amd64
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
+          load: true
+          tags: kbi:smoke
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
             VERSION=3.1.0-mgr.${{ github.run_number }}
@@ -339,3 +341,25 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+
+      - name: Docker smoke test before publication
+        run: |
+          set -eu
+          docker run -d --name kbi-smoke --network none -e KBI_DEMO=true -e KBI_API__PORT=8123 kbi:smoke
+          trap 'docker logs --tail 40 kbi-smoke; docker rm -fv kbi-smoke' EXIT
+          for i in {1..60}; do
+            status=$(docker inspect -f '{{.State.Health.Status}}' kbi-smoke)
+            if [ "$status" = healthy ]; then break; fi
+            sleep 2
+          done
+          test "$status" = healthy
+          time docker exec kbi-smoke python -S main.py healthcheck
+          if docker exec -e KBI_API__PORT=8124 kbi-smoke python main.py healthcheck; then exit 1; fi
+      - name: Publish tested image
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          while IFS= read -r tag; do
+            docker tag kbi:smoke "$tag"
+            docker push "$tag"
+          done <<< "$TAGS"

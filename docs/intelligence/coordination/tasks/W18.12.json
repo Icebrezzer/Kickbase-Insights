@@ -1,0 +1,23 @@
+{
+  "id": "W18.12",
+  "title": "P0 Healthcheck und Docker-Smoke",
+  "status": "claimed",
+  "owner": "gpt",
+  "agent": "gpt",
+  "gate": null,
+  "depends_on": [],
+  "files": [
+    ".github/workflows/build.yml",
+    "CHANGELOG.md",
+    "Dockerfile",
+    "backend/core/config.py",
+    "backend/main.py",
+    "backend/tests/check_healthcheck.py"
+  ],
+  "base_commit": "ed4167e57d6603a387c9e08632265ba8901d913a",
+  "result_commit": null,
+  "tests": null,
+  "blockers": [],
+  "updated_at": "2026-12-14T20:40:59+00:00",
+  "claimed_at": "2026-12-14T20:40:59+00:00"
+}

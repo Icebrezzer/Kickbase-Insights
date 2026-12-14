@@ -2,6 +2,10 @@
 
 Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Auto-Trader-3.0-Einträge nennen die Paket-ID (`docs/autotrader/workpackages/`). Frühere Stände: `AUTOTRADER_RELEASE.md` (Auto-Trader 2.0) und `AUDIT-2026-11-25.md`.
 
+## 14.12.2026 · P0 · Docker-Healthcheck
+
+- Der lokale HTTP-Test verwendet nur die Python-Standardbibliothek und zwei Sekunden Verbindungs- und Lesetimeout. Docker lässt fünf Sekunden und 60 Sekunden Anlaufzeit zu. CI prüft das Image im isolierten Demo-Modus vor dem Push. Keine Datenbankänderung.
+
 ## [Unveröffentlicht] – Kickbase Insights 4.0
 
 ### Welle 18 – Trading Intelligence (Details: `docs/intelligence/`)

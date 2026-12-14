@@ -12,10 +12,8 @@ from pathlib import Path
 from typing import Annotated, Any
 from zoneinfo import ZoneInfo
 
-from croniter import croniter
 from pydantic import BaseModel, BeforeValidator, SecretStr, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
-from sqlalchemy.engine import URL
 
 from core.version import __version__
 
@@ -90,6 +88,8 @@ class DatabaseSettings(BaseModel):
         if self.url:
             return self.url
         if self.host:
+            from sqlalchemy.engine import URL
+
             return URL.create(
                 "postgresql+psycopg",
                 username=self.username,
@@ -132,6 +132,8 @@ class SyncSettings(BaseModel):
     @field_validator("schedule")
     @classmethod
     def _valid_cron(cls, value: str) -> str:
+        from croniter import croniter
+
         if not croniter.is_valid(value):
             raise ValueError(f"'{value}' is not a valid cron expression")
         return value
