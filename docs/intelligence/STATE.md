@@ -2,6 +2,10 @@
 
 **Aktualisiert:** 07.12.2026 · **Welle:** 18 · **Integrator:** G · **Integrationsbranch:** `codex/intelligence-4` · **M17-Release-Kandidat:** `965c352` (CI grün, nicht deployed)
 
+## W18.10 · 14.12.2026 · lokal im Review
+
+`9d6a45d` ergänzt Positionsbedarf, Kaufgründe und Navigation. Demo-Markt vollständig (18/18 IDs), Live-Abgleich wegen HTTP 429 offen. Keine Änderung der Handelsausführung. Kein Deployment.
+
 ## Welle 17 – Squad Intelligence
 
 | Paket | Zuständig | Status | Notiz |

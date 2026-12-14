@@ -135,3 +135,7 @@ Concentration = { hhi: number|null, top_share: number|null, known_value_share: n
 ```
 
 All money values are whole euros; candidate costs are rounded up to the next 10,000 € bid step before simulation. Probabilities, shares and HHI values are in `[0, 1]`; expected points and efficiency are numeric. Unavailable inputs stay `null` and never become zero. `names` can omit unknown names; clients fall back to `player_id`. Exit options are mutually exclusive single-player scenarios; only one option is marked `selected`. `GET /trading-intelligence` is implemented in `api/intelligence.py` on the integration branch. It is read-only: it does not place, persist, or modify bids or sales, and the trader never consumes these priorities.
+
+## W18.10 · Kaufplaner
+
+`GET /api/planner/buys` ergänzt je Option `starter` (bool), `replaces` (Liste der Namen bisheriger Starter) und `formation` (neue Formation oder null). Vergleich jeweils einzeln gegen die beste verfügbare Elf. `pointsGain` enthält nur die erwartete Punktedifferenz ohne Platzbonus. Blockaden bleiben separat.
