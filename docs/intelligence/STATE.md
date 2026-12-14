@@ -2,6 +2,12 @@
 
 **Aktualisiert:** 07.12.2026 · **Welle:** 18 · **Integrator:** G · **Integrationsbranch:** `codex/intelligence-4` · **M17-Release-Kandidat:** `965c352` (CI grün, nicht deployed)
 
+## W18.11 · 14.12.2026 · lokal im Review
+
+`3c53e5c` koppelt Platzverkäufe mit dem Folgegebot. Die Risikoprüfung verwirft bei Ablehnung beide Schritte und prüft nachfolgende Aktionen erneut. Nach einem bestätigten Verkauf wird nur das verknüpfte Gebot unter neuer Sperre und mit frischen Daten erneut geprüft. Ein Zuschlag ist weiterhin ungewiss.
+
+Marktbeobachtung und Trader übernehmen neue Angebote vor dem Vollsync. Vergleichsprognosen bleiben rein informativ. Das Reserve-Szenario unter Auto-Trader → Strategie → Konfiguration verändert keine aktiven Werte. Keine Migration und kein Deployment.
+
 ## W18.10 · 14.12.2026 · lokal im Review
 
 `9d6a45d` ergänzt Positionsbedarf, Kaufgründe und Navigation. Demo-Markt vollständig (18/18 IDs), Live-Abgleich wegen HTTP 429 offen. Keine Änderung der Handelsausführung. Kein Deployment.

@@ -139,3 +139,10 @@ All money values are whole euros; candidate costs are rounded up to the next 10,
 ## W18.10 · Kaufplaner
 
 `GET /api/planner/buys` ergänzt je Option `starter` (bool), `replaces` (Liste der Namen bisheriger Starter) und `formation` (neue Formation oder null). Vergleich jeweils einzeln gegen die beste verfügbare Elf. `pointsGain` enthält nur die erwartete Punktedifferenz ohne Platzbonus. Blockaden bleiben separat.
+
+## W18.11 · Markt und Trader
+
+- `/market` liefert je Angebot `marketCheckedAt` und `historyPending`. Die Zeit bezieht sich auf den Markt, andere Daten können älter sein.
+- `/automation/trader` ergänzt `awaitingResult` bei abgelaufenen offenen Geboten mit bekanntem Auktionsende.
+- `/automation/trader/dashboard` ergänzt `stats.trading_result` und `stats.squad_result` für bekannte Verkaufsergebnisse. Kandidaten enthalten optional `expires_at`, `chain` und `shadow_estimate`. Die Vergleichsprognose verwendet mindestens 30 Beobachtungen je Liga, Preisklasse, Richtung und Horizont aus den letzten 30 Marktwerttagen. Sie steuert keine Gebote.
+- Risikocodes für gekoppelte Aktionen sind TARGET_MISSING, TARGET_BLOCKED und SALE_BLOCKED. CHAIN_COST bezeichnet eine unzureichende Marge nach Wechselkosten.
