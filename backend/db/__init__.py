@@ -5,6 +5,8 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import sqlite3
+import threading
 import time
 import zlib
 from collections.abc import Iterator
@@ -27,6 +29,29 @@ except ImportError: # Windows, where the app is only developed
 log = logging.getLogger(__name__)
 
 
+SQLITE_WAIT_MS = 5000
+_metrics_lock = threading.Lock()
+_counts = {"sqlite_locks": 0, "touch_deferred": 0, "trade_write_retries": 0, "slow_writes": 0}
+
+
+def count_db_event(key: str) -> int:
+    with _metrics_lock:
+        _counts[key] += 1
+        return _counts[key]
+
+
+def db_metrics() -> dict:
+    with _metrics_lock:
+        return _counts.copy()
+
+
+def sqlite_busy(error: Exception) -> bool:
+    cause = getattr(error, "orig", error)
+    return isinstance(cause, sqlite3.OperationalError) and (
+        getattr(cause, "sqlite_errorcode", 0) & 255
+    ) in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED)
+
+
 def create_db_engine(url: str) -> Engine:
     if url.startswith("sqlite"):
         in_memory = ":memory:" in url or url == "sqlite://"
@@ -34,7 +59,7 @@ def create_db_engine(url: str) -> Engine:
             Path(url.split("///", 1)[1]).parent.mkdir(parents=True, exist_ok=True)
         engine = create_engine(
             url,
-            connect_args={"check_same_thread": False},
+            connect_args={"check_same_thread": False, "timeout": SQLITE_WAIT_MS / 1000},
             ### An in-memory database exists per connection, so every thread has to share one
             poolclass=StaticPool if in_memory else None,
         )
@@ -46,6 +71,23 @@ def create_db_engine(url: str) -> Engine:
             cursor.execute("PRAGMA journal_mode=WAL")
             cursor.execute("PRAGMA synchronous=NORMAL")
             cursor.close()
+
+        @event.listens_for(engine, "handle_error")
+        def _contention(context):
+            if sqlite_busy(context.original_exception):
+                count_db_event("sqlite_locks")
+
+        @event.listens_for(engine, "before_cursor_execute")
+        def _write_started(conn, cursor, statement, params, context, many):
+            if "write_start" not in conn.info and statement.lstrip().upper().startswith(("INSERT", "UPDATE", "DELETE", "REPLACE")):
+                conn.info["write_start"] = (time.monotonic(), statement.split()[0].upper())
+
+        @event.listens_for(engine, "checkin")
+        def _write_finished(connection, record):
+            started = record.info.pop("write_start", None)
+            if started and (elapsed := time.monotonic() - started[0]) >= 1:
+                count_db_event("slow_writes")
+                log.warning("SQLite %s to connection return %.3fs (includes lock wait)", started[1], elapsed)
 
         return engine
 

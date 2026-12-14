@@ -1,7 +1,7 @@
 {
   "id": "W18.12",
   "title": "P0 Healthcheck und Docker-Smoke",
-  "status": "claimed",
+  "status": "review",
   "owner": "gpt",
   "agent": "gpt",
   "gate": null,
@@ -15,9 +15,10 @@
     "backend/tests/check_healthcheck.py"
   ],
   "base_commit": "ed4167e57d6603a387c9e08632265ba8901d913a",
-  "result_commit": null,
-  "tests": null,
+  "result_commit": "ec630aeefccca2e4b4bb748d6c5805442a1d9ab9",
+  "tests": "CLI 8 Fälle und Ruff erfolgreich. Docker über CI, kein Production-Zugriff.",
   "blockers": [],
-  "updated_at": "2026-12-14T20:40:59+00:00",
-  "claimed_at": "2026-12-14T20:40:59+00:00"
+  "updated_at": "2026-12-14T20:42:07+00:00",
+  "claimed_at": "2026-12-14T20:40:59+00:00",
+  "completed_at": "2026-12-14T20:42:07+00:00"
 }

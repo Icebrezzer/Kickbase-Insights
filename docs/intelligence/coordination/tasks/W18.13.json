@@ -1,0 +1,23 @@
+{
+  "id": "W18.13",
+  "title": "P1 SQLite contention und sichere Verbuchung",
+  "status": "claimed",
+  "owner": "gpt",
+  "agent": "gpt",
+  "gate": null,
+  "depends_on": [],
+  "files": [
+    ".github/workflows/build.yml",
+    "CHANGELOG.md",
+    "backend/auth/accounts.py",
+    "backend/db/__init__.py",
+    "backend/sync/trader.py",
+    "backend/tests/check_sqlite_contention.py"
+  ],
+  "base_commit": "ec630aeefccca2e4b4bb748d6c5805442a1d9ab9",
+  "result_commit": null,
+  "tests": null,
+  "blockers": [],
+  "updated_at": "2026-12-14T20:46:30+00:00",
+  "claimed_at": "2026-12-14T20:46:30+00:00"
+}

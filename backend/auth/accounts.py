@@ -10,16 +10,19 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import threading
 from collections import Counter, defaultdict, deque
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from sqlalchemy import Engine, delete, update
+from sqlalchemy.exc import OperationalError
 from sqlmodel import Session, select
 
 from auth.security import TokenCipher, hash_session_token, new_session_token
 from core.config import Settings
+from db import count_db_event, sqlite_busy
 from db.models import League, User, UserLeague, UserSession, utcnow
 from kickbase import KickbaseAuthError, KickbaseClient, KickbaseError, KickbaseHttp
 from kickbase import models as kb
@@ -130,6 +133,7 @@ class Accounts:
         ### The leagues the account from the environment keeps synced. Its memberships stay complete:
         ### when it is also somebody's own account, they still see all their leagues.
         self.service_league_ids: set[str] = set()
+        self._touch_lock = threading.Lock()
         self._session_clients: dict[str, KickbaseClient] = {}
 
         kickbase = settings.kickbase
@@ -275,41 +279,60 @@ class Accounts:
             session.exec(delete(UserSession).where(UserSession.id == session_id))
             session.commit()
 
+    def _touch(self, session_id: str, now: datetime) -> bool:
+        # Never upgrade the authentication read transaction. SQLite has one writer.
+        sqlite = self.engine.dialect.name == "sqlite"
+        if sqlite and not self._touch_lock.acquire(blocking=False):
+            return False
+        try:
+            with self.engine.connect() as conn:
+                timeout = conn.exec_driver_sql("PRAGMA busy_timeout").scalar_one() if sqlite else None
+                try:
+                    if sqlite:
+                        conn.exec_driver_sql("PRAGMA busy_timeout=50")
+                    result = conn.execute(update(UserSession).where(
+                        UserSession.id == session_id, UserSession.last_seen_at < now - TOUCH_INTERVAL,
+                        UserSession.expires_at > now, UserSession.token_expires_at > now,
+                    ).values(last_seen_at=now))
+                    conn.commit()
+                    return result.rowcount == 1
+                finally:
+                    conn.rollback()
+                    if sqlite:
+                        conn.exec_driver_sql(f"PRAGMA busy_timeout={int(timeout)}")
+        except OperationalError as error:
+            n = count_db_event("touch_deferred")
+            if n == 1 or n % 100 == 0 or not sqlite_busy(error):
+                log.warning("Session touch deferred (count=%d, busy=%s, cause=%s)", n, sqlite_busy(error), type(error.orig).__name__)
+            return False
+        finally:
+            if sqlite:
+                self._touch_lock.release()
+
     def resolve(self, cookie: str) -> Viewer | None:
-        """The viewer behind a session cookie, None if the session is unknown or over."""
+        """Read failures propagate. Only the optional last-seen write may fail."""
         session_id = hash_session_token(cookie)
         now = utcnow()
         with Session(self.engine) as session:
             row = session.get(UserSession, session_id)
-            if row is None:
-                return None
-            if row.expires_at <= now or row.token_expires_at <= now:
-                session.delete(row)
-                session.commit()
+            if row is None or min(row.expires_at, row.token_expires_at) <= now:
+                self._session_clients.pop(session_id, None)
+                return None  # prune_sessions handles disk cleanup outside the request.
+            unused = now - row.last_seen_at
+            if unused <= TOUCH_INTERVAL:
+                return self._viewer(session, row.user_id, session_id)
+
+        touched = self._touch(session_id, now)
+        # Re-read after the separate write, including a concurrent logout or expiry.
+        with Session(self.engine) as session:
+            row = session.get(UserSession, session_id)
+            if row is None or min(row.expires_at, row.token_expires_at) <= utcnow():
                 self._session_clients.pop(session_id, None)
                 return None
-            unused = now - row.last_seen_at
-            touched = False
-            if unused > TOUCH_INTERVAL:
-                ### Opening the app sends several requests at once. The condition lets only the first
-                ### of them move last_seen_at on, so a visit is logged once
-                touched = (
-                    session.execute(
-                        update(UserSession)
-                        .where(UserSession.id == session_id, UserSession.last_seen_at < now - TOUCH_INTERVAL)
-                        .values(last_seen_at=now)
-                    ).rowcount
-                    == 1
-                )
-                session.commit()
             viewer = self._viewer(session, row.user_id, session_id)
             if viewer is not None and touched and unused > VISIT_GAP:
-                log.info(
-                    "%s logged in with their session (%d leagues, session from %s)",
-                    viewer.name,
-                    len(viewer.league_ids),
-                    row.created_at.date().isoformat(),
-                )
+                log.info("%s logged in with their session (%d leagues, session from %s)",
+                         viewer.name, len(viewer.league_ids), row.created_at.date().isoformat())
             return viewer
 
     def _viewer(self, session: Session, user_id: str, session_id: str) -> Viewer | None:

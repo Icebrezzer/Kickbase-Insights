@@ -37,6 +37,7 @@ from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
 from sqlalchemy import case, func, tuple_
+from sqlalchemy.exc import OperationalError
 from sqlmodel import Session, delete, select
 
 from api.context import load_context
@@ -58,7 +59,7 @@ from core import reasons as rc
 from core import rules as strategy_rules
 from core import shadow_intelligence as si
 from core import trader as t
-from db import exclusive, hold, trade_lock_name
+from db import count_db_event, exclusive, hold, sqlite_busy, trade_lock_name
 from db.models import (
     AutomationEvent,
     DecisionSnapshot,
@@ -453,6 +454,8 @@ class TraderService:
             self.automation.record(user_id, league.id, "trader", f"{action.name}: Prüfung vor dem {_verb(action)} fehlgeschlagen – {e}", ok=False, details={"api_error": True})
             return "failed"
         entry_id = await asyncio.to_thread(self._log_intent, league, user_id, action)
+        if entry_id is None:
+            return "skipped"
         try:
             if action.kind == "sell":
                 await client.sell_to_kickbase(league.id, action.player_id)
@@ -477,14 +480,31 @@ class TraderService:
             except KickbaseError as e:
                 log.info("Balance after a sale not read: %s", e)
             received = after - before if after is not None and before is not None else None
-            await asyncio.to_thread(self._finish_sale, league, user_id, entry_id, action, received)
+            if not await self._persist_result(self._finish_sale, league, user_id, entry_id, action, received):
+                return "unknown"
             message = f"{action.name} verkauft ({action.reason})" + (f" für {received / 1e6:.2f} Mio. €" if received else ", Erlös unbekannt")
         else:
-            await asyncio.to_thread(self._finish_entry, entry_id, "open")
+            if not await self._persist_result(self._finish_entry, entry_id, "open"):
+                return "unknown"
             message = f"Gebot {action.price / 1e6:.2f} Mio. € für {action.name} ({action.reason})"
         self.automation.record(user_id, league.id, "trader", message, details={"player_id": action.player_id, "purpose": action.purpose})
         await self._push(user_id, "Autotrader", message, f"trader-{league.id}")
         return "done"
+
+    async def _persist_result(self, write, *args) -> bool:
+        # Retry only the guarded local transition, never a request to Kickbase.
+        for attempt in range(2):
+            try:
+                await asyncio.to_thread(write, *args)
+                return True
+            except OperationalError as error:
+                if not sqlite_busy(error):
+                    raise
+                if not attempt:
+                    count_db_event("trade_write_retries")
+                    await asyncio.sleep(0.1)
+        log.error("SQLite busy after confirmed trade (%s). Durable intent left for reconciliation", write.__name__)
+        return False
 
     async def _still_open(self, league: League, client: KickbaseClient, player_id: str, original: tuple = ()) -> bool:
         market = await client.market(league.id)
@@ -534,7 +554,7 @@ class TraderService:
     def _settle(self, league: League, user_id: str, squad: kb.ManagerSquad, market: kb.Market, now: datetime) -> None:
         listed = {p.id: p for p in market.players}
         owned = {p.id: p for p in squad.players}
-        with Session(self.engine) as session:
+        with self._learning(), Session(self.engine) as session:
             ### Calls whose outcome was not confirmed (timeout, server error, restart): Kickbase decides
             for entry in session.exec(
                 select(TradeLog).where(TradeLog.user_id == user_id, TradeLog.league_id == league.id, TradeLog.status.in_(t.UNSETTLED))
@@ -572,7 +592,7 @@ class TraderService:
             if not rows:
                 session.commit()
                 return
-            with self._learning():
+            with session.no_autoflush:
                 base, local = self._load_states(session, user_id, league.id)
                 for entry in rows:
                     ### W15.04: only the listing the bid was placed on; a relisting of the player means it ended
@@ -628,6 +648,8 @@ class TraderService:
     def _save_state(self, session: Session, state: t.Learned, key: str) -> None:
         row = session.get(ModelState, key) or ModelState(key=key)
         data = state.dump()
+        if row.data == data:
+            return
         record_version(session, key, row.data, data) # E10.06
         row.data = data
         row.updated_at = utcnow()
@@ -675,8 +697,10 @@ class TraderService:
         """Paper purchases: would the bid have won (the transfer shows the winner's price), and what
         was the player worth PROFIT_HOLD updates later. Paper sales: how the player moved afterwards."""
         listed = {p.id for p in market.players}
-        with Session(self.engine) as session:
-            session.exec(delete(ShadowTrade).where(ShadowTrade.resolved_at < now - SHADOW_KEEP))
+        with self._learning(), Session(self.engine) as session:
+            cutoff = now - SHADOW_KEEP
+            if session.exec(select(ShadowTrade.id).where(ShadowTrade.resolved_at < cutoff).limit(1)).first() is not None:
+                session.exec(delete(ShadowTrade).where(ShadowTrade.resolved_at < cutoff))
             rows = session.exec(
                 select(ShadowTrade).where(ShadowTrade.league_id == league.id, ShadowTrade.status.in_(["watching", "holding"]))
             ).all()
@@ -690,7 +714,7 @@ class TraderService:
                     )
                 ).all()
             )
-            with self._learning(): # Read, learn and write without another round in between
+            with session.no_autoflush:
                 models = {uid: self._load_states(session, uid, league.id) for uid in {s.user_id for s in rows}}
                 ### Each paper trade with the sale ratio of the user whose trader started it (the default
                 ### for paper trades without an owner)
@@ -1877,9 +1901,18 @@ class TraderService:
             )
             session.commit()
 
-    def _log_intent(self, league: League, user_id: str, action: Action) -> int:
+    def _log_intent(self, league: League, user_id: str, action: Action) -> int | None:
         """Stored before the call: whatever happens next, the entry exists and is settled later."""
         with Session(self.engine) as session:
+            # Called under the cross-process trade lease, before the external write.
+            states = (*t.UNSETTLED, "open") if action.kind == "bid" else t.UNSETTLED
+            existing = session.exec(select(TradeLog.id).where(
+                TradeLog.user_id == user_id, TradeLog.league_id == league.id,
+                TradeLog.player_id == action.player_id, TradeLog.kind == action.kind,
+                TradeLog.status.in_(states),
+            ).limit(1)).first()
+            if existing is not None:
+                return None
             entry = TradeLog(
                 user_id=user_id, league_id=league.id, player_id=action.player_id, kind=action.kind, purpose=action.purpose,
                 status="pending", price=action.price, market_value=action.market_value, points_gain=action.points_gain,
@@ -1894,7 +1927,7 @@ class TraderService:
     def _finish_entry(self, entry_id: int, status: str, error: str | None = None) -> None:
         with Session(self.engine) as session:
             entry = session.get(TradeLog, entry_id)
-            if entry is None:
+            if entry is None or entry.status != "pending":
                 return
             entry.status = status
             if status == "failed":
@@ -1908,8 +1941,10 @@ class TraderService:
         """A confirmed sale. Profit only from known numbers: the proceeds Kickbase booked and the
         purchase price of this ownership (the won bid after the player's last sale, else the price the
         squad showed before the sale). Unknown stays unknown, never 0 €."""
-        with Session(self.engine) as session:
+        with self._learning(), Session(self.engine) as session:
             entry = session.get(TradeLog, entry_id)
+            if entry is None or entry.status != "pending":
+                return
             last_sale = session.exec(
                 select(TradeLog.at).where(
                     TradeLog.user_id == user_id, TradeLog.league_id == league.id, TradeLog.player_id == action.player_id,
@@ -1925,15 +1960,13 @@ class TraderService:
             bought = session.exec(query.order_by(TradeLog.at.desc())).first()
             cost = (bought.paid if bought and bought.paid else None) or action.cost
             profit = received - cost if received is not None and cost is not None else None
-            if entry is not None:
-                entry.status, entry.resolved_at, entry.profit = "sold", utcnow(), profit
-                entry.price = received if received is not None else action.price
-                entry.details = {**entry.details, "received_known": received is not None, "cost": cost}
-                session.add(entry)
+            entry.status, entry.resolved_at, entry.profit = "sold", utcnow(), profit
+            entry.price = received if received is not None else action.price
+            entry.details = {**entry.details, "received_known": received is not None, "cost": cost}
+            session.add(entry)
             if bought is not None and bought.purpose == "profit" and profit is not None:
-                with self._learning():
-                    key = _state_key(user_id, league.id)
-                    self._save_state(session, t.after_sale(t.Learned.load(load_state(session, key)), profit), key)
+                key = _state_key(user_id, league.id)
+                self._save_state(session, t.after_sale(t.Learned.load(load_state(session, key)), profit), key)
             session.commit()
         ### The sell ratio is learned from these events (sync.learning), only with booked proceeds
         if received is not None:

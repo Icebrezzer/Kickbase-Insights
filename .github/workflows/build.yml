@@ -37,6 +37,11 @@ jobs:
           python ../tools/autotrader/check_dependency_audit_test.py
       - name: Lint the backend
         run: ruff check --extend-ignore E501 .
+      - name: SQLite contention and recovery
+        run: |
+          mkdir "$RUNNER_TEMP/baseline"
+          git archive ed4167e57d6603a387c9e08632265ba8901d913a:backend | tar -x -C "$RUNNER_TEMP/baseline"
+          KBI_TEST_PREVIOUS_BACKEND="$RUNNER_TEMP/baseline" python tests/check_sqlite_contention.py
       - name: Standalone health probe
         run: python tests/check_healthcheck.py
       - name: Unit checks of the manager formulas

@@ -17,6 +17,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response
 from sqlalchemy import Engine
+from sqlalchemy.exc import OperationalError
 from sqlmodel import Session, func, select
 
 from api.insights import Insights
@@ -129,7 +130,10 @@ SessionDep = Annotated[Session, Depends(get_session)]
 
 def get_optional_viewer(request: Request, state: StateDep) -> Viewer | None:
     cookie = request.cookies.get(COOKIE)
-    return state.accounts.resolve(cookie) if cookie else None
+    try:
+        return state.accounts.resolve(cookie) if cookie else None
+    except OperationalError as error:
+        raise HTTPException(503, "Sitzung derzeit nicht prüfbar") from error
 
 
 OptionalViewerDep = Annotated[Viewer | None, Depends(get_optional_viewer)]
