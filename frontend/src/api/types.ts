@@ -728,6 +728,9 @@ export type Rivals = {
 }
 
 export type BuyOption = {
+  starter: boolean
+  replaces: string[]
+  formation: string | null
   player: MarketPlayer
   bid: number
   margin: number | null

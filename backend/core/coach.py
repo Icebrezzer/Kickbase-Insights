@@ -910,7 +910,7 @@ class BuyOption:
 def points_gain(squad: Sequence[LineupCandidate], candidate: LineupCandidate) -> float:
     before = best_eleven(squad)
     after = best_eleven([*squad, candidate])
-    return round(max(0.0, (after.expected - after.empty_slots * EMPTY_SLOT) - (before.expected - before.empty_slots * EMPTY_SLOT)), 1)
+    return round(max(0.0, after.expected - before.expected), 1)
 
 
 ### ===============================================================================

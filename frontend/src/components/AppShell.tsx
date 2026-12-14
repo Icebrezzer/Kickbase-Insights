@@ -26,7 +26,7 @@ import {
   Trophy,
   Users,
 } from "lucide-react"
-import { Fragment, Suspense, useEffect, useRef, useState } from "react"
+import { Suspense, useEffect, useRef, useState } from "react"
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router"
 import { useDataQuality, useLeaguePreference, useLogout, useMe, useStatus } from "@/api/hooks"
 import type { League } from "@/api/types"
@@ -34,7 +34,7 @@ import { cn } from "@/lib/cn"
 import { relativeTime } from "@/lib/format"
 import { useNow } from "@/lib/hooks"
 import { useLeague } from "@/lib/league"
-import { AREAS, areaOf, EXTRA_PATHS, QUICK_PATHS, showsLive } from "@/lib/navigation"
+import { AREAS, areaOf, EXTRA_PATHS, MOBILE, MORE, leagueDestination } from "@/lib/navigation"
 import { staleNotice } from "@/lib/uiState"
 import { type Theme, useTheme } from "@/lib/theme"
 import { Avatar, KickbaseMark } from "./kickbase"
@@ -56,8 +56,9 @@ const NAV: NavItem[] = [
   { to: "/vergleich", label: "Vergleich", icon: Scale },
   { to: "/fair-value", label: "Fair Value", icon: BadgeEuro },
   { to: "/transfers", label: "Finanzen", icon: ArrowLeftRight },
+  { to: "/kaderplanung", label: "Kaderplanung", icon: Users },
   { to: "/planer", label: "Aufstellungsplaner", icon: ClipboardList },
-  { to: "/automatik", label: "Trader & Automatik", icon: Bot },
+  { to: "/automatik", label: "Auto-Trader", icon: Bot },
   { to: "/status", label: "Status", icon: Activity },
 ]
 
@@ -69,9 +70,9 @@ function SectionNav() {
   const area = areaOf(pathname)
   if (!area || area.paths.length < 2) return null
   return (
-    <nav aria-label={`Bereich ${area.label}`} className="mb-6 flex flex-wrap gap-2">
+    <nav aria-label={`Bereich ${area.label}`} className="mb-6 flex flex-wrap gap-2 lg:hidden">
       {area.paths.map(item).map((entry) => (
-        <NavLink key={entry.to} to={entry.to} end className={({ isActive }) => cn(
+        <NavLink key={entry.to} to={entry.to} end={entry.to !== "/liga"} className={({ isActive }) => cn(
           "inline-flex min-h-11 items-center gap-2 rounded-lg border px-3 text-sm transition-colors",
           isActive ? "border-line bg-surface-2 text-fg" : "border-transparent text-muted hover:bg-surface",
         )}><entry.icon size={16} strokeWidth={1.5} />{entry.label}{entry.to === "/live" && <LiveDot className="ml-1" />}</NavLink>
@@ -102,7 +103,7 @@ export function AppShell() {
   return (
     <div className="min-h-dvh">
       <Sidebar />
-      <TopBar onLeagues={() => setLeaguesOpen(true)} onMore={() => setMoreOpen(true)} />
+      <TopBar onLeagues={() => setLeaguesOpen(true)} />
 
       <main className="px-4 pt-4 pb-28 sm:px-6 lg:ml-64 lg:px-8 lg:pt-8 lg:pb-12 2xl:px-10">
         <div className="mx-auto max-w-[1760px]">
@@ -121,18 +122,19 @@ export function AppShell() {
         </div>
       </main>
 
-      <BottomNav />
+      <BottomNav onMore={() => setMoreOpen(true)} />
       <Sheet open={moreOpen} onClose={() => setMoreOpen(false)} title="Mehr">
         <nav className="grid gap-1 p-3">
-          {/* Finances first, then every page that is not an area's start page */}
-          {[...QUICK_PATHS, ...NAV.map((entry) => entry.to).filter((to) => !QUICK_PATHS.includes(to) && !AREAS.some((area) => area.home === to))]
-            .map(item).map((item) => (
+          {MORE.map(item).map((item) => (
             <NavLink
+              onClick={() => setMoreOpen(false)}
               key={item.to}
+              end={item.to !== "/liga"}
               to={item.to}
               className={({ isActive }) =>
                 cn(
                   "flex h-12 items-center gap-3 rounded-xl px-3 font-medium",
+                  (item.to === "/liga" || item.to === "/status") && "mt-2 border-t border-line",
                   isActive ? "bg-accent-soft text-fg" : "hover:bg-surface-2",
                 )
               }
@@ -144,19 +146,30 @@ export function AppShell() {
           ))}
         </nav>
         <div className="space-y-3 border-t border-line p-4">
+          <h3 className="text-sm font-medium">Einstellungen</h3>
           <ThemeSwitch />
           <UserRow />
         </div>
       </Sheet>
       <Sheet open={leaguesOpen} onClose={() => setLeaguesOpen(false)} title="Liga wechseln">
         <div className="p-3">
-          <LeagueList />
+          <LeagueList close={() => setLeaguesOpen(false)} />
         </div>
       </Sheet>
 
       <PlayerSheet />
     </div>
   )
+}
+
+function SideLink({ path }: { path: string }) {
+  const entry = item(path)
+  return <NavLink to={path} end={path !== "/liga"} className={({ isActive }) => cn(
+    "flex h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium",
+    isActive ? "bg-accent-soft text-fg" : "text-muted hover:bg-surface-2 hover:text-fg",
+  )}>
+    <entry.icon size={18} />{entry.label}{path === "/live" && <LiveDot label />}
+  </NavLink>
 }
 
 function Sidebar() {
@@ -173,23 +186,14 @@ function Sidebar() {
         <LeagueSwitcher />
       </div>
       <nav aria-label="Hauptnavigation" className="flex-1 space-y-0.5 overflow-y-auto px-3">
-        {/* W15.12: the five areas (marked on each of their pages), finances one click away, then status */}
-        {[...AREAS.map((area) => ({ area, entry: item(area.home) })), ...[...QUICK_PATHS, ...EXTRA_PATHS].map((to) => ({ area: null, entry: item(to) }))]
-          .map(({ area, entry }) => {
-            const active = area ? current?.key === area.key : pathname === entry.to
-            return (
-              <Fragment key={entry.to}>
-                {!area && entry.to === QUICK_PATHS[0] && <div className="my-2 border-t border-line" />}
-                <Link to={entry.to} aria-current={active ? "page" : undefined}
-                  className={cn("flex h-10 items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors",
-                    active ? "bg-accent-soft text-fg" : "text-muted hover:bg-surface-2 hover:text-fg")}>
-                  <entry.icon className={cn("size-[18px]", active && "text-accent")} />
-                  {area?.label ?? entry.label}
-                  {area && showsLive(area) && <LiveDot label />}
-                </Link>
-              </Fragment>
-            )
-          })}
+        {AREAS.map(area => area.paths.length === 1
+          ? <SideLink key={area.key} path={area.home} />
+          : <details key={area.key} open={current?.key === area.key}>
+              <summary className="cursor-pointer rounded-lg px-3 py-2 text-sm font-semibold hover:bg-surface-2">{area.label}</summary>
+              <div className="pl-3">{area.paths.map(path => <SideLink key={path} path={path} />)}</div>
+            </details>)}
+        <div className="my-2 border-t border-line" />
+        {EXTRA_PATHS.map(path => <SideLink key={path} path={path} />)}
       </nav>
       <div className="space-y-3 border-t border-line p-4">
         <SyncIndicator />
@@ -258,14 +262,16 @@ function LeagueSwitcher() {
       </button>
       {open && (
         <div className="absolute inset-x-0 top-full z-40 mt-1.5 rounded-xl border border-line bg-surface p-1.5 shadow-xl">
-          <LeagueList />
+          <LeagueList close={() => setOpen(false)} />
         </div>
       )}
     </div>
   )
 }
 
-function LeagueList() {
+function LeagueList({ close }: { close: () => void }) {
+  const navigate = useNavigate()
+  const { pathname } = useLocation()
   const { league: current, leagues, setLeagueId } = useLeague()
   const preference = useLeaguePreference()
   return (
@@ -278,7 +284,12 @@ function LeagueList() {
           <button
             type="button"
             aria-pressed={league.id === current?.id}
-            onClick={() => setLeagueId(league.id)}
+            onClick={() => {
+              const next = leagueDestination(pathname)
+              if (league.id !== current?.id && next !== pathname) navigate(next, { replace: true })
+              setLeagueId(league.id)
+              close()
+            }}
             className="flex w-full items-center gap-3 rounded-lg p-2 text-left hover:bg-surface-2"
           >
             <LeagueAvatar league={league} size={28} />
@@ -339,7 +350,7 @@ function UserRow() {
   )
 }
 
-function TopBar({ onLeagues, onMore }: { onLeagues: () => void; onMore: () => void }) {
+function TopBar({ onLeagues }: { onLeagues: () => void }) {
   const { league, leagues } = useLeague()
   const { data: status } = useStatus()
   const switchable = leagues.length > 1
@@ -366,36 +377,35 @@ function TopBar({ onLeagues, onMore }: { onLeagues: () => void; onMore: () => vo
           </span>
         </button>
         <div className="flex shrink-0 items-center">
+          {status?.liveNow && <Link to="/live" className="flex items-center gap-1 px-2 py-3 text-sm font-medium"><LiveDot />Live</Link>}
           <SyncIndicator compact />
-          <button type="button" onClick={onMore} aria-label="Weitere Bereiche und Einstellungen" className="grid size-11 place-items-center rounded-lg text-muted hover:bg-surface-2"><Menu size={20} strokeWidth={1.5} /></button>
         </div>
       </div>
     </header>
   )
 }
 
-/** W15.12: the five areas; an area stays marked on each of its pages, deep links included */
-function BottomNav() {
+function BottomNav({ onMore }: { onMore: () => void }) {
   const { pathname } = useLocation()
   const current = areaOf(pathname)
   return (
     <nav aria-label="Hauptnavigation" className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/90 backdrop-blur-lg lg:hidden">
       {/* W15.15: a phone held sideways keeps the bar, one line high, so it covers less of the page */}
       <div className="mx-auto flex h-16 max-w-lg [@media(max-height:500px)]:h-12">
-        {AREAS.map((area) => {
+        {MOBILE.map((area) => {
           const Icon = item(area.home).icon
           const active = current?.key === area.key
           return (
             <Link key={area.key} to={area.home} aria-current={active ? "page" : undefined}
               className={cn("flex min-w-0 flex-1 flex-col items-center justify-center gap-1 text-[11px] font-medium [@media(max-height:500px)]:flex-row [@media(max-height:500px)]:gap-1.5", active ? "text-accent" : "text-muted")}>
-              <span className="relative">
-                <Icon className="size-[22px]" />
-                {showsLive(area) && <LiveDot className="absolute -top-0.5 -right-1" label />}
-              </span>
+              <Icon className="size-[22px]" />
               {area.label}
             </Link>
           )
         })}
+        <button type="button" onClick={onMore} className={cn("flex flex-1 flex-col items-center justify-center gap-1 text-[11px] [@media(max-height:500px)]:flex-row", current?.key === "league" || EXTRA_PATHS.includes(pathname) ? "text-accent" : "text-muted")}>
+          <Menu size={22} />Mehr
+        </button>
       </div>
     </nav>
   )

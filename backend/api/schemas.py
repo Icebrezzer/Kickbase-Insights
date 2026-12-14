@@ -896,6 +896,9 @@ class PushSubscriptionIn(Schema):
 
 
 class BuyOptionOut(Schema):
+    starter: bool = False
+    replaces: list[str] = Field(default_factory=list)
+    formation: str | None = None
     player: MarketPlayerOut
     bid: int
     margin: int | None = None

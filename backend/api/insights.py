@@ -1121,8 +1121,10 @@ class Insights:
                 context.expectation(p.id, p.position, p.status, p.team_id, p.average_points).expected,
                 p.market_value,
             )
-            for p in own_players
+            for p in own_players if coach.STATUS_AVAILABILITY.get(p.status, 0) > 0
         ]
+        names = {p.id: f"{p.first_name or ''} {p.last_name}".strip() for p in own_players}
+        before = coach.best_eleven(squad)
         money = self.balances()
         own_max = money.get(self.viewer_id, (None, None))[1]
         result = []
@@ -1130,19 +1132,27 @@ class Insights:
             if player.seller_id == self.viewer_id:
                 continue
             candidate = coach.LineupCandidate(player.id, player.position, player.expected_points or 0.0, player.market_value)
+            available = coach.STATUS_AVAILABILITY.get(player.status, 0) > 0 and player.expected_points is not None
+            after = coach.best_eleven([*squad, candidate]) if available else before
+            gain = round(after.expected - before.expected, 1)
+            starter = player.id in after.player_ids and (gain > 0 or after.empty_slots < before.empty_slots)
+            bid = player.bid_low or player.price or player.market_value
             blocked = None
             if player.own_club_full:
                 blocked = f"Vereinslimit erreicht ({self.max_per_club})"
             elif len(own_ids) >= self.max_squad:
                 blocked = "Kader voll – erst verkaufen"
-            elif own_max is not None and (player.bid_low or 0) > own_max:
+            elif own_max is not None and bid > own_max:
                 blocked = "Max. Gebot reicht nicht"
             result.append(
                 BuyOptionOut(
                     player=player,
-                    bid=player.bid_low or player.price or player.market_value,
+                    bid=bid,
                     margin=player.margin_low,
-                    points_gain=coach.points_gain(squad, candidate),
+                    points_gain=gain if starter else 0,
+                    starter=starter,
+                    replaces=[names[pid] for pid in before.player_ids if pid not in after.player_ids] if starter else [],
+                    formation=after.formation if starter else None,
                     blocked=blocked,
                 )
             )

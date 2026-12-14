@@ -128,6 +128,7 @@ def main() -> None:
     assert c.sell_advice("x", (-120_000, -250_000, -300_000), 2, True) is None
     assert c.sell_advice("x", (50_000, 80_000), 2, False) is None
     lineup = [c.LineupCandidate(s.player_id, s.position, s.expected, s.value) for s in squad]
+    assert c.points_gain([], c.LineupCandidate("first", 4, 52)) == 52
     assert c.points_gain(lineup, c.LineupCandidate("star", 4, 500)) > 0
     assert c.points_gain(lineup, c.LineupCandidate("dud", 4, 1)) == 0
 

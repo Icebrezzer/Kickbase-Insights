@@ -65,10 +65,10 @@ def plan(squad: list[Member], targets: list[Target], budget: int | None) -> dict
 
     ### Positions: too few fit players is a gap, no reserve is thin; the best wish player shows the upgrade
     positions = []
-    for position, minimum in MIN_ROW.items():
+    for position, minimum in coach.row_sizes(eleven.formation).items():
         available = sum(1 for m in fit_players if m.position == position)
         state = GAP if available < minimum else THIN if available < minimum + RESERVE else OK
-        gains = [fits[t.player_id] for t in open_targets if t.position == position and fits[t.player_id] is not None]
+        gains = [fits[t.player_id] for t in open_targets if t.available and t.position == position and fits[t.player_id] is not None]
         positions.append({
             "position": position, "available": available, "needed": minimum + RESERVE, "state": state,
             "weakest_starter": round(weakest[position], 1) if position in weakest else None,

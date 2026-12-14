@@ -1,7 +1,7 @@
 import type { ColumnDef } from "@tanstack/react-table"
 import { AlertTriangle, ChevronDown, Clock, Flame, Gavel, ShieldAlert, ShoppingCart, Users } from "lucide-react"
 import { type ReactNode, useEffect, useMemo, useState } from "react"
-import { useAutomationSettings, useBuyPlanner, useManagerMap, useMarket, useRunScout } from "@/api/hooks"
+import { useAutomationSettings, useBuyPlanner, useManagerMap, useMarket, useRunScout, useSquadPlan } from "@/api/hooks"
 import type { MarketPlayer, PlayerRating } from "@/api/types"
 import { BidDialog } from "@/components/BidDialog"
 import { DataTable, numberColumn } from "@/components/DataTable"
@@ -13,7 +13,8 @@ import { Badge, Card, Chips, PageHeader, QueryState, SearchInput, Segmented, Sta
 import { cn } from "@/lib/cn"
 import { compactMoney, countdown, decimal, number, percent } from "@/lib/format"
 import { useNow } from "@/lib/hooks"
-import { playerName, POSITIONS } from "@/lib/kickbase"
+import { currentListings, purpose } from "@/lib/purchases"
+import { playerName, position, POSITIONS } from "@/lib/kickbase"
 
 type Filter = "all" | "targets" | "kickbase" | "managers" | "bids"
 
@@ -34,10 +35,11 @@ export default function Market() {
   )
 }
 
-function MarketView({ players }: { players: MarketPlayer[] }) {
+function MarketView({ players: listings }: { players: MarketPlayer[] }) {
   const managers = useManagerMap()
   const { open } = usePlayerSheet()
   const now = useNow(30_000)
+  const players = useMemo(() => currentListings(listings, now), [listings, now])
   const [filter, setFilter] = useState<Filter>("all")
   const [positions, setPositions] = useState<number[]>([])
   const [search, setSearch] = useState("")
@@ -195,7 +197,7 @@ function MarketView({ players }: { players: MarketPlayer[] }) {
         />
       </Card>
 
-      <BuyPlanner onBid={setBidding} />
+      <BuyPlanner players={players} onBid={setBidding} />
 
       <MarketBarometerCard />
 
@@ -219,7 +221,14 @@ function MarketView({ players }: { players: MarketPlayer[] }) {
             <SearchInput value={search} onChange={setSearch} placeholder="Spieler suchen …" className="sm:w-56" />
           </div>
         </div>
+        <div className="flex justify-between px-5 pb-3 text-sm text-muted">
+          {rows.length} von {players.length} Angeboten · letzter Sync
+          {(filter !== "all" || search || positions.length > 0) && (
+            <button type="button" className="underline" onClick={() => { setFilter("all"); setPositions([]); setSearch("") }}>Filter löschen</button>
+          )}
+        </div>
         <DataTable
+          pageSize={Math.max(1, players.length)}
           data={rows}
           columns={columns}
           initialSorting={[{ id: "expiresAt", desc: false }]}
@@ -377,44 +386,57 @@ function Recommendation({ player }: { player: MarketPlayer }) {
   )
 }
 
-function BuyPlanner({ onBid }: { onBid: (player: MarketPlayer) => void }) {
+function BuyPlanner({ players, onBid }: { players: MarketPlayer[]; onBid: (player: MarketPlayer) => void }) {
   const query = useBuyPlanner()
   const [open, setOpen] = useState(false)
-  const options = query.data ?? []
-  const shown = open ? options : options.filter((o) => !o.blocked).slice(0, 3)
+  const plan = useSquadPlan()
+  const listed = new Set(players.map(p => p.id))
+  const options = (query.data ?? []).filter(o => listed.has(o.player.id))
+  const worthwhile = options.filter(o => o.starter || (o.margin ?? 0) > 0)
+  const shown = open ? options : worthwhile.slice(0, 3)
   return (
     <Card>
-      <button type="button" onClick={() => setOpen(!open)} className="flex w-full items-center justify-between gap-3 px-4 pt-4 pb-2 text-left sm:px-5">
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex w-full items-center justify-between gap-3 px-4 pt-4 pb-2 text-left sm:px-5">
         <span>
           <span className="inline-flex items-center gap-2 text-[15px] font-semibold">
-            <ShoppingCart className="size-4" /> Kaufplaner
+            <ShoppingCart className="size-4" /> Wen lohnt es sich zu kaufen?
           </span>
-          <span className="mt-0.5 block text-sm text-muted">Jetzt kaufen, bis zum Spieltag halten: Wertgewinn abzüglich Aufpreis und Punkte-Plus für deine beste Elf.</span>
+          <span className="mt-0.5 block text-sm text-muted">Jeder Kauf einzeln gegen deine beste Elf gerechnet. Marge bis zum Spieltag nach Aufpreis. {open ? "Top-Tipps zeigen" : `Alle Optionen (${options.length})`}</span>
         </span>
         <ChevronDown className={cn("size-5 shrink-0 text-muted transition-transform", open && "rotate-180")} />
       </button>
+      {plan.data && <div className="px-4 py-2 sm:px-5">
+        <h3 className="mb-2 text-sm font-medium">Positionsbedarf im {plan.data.formation} · je eine Reserve eingeplant</h3>
+        <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+          {plan.data.positions.map(row => {
+            const best = options.filter(o => o.starter && o.player.position === row.position)
+              .sort((a, b) => b.pointsGain - a.pointsGain)[0]
+            return <div key={row.position} className="rounded-lg bg-surface-2 p-3 text-sm">
+              <strong>{position(row.position).long}</strong>
+              <p className={row.state === "gap" ? "text-down" : row.state === "thin" ? "text-warn" : "text-muted"}>
+                {row.state === "gap" ? row.needed - row.available === 2 ? "1 Startplatz offen" : `${row.needed - 1 - row.available} Startplätze offen` : row.state === "thin" ? "Reserve fehlt" : "Abgedeckt"}
+              </p>
+              {best && <p className="mt-1 text-xs">{playerName(best.player)} · {best.pointsGain > 0 ? "+" : ""}{decimal(best.pointsGain)} Pkt.{best.blocked && ` · ${best.blocked}`}</p>}
+            </div>
+          })}
+        </div>
+      </div>}
+      {plan.isError && <p className="px-4 text-sm">Positionsbedarf derzeit nicht verfügbar.</p>}
       <div className="divide-y divide-line px-1 pb-2">
         {query.isPending && <p className="px-4 py-3 text-sm text-muted">Rechne …</p>}
-        {!query.isPending && shown.length === 0 && <p className="px-4 py-3 text-sm text-muted">Gerade nichts Lohnendes auf dem Markt.</p>}
+        {query.isError && <p className="px-4 py-3">Kaufanalyse konnte nicht geladen werden.</p>}
+        {query.isSuccess && shown.length === 0 && <p className="px-4 py-3 text-sm text-muted">Gerade nichts Lohnendes auf dem Markt.</p>}
         {shown.map((option) => (
           <div key={option.player.id} className={cn("flex items-center justify-between gap-2 px-3 py-2.5 sm:px-4", option.blocked && "opacity-60")}>
-            <PlayerCell
-              player={option.player}
-              className="flex-1"
-              sub={
-                <span className="truncate">
-                  {option.blocked ?? (
-                    <>
-                      {compactMoney(option.bid)} · Marge{" "}
-                      <span className={(option.margin ?? 0) >= 0 ? "text-up" : "text-down"}>
-                        {option.margin == null ? "–" : `${option.margin >= 0 ? "+" : ""}${compactMoney(option.margin)}`}
-                      </span>
-                      {option.pointsGain > 0 && <> · +{decimal(option.pointsGain)} Pkt.</>}
-                    </>
-                  )}
-                </span>
-              }
-            />
+            <div className="min-w-0 flex-1">
+              <PlayerCell player={option.player} />
+              <p className="mt-1 text-sm font-medium">{purpose(option)}</p>
+              <p className="text-xs text-muted">
+                Gebot {compactMoney(option.bid)} · Marge {option.margin == null ? "unbekannt" : `${option.margin > 0 ? "+" : ""}${compactMoney(option.margin)}`}
+                {option.starter && <> · {option.pointsGain > 0 ? "+" : ""}{decimal(option.pointsGain)} Pkt.</>}
+              </p>
+              {option.blocked && <p className="text-sm text-down">{option.blocked}</p>}
+            </div>
             {!option.blocked && <BidButton hasBid={option.player.ownBid != null} onClick={() => onBid(option.player)} compact />}
           </div>
         ))}

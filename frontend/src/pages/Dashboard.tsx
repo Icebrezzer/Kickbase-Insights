@@ -44,7 +44,7 @@ export default function Dashboard() {
 
       <nav aria-label="Managerentscheidungen" className="grid gap-3 sm:grid-cols-3">
         {[
-          { to: "/markt", title: "Wen lohnt es sich zu kaufen?", detail: "Gebotsspanne und mögliche Verstärkungen" },
+          { to: "/markt", title: "Wen lohnt es sich zu kaufen?", detail: "Startelf, Wertanlagen und Positionsbedarf" },
           { to: "/spieltag", title: "Ist deine Elf bereit?", detail: "Aufstellung, Ausfälle und Budget prüfen" },
           { to: "/transfers", title: "Wie wächst dein Kapital?", detail: "Gewinne und Entwicklung der Liga vergleichen" },
         ].map((item) => <Link key={item.to} to={item.to} className="group flex min-h-24 items-center justify-between gap-4 rounded-xl border border-line bg-surface p-4 transition-colors hover:bg-surface-2">

@@ -44,7 +44,7 @@ export default function Automation() {
   const open = (next: TraderTab) => navigate({ search: searchFor(next, location.search) }, { replace: true })
   return (
     <>
-      <PageHeader title="Trader & Automatik" description="Was die App für dich erledigt – pro Liga, jederzeit abschaltbar." />
+      <PageHeader title="Auto-Trader" description="Was die App für dich erledigt – pro Liga, jederzeit abschaltbar." />
       {/* W15.13: the state that matters before anything else, on every part */}
       <ControlSummary onOpen={open} />
       <Segmented className="mb-4" value={tab} options={TRADER_TABS.map(({ value, label }) => ({ value, label }))} onChange={open} />

@@ -29,7 +29,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 from api.app import create_app  # noqa: E402
 from core.config import Settings  # noqa: E402
-from kickbase.demo import DEMO_EMAIL, DEMO_PASSWORD  # noqa: E402
+from kickbase.demo import DEMO_EMAIL, DEMO_PASSWORD, DemoWorld  # noqa: E402
 
 ONE_DAY = _timedelta(days=1)
 
@@ -41,7 +41,8 @@ def check(condition: bool, message: str) -> None:
 
 
 def main() -> None:
-    app = create_app(Settings())
+    world = DemoWorld()
+    app = create_app(Settings(), transport=world.transport())
     with TestClient(app) as client:
         response = client.post("/api/auth/login", json={"email": DEMO_EMAIL, "password": DEMO_PASSWORD})
         check(response.status_code == 200, f"login ({response.status_code} {response.text[:200]})")
@@ -59,6 +60,7 @@ def main() -> None:
         players = market.json()
         check(len(players) > 0, f"market has {len(players)} players")
         check(all("rivals" in p and "ownClubPlayers" in p for p in players), "market players carry rivals")
+        check(sorted(p["id"] for p in players) == sorted(p["i"] for p in world.market), "market IDs match source exactly")
         rated = [p["rating"] for p in players if p.get("rating")]
         check(len(rated) == len(players) and all(r["uncertainty"] in ("hoch", "mittel", "niedrig") for r in rated)
               and any(r["fit"] is not None for r in rated), f"W15.20: personal rating on every market player ({rated[:1]})")
@@ -116,6 +118,11 @@ def main() -> None:
         check(buys.status_code == 200, f"buy planner ({buys.status_code} {buys.text[:300]})")
         check(len(buys.json()) > 0, f"buy planner has {len(buys.json())} options")
 
+        options = buys.json()
+        check(all(o["pointsGain"] < 1000 and (not o["starter"] or o["formation"]) for o in options),
+              "real points and formation for starters")
+        check(all(o["starter"] or not o["replaces"] for o in options), "no replacement for investments")
+        check(any(o["starter"] and o["replaces"] for o in options), "starter names displaced player")
         odds = client.get("/api/odds/sample")
         check(odds.status_code == 200, f"odds sample ({len(odds.json())} stored answers)")
 

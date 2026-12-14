@@ -8,6 +8,7 @@ import { KickbaseMark } from "./components/kickbase"
 import { Button } from "./components/ui"
 import { LeagueProvider } from "./lib/league"
 
+const SquadPlanning = lazy(() => import("./pages/SquadPlanning"))
 const Dashboard = lazy(() => import("./pages/Dashboard"))
 const Market = lazy(() => import("./pages/Market"))
 const Matchday = lazy(() => import("./pages/Matchday"))
@@ -53,6 +54,7 @@ export function App() {
         <Route path="merkliste" element={<Watchlist />} />
         <Route path="vergleich" element={<Compare />} />
         <Route path="fair-value" element={<FairValue />} />
+        <Route path="kaderplanung" element={<SquadPlanning />} />
         <Route path="planer" element={<Planner />} />
         <Route path="transfers" element={<Transfers />} />
         <Route path="live" element={<Live />} />

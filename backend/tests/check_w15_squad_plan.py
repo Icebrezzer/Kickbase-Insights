@@ -6,7 +6,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from core.squad_plan import GAP, OK, THIN, Member, Target, plan
+from core.squad_plan import GAP, THIN, Member, Target, plan
 
 FAILED = []
 
@@ -34,9 +34,11 @@ def target(pid, position, priority=2, expected=70.0, price=8_000_000, available=
 def main() -> None:
     result = plan(squad(), [], 20_000_000)
     states = {p["position"]: p["state"] for p in result["positions"]}
-    check(states == {1: THIN, 2: THIN, 3: OK, 4: THIN}, f"depth per position ({states})")
-    check(result["target_positions"][:3] == [1, 2, 4] or set(result["target_positions"]) == {1, 2, 4},
-          f"thin rows are target positions ({result['target_positions']})")
+    check(states == {1: THIN, 2: THIN, 3: THIN, 4: GAP}, f"depth per position ({states})")
+    check(result["target_positions"][0] == 4, "missing starters before missing reserves")
+    sample = [Member(str(i), pos, 50, True) for i, pos in enumerate([1, 1, 2, 2, 2, 2, 3, 3, 3, 4, 4])]
+    forward = plan(sample, [], 0)["positions"][3]
+    check(forward["state"] == GAP and forward["needed"] == 4, "4-3-3 requires three forwards plus reserve")
 
     short = [m for m in squad() if m.position != 1]
     gap = plan(short, [], None)
