@@ -1,23 +1,22 @@
 """Regression cases for room sales, fresh auctions and shadow estimates."""
-from datetime import timedelta
-from pathlib import Path
 import sys
 import unittest
+from datetime import timedelta
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
-
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from check_trader_safety import NOW, ctx, p, squad
-from core import risk
-from sync.trader import Action, _same_target
-from core import learning
+from sqlmodel import Session, SQLModel, create_engine
+
+from core import learning, risk
 from db.models import League, MarketListing, Player
 from kickbase import models as kb
-from sqlmodel import SQLModel, Session, create_engine
-from sync.service import update_listings
 from sync.automation import AutomationService
+from sync.service import update_listings
+from sync.trader import Action, _same_target
 
 
 class Chains(unittest.TestCase):
