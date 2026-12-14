@@ -918,6 +918,11 @@ def main() -> None:
 
         client.portal.call(state.automation.trader.round, league, state.automation.get_settings("1001", "4242"), kb_client, utcnow())
         before_rows, pushes_before = row_counts(), len(state.automation.trader._pushes)
+        comparison = client.post("/api/automation/trader/whatif", json={"config": {
+            "schema_version": 2, "finance": {"reserve": 2000000, "max_utilization_pct": 65},
+            "profit": {"max_total_share_pct": 65, "min_roi_pct": 2, "max_hold_days": 5}, "limits": {"daily_sales": 4},
+        }})
+        check(comparison.status_code == 200 and "actions_after" in comparison.json(), "reserve comparison available")
         same = client.post("/api/automation/trader/whatif", json={"config": {"schema_version": 1}})
         check(same.status_code == 200 and same.json()["actions_before"] == same.json()["actions_after"] and not same.json()["changed_decisions"],
               f"what-if with the active configuration changes nothing ({same.status_code})")

@@ -879,7 +879,13 @@ function TraderDashboardCard() {
           />
           <Stat label="Offene Positionen" value={<span className={tone(d.unrealized)}>{signed(d.unrealized)}</span>} hint="netto, wenn jetzt verkauft" />
           <Stat
-            label="Gewinn realisiert"
+            label="Gewinnhandel"
+            value={signed(d.stats.trading_result)}
+            hint="Realisierte Ausstiege und Umschichtungen"
+          />
+          <Stat label="Kaderumbau" value={signed(d.stats.squad_result)} hint="Platzbeschaffung und Rettungsverkäufe" />
+          <Stat
+            label="Alle Verkäufe netto"
             value={<span className={tone(d.stats.realized)}>{signed(d.stats.realized)}</span>}
             hint={d.stats.unknown_profits ? `${d.stats.unknown_profits} Verkäufe mit unbekanntem Gewinn nicht enthalten` : `${d.stats.sales} Verkäufe`}
           />
@@ -964,6 +970,10 @@ function TraderDashboardCard() {
                     <span className="shrink-0 tabular-nums">{compactMoney(c.value)}</span>
                   </div>
                   <p className="text-xs">{c.decision}</p>
+                  {c.chain && <p className="text-xs">Verkauf {c.chain.sale} für {signed(c.chain.proceeds)} · Ergebnis {signed(c.chain.result)} · erwartete Marge nach Wechselkosten {signed(c.chain.net)}</p>}
+                  {c.shadow_estimate && <p className="text-xs text-muted">
+                    Vergleich ohne Handelswirkung · {c.shadow_estimate.days} Tage · Wertänderung {signed(c.shadow_estimate.gain)} · historische Fehlerspanne P5–P95 {signed(c.shadow_estimate.low)} bis {signed(c.shadow_estimate.high)} ({c.shadow_estimate.samples} Fälle)
+                  </p>}
                   <p className="text-xs text-muted">
                     Netto beim Mindestgebot{" "}
                     <span className={tone(c.net_at_low)}>{signed(c.net_at_low)}</span>
@@ -1098,7 +1108,7 @@ function TraderCard() {
                         </p>
                       </div>
                       <div className="shrink-0 text-right text-sm tabular-nums">
-                        <div className="text-xs text-muted">{STATUS_LABELS[trade.status] ?? trade.status}</div>
+                        <div className="text-xs text-muted">{trade.awaitingResult ? "Auktion beendet · Ergebnis ausstehend" : STATUS_LABELS[trade.status] ?? trade.status}</div>
                         {trade.profit != null && <div className={trade.profit >= 0 ? "text-up" : "text-down"}>{compactMoney(trade.profit)}</div>}
                       </div>
                     </div>

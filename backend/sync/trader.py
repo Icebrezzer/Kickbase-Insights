@@ -185,6 +185,15 @@ def _when(text: str | None) -> datetime | None:
         return None
 
 
+def _same_target(original: tuple, fresh: tuple) -> bool:
+    if not fresh or original[0] != fresh[0]:
+        return False
+    if original[1] and fresh[1]:
+        return original[1] == fresh[1]
+    ends, new_end = _when(original[2]), _when(fresh[2])
+    return ends is not None and new_end is not None and abs(ends - new_end) <= resolver.END_TOLERANCE
+
+
 def _stored_auction(entry: TradeLog) -> dict | None:
     stored = entry.details.get("auction") if isinstance(entry.details, dict) else None
     return stored if isinstance(stored, dict) else None
@@ -228,6 +237,7 @@ class TraderService:
         ### Forecast observations already stored, per league and market value day, and the last day the
         ### open ones were settled: a round only writes players not seen today (E10.00)
         self._observed: dict[tuple[str, int], set[str]] = {}
+        self._calibration: dict[str, tuple[int, dict]] = {}
         self._observations_settled: dict[str, int] = {}
         self._snapshots_pruned: dict[tuple[str, str], int] = {}
         ### E07.02: the check of the auction models per league and market value day
@@ -269,6 +279,7 @@ class TraderService:
         )
         if budget.budget is None:
             return []
+        await self.automation.refresh_listings(league, market, client, utcnow())
         saved = await self._saved_lineup(league, client)
         self._last_inputs[(league.id, row.user_id)] = (squad, budget.budget, market, saved, now)
         ### The configuration of this round: loaded once, a change meanwhile counts from the next round
@@ -283,7 +294,10 @@ class TraderService:
             await asyncio.to_thread(self._start_shadows, league.id, shadows, row.user_id)
         pause = await asyncio.to_thread(self._error_pause, league.id, row.user_id, now) if row.trader_live else None
         executed: list[Action] = []
+        follow_up = None
         for action in actions:
+            if follow_up and (action.kind != "bid" or action.player_id != follow_up):
+                break
             if not row.trader_live or pause:
                 await asyncio.to_thread(self._log_planned, league, row.user_id, action, now)
                 continue
@@ -306,10 +320,13 @@ class TraderService:
                     await self.after_trade(league.id, row.user_id, client)
                 except Exception:
                     log.exception("Private data refresh after trade failed")
-            ### Anything unconfirmed, and every sale, ends the round: the next one re-plans with what
-            ### Kickbase confirmed (balance, squad), so no step builds on an assumed result
-            if outcome != "done" or action.kind == "sell":
+            # Reacquire the lock and re-plan from fresh balance, squad and auction for one linked bid only.
+            if outcome != "done" or follow_up:
                 break
+            if action.kind == "sell":
+                if action.purpose != "room" or not action.for_player:
+                    break
+                follow_up = action.for_player
         ### Paper sales only follow sales Kickbase confirmed
         sales = [_shadow_sale(a) for a in executed if a.kind == "sell"]
         if sales and opts.shadow:
@@ -374,6 +391,8 @@ class TraderService:
         same = (first.kind, first.purpose, first.player_id, first.price, first.for_player) == (
             action.kind, action.purpose, action.player_id, action.price, action.for_player
         )
+        if action.listing and not _same_target(action.listing, first.listing):
+            return None
         backing = lambda a: sorted((c.player_id, c.kind) for c in a.collateral)  # noqa: E731
         return first if same and backing(first) == backing(action) else None
 
@@ -425,7 +444,7 @@ class TraderService:
         before = None
         try:
             if action.kind == "sell":
-                if action.for_player and not await self._still_open(league, client, action.for_player):
+                if action.for_player and not await self._still_open(league, client, action.for_player, action.listing):
                     return "skipped" # The auction this sale made room for is over or gone
                 before = (await client.own_budget(league.id)).budget
         except KickbaseAuthError:
@@ -467,11 +486,13 @@ class TraderService:
         await self._push(user_id, "Autotrader", message, f"trader-{league.id}")
         return "done"
 
-    async def _still_open(self, league: League, client: KickbaseClient, player_id: str) -> bool:
+    async def _still_open(self, league: League, client: KickbaseClient, player_id: str, original: tuple = ()) -> bool:
         market = await client.market(league.id)
         listing = next((p for p in market.players if p.id == player_id), None)
         ### `expires_in`: seconds until the auction ends, as Kickbase sends it with the market
-        return listing is not None and (listing.expires_in is None or listing.expires_in > 60)
+        if not listing or listing.expires_in is None or listing.expires_in <= 60:
+            return False
+        return _same_target(original, _listing_key(listing, utcnow() + timedelta(seconds=listing.expires_in))) if original else False
 
     async def _withdraw(self, league: League, user_id: str, client: KickbaseClient, action: Action) -> str:
         """Only the trader's own bid, checked again right before. The bid's log entry is closed by
@@ -1016,11 +1037,20 @@ class TraderService:
         collateral_sales_before: int | None = None
         ### Per market player what only the planning knows, for the decision snapshots (E03.01)
         snapshot_extra: dict[str, dict] = {}
+        chains = {}
 
         def finish(planned_actions: list[Action], shadows: list[ShadowTrade], debug: dict, listings: dict[str, t.Candidate]):
+            room_ids = {a.player_id for a in planned_actions if a.kind == "sell" and a.purpose == "room"}
+            safe_credit = loan
+            if room_ids and loan:
+                # The player sold for room and today's consumed sale cannot back the same loan.
+                remaining = [c for c in own_liquid if c.player_id not in room_ids]
+                capacity = finance.liquidation(remaining, ratio, max(0, sales_left), bench,
+                                                "pessimistic", stress=stress)
+                safe_credit = min(loan, capacity * opts.credit_utilization // 100)
             ctx = risk.Context(
                 now=now, switches_on=self.settings.automation.trader and row.trader, deadline=deadline, budget=budget,
-                reserve=opts.reserve, credit=loan, credit_mode=opts.credit_mode, open_bids=all_open,
+                reserve=opts.reserve, credit=safe_credit, credit_mode=opts.credit_mode, open_bids=all_open,
                 trader_bids=set(trader_bids), squad=own0, listings=listings,
                 club_of={**{c.player_id: c.team_id for c in own0}, **{c.player_id: c.team_id for c in pending.values()},
                          **{pid: team for pid, (_, team) in reserved.items()}, **{pid: c.team_id for pid, c in listings.items()}},
@@ -1418,7 +1448,9 @@ class TraderService:
                     add(c.player_id, ", Verkauf erst im Verkaufsfenster", rc.ROOM_SALE_WINDOW)
                     continue
                 ### Only the confirmed squad: the target may still be lost, the team has to be fine without him
-                sale = t.pick_sale(own, c, min_play, state.swap_edge, bench)
+                protected = claimed | ({backing.player_id} if backing else set())
+                pool = [replace(p, locked=True) if p.player_id in protected else p for p in own]
+                sale = t.pick_sale(pool, c, min_play, state.swap_edge, bench)
                 if sale is None:
                     add(c.player_id, ", kein Spieler, der auch ohne den Neuzugang verzichtbar ist", rc.ROOM_SALE_NONE)
                     continue
@@ -1429,13 +1461,24 @@ class TraderService:
                 if bid is None:
                     add(c.player_id, ", auch mit Verkauf nicht", rc.ROOM_SALE_NOT_ENOUGH)
                     continue
+                # Compare holding with selling now. Historical purchase cost is already sunk.
+                opportunity = max(0, int(sale.gain * ratio), sale.value - proceeds)
+                chains[c.player_id] = {
+                    "sale": names[sale.player_id], "proceeds": proceeds, "bid": bid,
+                    "result": None if cost_of.get(sale.player_id) is None else proceeds - cost_of[sale.player_id],
+                    "opportunity": opportunity, "net": t.expected_profit(c, bid, ratio) - opportunity,
+                }
+                if profit and t.expected_profit(c, bid, ratio) - opportunity < max(state.min_margin, bid * opts.min_roi / 100):
+                    add(c.player_id, f", Verkauf von {names[sale.player_id]} kostet bis zu {opportunity:,} € Vorteil", rc.CHAIN_COST)
+                    continue
                 reason = (
                     "verletzt/fällt aus" if not sale.fit
                     else "kein Stammspieler" if not sale.regular(min_play)
                     else f"Platz für {names.get(c.player_id)}"
                 )
                 actions.append(Action("sell", "room", sale.player_id, names.get(sale.player_id, sale.player_id), proceeds, sale.value,
-                                      reason=reason, cost=cost_of.get(sale.player_id), for_player=c.player_id))
+                                      reason=reason, cost=cost_of.get(sale.player_id), for_player=c.player_id,
+                                      listing=_listing_key(listed.get(c.player_id), c.expires_at)))
                 own = [o for o in own if o.player_id != sale.player_id]
                 planned = _with_best([o for o in planned if o.player_id != sale.player_id])
                 free += proceeds
@@ -1483,7 +1526,12 @@ class TraderService:
                 "p_win_at_low": t.win_probability(low, c.value, t.winning_markups(shares, c.value)) if low else None,
             }
 
+        rates = {}
         if not simulate:
+            try:
+                rates = self._shadow_rates(league.id, now)
+            except Exception:
+                log.exception("Forecast comparison unavailable for league %s", league.id)
             self._observe_forecasts(league.id, predicted, now)
         ### E04.08: the balance at kick-off, worst, expected and after the sales still possible before the
         ### repay phase (pessimistic, with the bench the repay phase keeps). Diagnosis and warning only
@@ -1578,7 +1626,10 @@ class TraderService:
             "repay_from": repay_from.isoformat() if repay_from else None,
             "squad": [player(c) for c in own0], "pending": [player(c) for c in pending.values()],
             "market": [
-                {**player(c), "money": money_seen.get(c.player_id), "decision": why.get(c.player_id, "nicht geprüft"),
+                {**player(c), "chain": chains.get(c.player_id),
+                 "shadow_estimate": learning.shadow_estimate(rates.get(coach.price_class(c.value), {}),
+                                                             raw_gain.get(c.player_id), c.hold, c.value),
+                 "money": money_seen.get(c.player_id), "decision": why.get(c.player_id, "nicht geprüft"),
                  **_reason_fields(codes.get(c.player_id), upgrade_codes.get(c.player_id))}
                 for c in market_candidates
             ],
@@ -1769,6 +1820,22 @@ class TraderService:
             ### Older days are not written again
             for key in [k for k in self._observed if k[0] == league_id and k[1] < day]:
                 del self._observed[key]
+
+    def _shadow_rates(self, league_id, now):
+        day = analytics.market_value_day(now)
+        previous = self._calibration.get(league_id)
+        if previous and previous[0] == day:
+            return previous[1]
+        with Session(self.engine) as session:
+            rows = session.exec(select(
+                ForecastObservation.value, ForecastObservation.forecast_1, ForecastObservation.forecast_2,
+                ForecastObservation.actual_1, ForecastObservation.actual_2,
+            ).where(ForecastObservation.league_id == league_id, ForecastObservation.actual_1.is_not(None),
+                    ForecastObservation.day >= day - 30, ForecastObservation.day < day)).all()
+        rates = {i: learning.forecast_quality(r for r in rows if coach.price_class(r[0]) == i)
+                 for i in range(len(coach.PRICE_CLASSES))}
+        self._calibration[league_id] = (day, rates)
+        return rates
 
     def forecast_quality(self, league_id: str) -> dict:
         """How good the market value forecast was on every observed player of the league (E10.00)."""
@@ -2181,7 +2248,7 @@ class TraderService:
         market = sorted(
             d.get("market", []),
             key=lambda m: (not str(m.get("decision", "")).split(": ", 1)[-1].startswith("Gebot"), -(m.get("net_at_low") or -10**12)),
-        )[:15]
+        )
         return {
             "at": at,
             "live": d.get("live"),
@@ -2218,7 +2285,7 @@ class TraderService:
             "protections": protections,
             "candidates": [
                 {k: m.get(k) for k in ("id", "name", "pos", "value", "price", "bid_low", "net_at_low", "p_win_at_low", "expected",
-                                       "ahead", "samples", "quality", "forecast", "gain", "money", "decision")}
+                                       "ahead", "samples", "quality", "forecast", "gain", "money", "decision", "chain", "shadow_estimate", "expires_at")}
                 for m in market
             ],
             "blocked": d.get("risk_blocked", []),
@@ -2264,6 +2331,8 @@ class TraderService:
         blocked = {(b["player_id"], b["code"]) for d in week_rounds for b in (d or {}).get("risk_blocked", [])}
         return {
             "realized": sum(r.profit for r in known),
+            "trading_result": sum(r.profit for r in known if r.purpose in EXIT_PURPOSES),
+            "squad_result": sum(r.profit for r in known if r.purpose not in EXIT_PURPOSES),
             "sales": len(sells),
             "unknown_profits": len(sells) - len(known),
             "data_completeness": round(len(known) / len(sells), 2) if sells else None,
@@ -2384,7 +2453,7 @@ class TraderService:
                 session.exec(select(Player.id, Player.last_name).where(Player.id.in_([s.player_id for s in shadows[:30]]))).all()
             )
             state = self._load_states(session, user_id, league_id)[0]
-        trades = [t.Trade(r.at, r.kind, r.status, r.price, r.paid, r.profit, r.points_gain) for r in rows]
+        trades = [t.Trade(r.at, r.kind, r.status, r.price, r.paid, r.profit, r.points_gain if r.points_gain < coach.EMPTY_SLOT else 0) for r in rows]
         trades += [t.Trade(s.resolved_at or s.at, "shadow", s.status, s.bid, s.paid, s.result) for s in shadows if s.kind == "buy"]
         weeks = t.weekly(trades)
         week = t.week_of(utcnow())
@@ -2410,6 +2479,8 @@ class TraderService:
                     "paid": r.paid,
                     "profit": r.profit,
                     "points_gain": r.points_gain,
+                    "awaiting_result": r.kind == "bid" and r.status == "open" and _auction_of(r).end is not None
+                                       and _auction_end(r) <= utcnow(),
                     "reason": r.details.get("reason"),
                 }
                 for r in rows[:40]

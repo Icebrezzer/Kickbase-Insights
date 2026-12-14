@@ -808,18 +808,7 @@ class SyncService:
             session.exec(delete(MarketListing).where(MarketListing.league_id == league_id))
             for entry in r.market.players:
                 session.add(
-                    MarketListing(
-                        league_id=league_id,
-                        player_id=entry.id,
-                        seller_id=entry.seller.id if entry.seller else None,
-                        seller_name=entry.seller.name if entry.seller else None,
-                        price=entry.price,
-                        offer_count=entry.offer_count,
-                        expires_at=now + timedelta(seconds=entry.expires_in)
-                        if entry.expires_in is not None
-                        else None,
-                        listed_at=entry.listed_at,
-                    )
+                    _listing(league_id, entry, now)
                 )
 
             ### What only the syncing user can see
@@ -928,6 +917,59 @@ def _store_transfers(session: Session, r: FetchResult) -> int:
                 transfer.buyer = transfer.buyer or entry.other_manager or None
             session.add(transfer)
     return new_transfers
+
+
+def _listing(league_id: str, entry: kb.MarketPlayer, now: datetime) -> MarketListing:
+    return MarketListing(
+        league_id=league_id,
+        player_id=entry.id,
+        seller_id=entry.seller.id if entry.seller else None,
+        seller_name=entry.seller.name if entry.seller else None,
+        price=entry.price,
+        offer_count=entry.offer_count,
+        expires_at=now + timedelta(seconds=entry.expires_in)
+        if entry.expires_in is not None
+        else None,
+        listed_at=entry.listed_at,
+    )
+
+
+def update_listings(engine, league_id: str, market: kb.Market, observed: datetime) -> list[str] | None:
+    """Reuse the fresh public auction feed. Never copy a viewer's bids into shared listings."""
+    incoming = {p.id: p for p in market.players}
+    if "players" not in market.model_fields_set or "" in incoming or len(incoming) != len(market.players):
+        return None
+    with exclusive(engine, "store"), Session(engine) as session:
+        league = session.get(League, league_id)
+        if not league or (league.synced_at and league.synced_at > observed):
+            return None
+        old = {r.player_id: r for r in session.exec(select(MarketListing).where(MarketListing.league_id == league_id))}
+        players = {p.id: p for p in session.exec(select(Player).where(Player.id.in_(list(incoming))))}
+        removed = old.keys() - incoming.keys()
+        for pid in removed:
+            session.delete(old[pid])
+        for pid, entry in incoming.items():
+            previous = old.get(pid)
+            row = _listing(league_id, entry, observed)
+            if previous and previous.expires_at and row.expires_at and abs((row.expires_at - previous.expires_at).total_seconds()) < 3:
+                row.expires_at = previous.expires_at
+            if not previous or previous.model_dump() != row.model_dump():
+                session.merge(row)
+            if pid not in players:
+                session.add(Player(id=pid, first_name=entry.first_name, last_name=entry.last_name, team_id=entry.team_id,
+                                   position=entry.position, status=entry.status, market_value=entry.market_value,
+                                   market_value_trend=entry.market_value_trend, average_points=entry.average_points,
+                                   total_points=entry.total_points, updated_at=observed))
+        known = set(session.exec(select(MarketValueHistory.player_id).where(MarketValueHistory.player_id.in_(list(incoming)))))
+        session.commit()
+        return sorted(incoming.keys() - known)
+
+
+def store_missing_history(engine, pid, points):
+    with exclusive(engine, "store"), Session(engine) as session:
+        if session.get(MarketValueHistory, pid) is None:
+            session.add(MarketValueHistory(player_id=pid, points=[[p.day, p.value] for p in points]))
+            session.commit()
 
 
 def _write_personal(

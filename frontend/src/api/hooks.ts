@@ -139,7 +139,7 @@ export function useStatus() {
 
 export const useTeams = () => useLeagueQuery<Team[]>(["teams"], "/teams")
 export const usePlayers = () => useLeagueQuery<Player[]>(["players"], "/players")
-export const useMarket = () => useLeagueQuery<MarketPlayer[]>(["market"], "/market")
+export const useMarket = () => useLeagueQuery<MarketPlayer[]>(["market"], "/market", { refetchInterval: 60_000 })
 export const useManagers = () => useLeagueQuery<Manager[]>(["managers"], "/managers")
 export const useBattles = () => useLeagueQuery<Battle[]>(["battles"], "/battles")
 export const useTransfers = () => useLeagueQuery<Transfer[]>(["transfers"], "/transfers")
@@ -417,6 +417,9 @@ export const useTraderProfiles = () =>
   useLeagueQuery<Record<string, TraderOptions>>(["trader-profiles"], "/automation/trader/profiles", { staleTime: Infinity })
 
 export type TraderCandidate = {
+  expires_at?: string | null
+  chain?: { sale: string; proceeds: number; bid: number; result: number | null; opportunity: number; net: number } | null
+  shadow_estimate?: { days: number; samples: number; gain: number; low: number; high: number } | null
   id: string
   name: string | null
   pos: number
@@ -506,6 +509,8 @@ export type TraderDashboard = {
   /** E10.00: forecast quality on every observed player */
   forecast_quality?: { observations: number; days: number; h1?: { n: number; hit_rate: number | null; mae_pct: number | null } }
   stats: {
+    trading_result: number
+    squad_result: number
     realized: number
     sales: number
     unknown_profits: number
@@ -603,7 +608,7 @@ export const usePushKey = () =>
   useQuery({ queryKey: ["push-key"], queryFn: () => api<PushKey>("/push/key"), staleTime: 10 * 60_000 })
 
 export const useRivals = () => useLeagueQuery<Rivals>(["rivals"], "/rivals")
-export const useBuyPlanner = () => useLeagueQuery<BuyOption[]>(["buys"], "/planner/buys")
+export const useBuyPlanner = () => useLeagueQuery<BuyOption[]>(["buys"], "/planner/buys", { refetchInterval: 60_000 })
 
 export const useManagerDetail = (id: string, day: number | null) =>
   useLeagueQuery<ManagerDetail>(["manager-detail", id, day ?? "current"], `/managers/${id}/detail${day ? `?day=${day}` : ""}`, {

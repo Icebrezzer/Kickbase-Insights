@@ -1,7 +1,7 @@
 import type { ColumnDef } from "@tanstack/react-table"
 import { AlertTriangle, ChevronDown, Clock, Flame, Gavel, ShieldAlert, ShoppingCart, Users } from "lucide-react"
 import { type ReactNode, useEffect, useMemo, useState } from "react"
-import { useAutomationSettings, useBuyPlanner, useManagerMap, useMarket, useRunScout, useSquadPlan } from "@/api/hooks"
+import { useAutomationSettings, useBuyPlanner, useManagerMap, useMarket, useRunScout, useSquadPlan, useTraderDashboard } from "@/api/hooks"
 import type { MarketPlayer, PlayerRating } from "@/api/types"
 import { BidDialog } from "@/components/BidDialog"
 import { DataTable, numberColumn } from "@/components/DataTable"
@@ -11,7 +11,7 @@ import { Avatar, Delta, Money, PercentDelta, PlayerCell, TrendIcon } from "@/com
 import { usePlayerSheet } from "@/components/PlayerSheet"
 import { Badge, Card, Chips, PageHeader, QueryState, SearchInput, Segmented, Stat } from "@/components/ui"
 import { cn } from "@/lib/cn"
-import { compactMoney, countdown, decimal, number, percent } from "@/lib/format"
+import { compactMoney, countdown, dateTime, decimal, number, percent } from "@/lib/format"
 import { useNow } from "@/lib/hooks"
 import { currentListings, purpose } from "@/lib/purchases"
 import { playerName, position, POSITIONS } from "@/lib/kickbase"
@@ -222,7 +222,10 @@ function MarketView({ players: listings }: { players: MarketPlayer[] }) {
           </div>
         </div>
         <div className="flex justify-between px-5 pb-3 text-sm text-muted">
-          {rows.length} von {players.length} Angeboten · letzter Sync
+          <span>{rows.length} von {players.length} Angeboten
+            {listings[0]?.marketCheckedAt && ` · Marktstand ${dateTime(listings[0].marketCheckedAt)}`}
+            {players.some(p => p.historyPending) && ` · ${players.filter(p => p.historyPending).length} ohne Kurshistorie`}
+          </span>
           {(filter !== "all" || search || positions.length > 0) && (
             <button type="button" className="underline" onClick={() => { setFilter("all"); setPositions([]); setSearch("") }}>Filter löschen</button>
           )}
@@ -390,6 +393,8 @@ function BuyPlanner({ players, onBid }: { players: MarketPlayer[]; onBid: (playe
   const query = useBuyPlanner()
   const [open, setOpen] = useState(false)
   const plan = useSquadPlan()
+  const trader = useTraderDashboard().data
+  const candidates = new Map(trader?.candidates?.map(c => [c.id, c]))
   const listed = new Set(players.map(p => p.id))
   const options = (query.data ?? []).filter(o => listed.has(o.player.id))
   const worthwhile = options.filter(o => o.starter || (o.margin ?? 0) > 0)
@@ -426,8 +431,12 @@ function BuyPlanner({ players, onBid }: { players: MarketPlayer[]; onBid: (playe
         {query.isPending && <p className="px-4 py-3 text-sm text-muted">Rechne …</p>}
         {query.isError && <p className="px-4 py-3">Kaufanalyse konnte nicht geladen werden.</p>}
         {query.isSuccess && shown.length === 0 && <p className="px-4 py-3 text-sm text-muted">Gerade nichts Lohnendes auf dem Markt.</p>}
-        {shown.map((option) => (
-          <div key={option.player.id} className={cn("flex items-center justify-between gap-2 px-3 py-2.5 sm:px-4", option.blocked && "opacity-60")}>
+        {shown.map((option) => {
+          const candidate = candidates.get(option.player.id)
+          const expiry = option.player.expiresAt
+          const sameAuction = candidate?.expires_at && expiry && Math.abs(Date.parse(candidate.expires_at) - Date.parse(expiry)) < 60_000
+          const chain = sameAuction && candidate?.chain
+          return <div key={option.player.id} className={cn("flex items-center justify-between gap-2 px-3 py-2.5 sm:px-4", option.blocked && "opacity-60")}>
             <div className="min-w-0 flex-1">
               <PlayerCell player={option.player} />
               <p className="mt-1 text-sm font-medium">{purpose(option)}</p>
@@ -435,11 +444,17 @@ function BuyPlanner({ players, onBid }: { players: MarketPlayer[]; onBid: (playe
                 Gebot {compactMoney(option.bid)} · Marge {option.margin == null ? "unbekannt" : `${option.margin > 0 ? "+" : ""}${compactMoney(option.margin)}`}
                 {option.starter && <> · {option.pointsGain > 0 ? "+" : ""}{decimal(option.pointsGain)} Pkt.</>}
               </p>
+              {option.player.historyPending && <p className="text-xs text-muted">Kurshistorie ausstehend</p>}
+              {chain && trader?.at && <div className="mt-1 text-xs">
+                <p>Trader-Prüfung vom {dateTime(trader.at)} · Gebot {compactMoney(chain.bid)} mit Verkauf von {chain.sale} für {compactMoney(chain.proceeds)}</p>
+                <p>Verkaufsergebnis {chain.result == null ? "unbekannt" : compactMoney(chain.result)} · erwartete Marge nach Wechselkosten {compactMoney(chain.net)}</p>
+                <p>{candidate.decision}</p>
+              </div>}
               {option.blocked && <p className="text-sm text-down">{option.blocked}</p>}
             </div>
             {!option.blocked && <BidButton hasBid={option.player.ownBid != null} onClick={() => onBid(option.player)} compact />}
           </div>
-        ))}
+        })}
       </div>
     </Card>
   )

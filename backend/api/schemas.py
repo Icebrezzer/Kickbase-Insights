@@ -162,6 +162,8 @@ class PlayerRatingOut(Schema):
 
 
 class MarketPlayerOut(PlayerOut):
+    market_checked_at: datetime | None = None
+    history_pending: bool = False
     seller_id: str | None = None
     seller_name: str | None = None
     price: int | None = None
@@ -785,6 +787,7 @@ class TraderWeekOut(Schema):
 
 
 class TradeOut(Schema):
+    awaiting_result: bool = False
     id: int
     at: datetime
     player_id: str

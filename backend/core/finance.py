@@ -229,6 +229,12 @@ def repayment_plan(squad: Sequence[t.Candidate], ratio: float, bench: int, now: 
     steps: list[dict] = []
     debt = max(need, 0)
     day_index = 0
+    # Prefer repayment with less foregone appreciation when one sale covers the debt.
+    eligible = [p for p in candidates if sale_value(p, ratio, "pessimistic", max(days - 1, 0), stress=stress) >= debt]
+    if eligible and debt > 0:
+        first = min(eligible, key=lambda p: max(p.forecast, 0))
+        candidates.remove(first)
+        candidates.insert(0, first)
     for p in candidates:
         if debt <= 0:
             break

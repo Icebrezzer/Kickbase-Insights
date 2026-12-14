@@ -198,6 +198,16 @@ function ConfigSection() {
         <Button size="sm" onClick={() => active && setText(JSON.stringify(active.data, null, 2))} disabled={!active}>
           Aktive Version laden
         </Button>
+        <Button size="sm" disabled={!active || whatIf.isPending} onClick={() => {
+          setSimulated(null)
+          whatIf.mutate({ config: {
+            schema_version: active?.schema_version,
+            finance: { reserve: 2_000_000, max_utilization_pct: 65 },
+            profit: { max_total_share_pct: 65, min_roi_pct: 2, max_hold_days: 5 },
+            limits: { daily_sales: 4 },
+          } }, { onSuccess: result => setSimulated(scoped(scope, result)) })
+        }}>Reserve-Szenario simulieren</Button>
+        <p className="text-xs text-muted">Nur Vergleich · 2 Mio. Reserve, 65 % Kreditnutzung und Gewinnanteil, 2 % Mindestrendite, 5 Tage Haltedauer, 4 Verkäufe täglich. Gebotslimit unverändert.</p>
       </div>
       <div className="mt-2 flex flex-wrap gap-1">
         {([

@@ -76,19 +76,21 @@ class TradeLock(unittest.IsolatedAsyncioTestCase):
             async with routes.trade_lock(state, "u", "l"):
                 pass
 
-    async def round_with(self, blocked: bool):
+    async def round_with(self, blocked: bool, actions=None, outcome='done'):
         from sync import trader as trader_module
 
         trader = trader_with([ON, ON])
         trader.engine = file_engine()
         trader.automation.record = Mock()
+        trader.automation.refresh_listings = AsyncMock()
         trader.settings = SimpleNamespace(automation=SimpleNamespace(trader=True))
         trader._saved_lineup = AsyncMock(return_value=None)
         trader.configs = SimpleNamespace(active=Mock(return_value=SimpleNamespace(version=1, data={})))
         trader._settle = trader._settle_shadows = trader._start_shadows = Mock()
-        trader._plan = Mock(return_value=([ACTION, ACTION], []))
+        actions = actions or [ACTION, ACTION]
+        trader._plan = Mock(return_value=(actions, []))
         trader._error_pause = Mock(return_value=None)
-        trader._checked_execute = AsyncMock(return_value=("done", ACTION))
+        trader._checked_execute = AsyncMock(side_effect=[(outcome, action) for action in actions])
         client = SimpleNamespace(manager_squad=AsyncMock(), own_budget=AsyncMock(return_value=SimpleNamespace(budget=5)), market=AsyncMock())
         row = SimpleNamespace(user_id="u", trader=True, trader_live=True)
         blocker = await hold(create_db_engine(str(trader.engine.url)), trade_lock_name("u", "l"), 1) if blocked else None
@@ -98,6 +100,14 @@ class TradeLock(unittest.IsolatedAsyncioTestCase):
         if blocker:
             blocker.release()
         return trader
+
+    async def test_confirmed_sale_only_rechecks_its_linked_bid(self):
+        sale = Action("sell", "room", "old", "Old", 1, 1, for_player="p")
+        actions = [sale, ACTION, ACTION]
+        trader = await self.round_with(False, actions)
+        self.assertEqual(trader._checked_execute.await_count, 2)
+        trader = await self.round_with(False, actions, "unknown")
+        self.assertEqual(trader._checked_execute.await_count, 1)
 
     async def test_trader_round_ends_when_the_lock_stays_taken(self):
         """A manual bid or another process holds the trade lock: the round breaks, nothing is sent"""

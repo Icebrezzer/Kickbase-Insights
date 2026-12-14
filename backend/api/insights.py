@@ -821,6 +821,7 @@ class Insights:
                     squad,
                     set(listings),
                     MarketPlayerOut,
+                    history_pending=not histories.get(player.id),
                     seller_id=listing.seller_id,
                     seller_name=listing.seller_name,
                     price=listing.price,

@@ -331,6 +331,18 @@ def _quantile(values: Sequence[float], share: float) -> float | None:
     return round(ordered[min(int(len(ordered) * share), len(ordered) - 1)], 3)
 
 
+def shadow_estimate(quality: dict, gain: int | None, horizon: int, value: int) -> dict | None:
+    """Diagnostic only. Use raw forecasts so the active trader scaling is never applied twice."""
+    if not gain or value <= 0:
+        return None
+    bucket = quality.get(f"h{horizon}", {}).get("rising" if gain > 0 else "falling", {})
+    if bucket.get("n", 0) < 30 or bucket.get("ratio") is None:
+        return None
+    return {"days": horizon, "samples": bucket["n"], "gain": round(gain * bucket["ratio"]),
+            "low": round(gain + value * bucket["error_pct_p5"] / 100),
+            "high": round(gain + value * bucket["error_pct_p95"] / 100)}
+
+
 def forecast_quality(rows: Iterable[tuple[int, int, int, int | None, int | None]]) -> dict:
     """How good the market value forecast was, per horizon: rows are (value, forecast 1, forecast 2,
     actual 1, actual 2). Direction hits count forecasts that are not zero; the ratio actual/forecast is

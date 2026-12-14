@@ -179,6 +179,8 @@ def cached(
 
     Responses with private data pass the viewer, so every user gets their own copy.
     """
+    if key[0] in ("market", "buys") and state.automation:
+        key = (*key, state.automation.market_revision(league.id))
     full_key = (*key, league.id, league.synced_at, viewer.user_id if viewer else None)
     with state.cache_lock:
         if full_key in state.cache:
@@ -525,13 +527,14 @@ def player(player_id: str, state: StateDep, session: SessionDep, league: LeagueD
 
 @router.get("/market", response_model=list[MarketPlayerOut])
 def market(state: StateDep, session: SessionDep, league: LeagueDep, viewer: ViewerDep):
-    return cached(
-        state,
-        league,
-        ("market",),
-        lambda: insights(state, session, league, viewer).market(shows_balances(state.settings, viewer)),
-        viewer,
-    )
+    def build():
+        checked = state.automation.market_revision(league.id) if state.automation else None
+        rows = insights(state, session, league, viewer).market(shows_balances(state.settings, viewer))
+        for row in rows:
+            row.market_checked_at = max(filter(None, (league.synced_at, checked)), default=None)
+        return rows
+
+    return cached(state, league, ("market",), build, viewer)
 
 
 @router.get("/managers", response_model=list[ManagerOut])

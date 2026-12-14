@@ -163,6 +163,9 @@ class AutomationService:
     ):
         self.odds = odds
         self.learning = LearningService(settings, engine)
+        self._market_updates: dict[str, datetime] = {}
+        self._market_locks: dict[str, asyncio.Lock] = {}
+        self._lineup_failures: dict[tuple[str, str], tuple[tuple, datetime]] = {}
         self._last_market_watch: dict[str, datetime] = {}
         self.settings = settings
         self.engine = engine
@@ -946,6 +949,26 @@ class AutomationService:
     ### Acting at Kickbase
     ### ==============================================================================================
 
+    async def _auto_lineup(self, league, row, client, view, now):
+        key = (row.user_id, league.id)
+        signature = (view.best_formation, tuple(view.best_lineup), tuple(sorted(p.id for p in view.squad)),
+                     tuple(view.saved_lineup))
+        failure = self._lineup_failures.get(key)
+        if failure and failure[0] == signature and now - failure[1] < timedelta(hours=1):
+            return
+        try:
+            result = await self.apply_lineup(league, row.user_id, client, view, reason="automatisch")
+        except KickbaseError as e:
+            if "LineupNotEnoughPlayers" in str(e):
+                self._lineup_failures[key] = (signature, now)
+            await self.push.send(row.user_id, "Aufstellung fehlgeschlagen",
+                                 f"Die beste Elf konnte nicht gespeichert werden: {e}", "/spieltag")
+        else:
+            if result.confirmed:
+                self._lineup_failures.pop(key, None)
+            else:
+                self._lineup_failures[key] = (signature, now)
+
     async def apply_lineup(
         self, league: League, user_id: str, client: KickbaseClient, view: CoachOut | None = None, reason: str = "manuell"
     ) -> LineupApplyOut:
@@ -1026,6 +1049,36 @@ class AutomationService:
     ### Rounds
     ### ==============================================================================================
 
+    async def refresh_listings(self, league, market, client, observed):
+        from sync.service import store_missing_history, update_listings
+
+        async with self._market_locks.setdefault(league.id, asyncio.Lock()):
+            previous = self._market_updates.get(league.id)
+            if previous and previous >= observed:
+                return
+            missing = await asyncio.to_thread(update_listings, self.engine, league.id, market, observed)
+            if missing is None:
+                return
+            self._market_updates[league.id] = observed
+            # Optional history must not delay a deadline check by a timeout per player.
+            try:
+                async with asyncio.timeout(5):
+                    for pid in missing:
+                        try:
+                            history = await client.market_value_history(league.competition_id, pid, 365)
+                        except KickbaseAuthError:
+                            raise
+                        except KickbaseError:
+                            log.warning("Market history pending for %s", pid)
+                            continue
+                        if history.points:
+                            await asyncio.to_thread(store_missing_history, self.engine, pid, history.points)
+            except TimeoutError:
+                log.warning("Incomplete market histories in league %s", league.id)
+
+    def market_revision(self, league_id: str):
+        return self._market_updates.get(league_id)
+
     async def watch_market(self, league_id: str, rows: list[UserAutomation], now: datetime) -> None:
         """Reports new listings that are transfer targets or bargains, and rivals who have to sell."""
         client = await asyncio.to_thread(self.accounts.client_for_league, league_id)
@@ -1036,6 +1089,7 @@ class AutomationService:
         if league is None:
             return
         market = await client.market(league_id)
+        await self.refresh_listings(league, market, client, utcnow())
         new, first_run = await asyncio.to_thread(self._diff_market, league_id, market)
         info = await asyncio.to_thread(self._market_info, league, [p.id for p in new])
         forecasts, balances, names, clubs, upcoming = info
@@ -1252,12 +1306,7 @@ class AutomationService:
                     view = await self.coach_view(league, row.user_id, client)
                     gain = view.best_expected - view.saved_expected
                     if set(view.best_lineup) != set(view.saved_lineup) and (gain >= MIN_GAIN or len(view.saved_lineup) < 11):
-                        try:
-                            await self.apply_lineup(league, row.user_id, client, view, reason="automatisch")
-                        except KickbaseError as e:
-                            await self.push.send(
-                                row.user_id, "Aufstellung fehlgeschlagen", f"Die beste Elf konnte nicht gespeichert werden: {e}", "/spieltag"
-                            )
+                        await self._auto_lineup(league, row, client, view, now)
 
         ### Daily sell advice, before the market value update in the evening
         local = now.astimezone(analytics.MARKET_VALUE_TIMEZONE)

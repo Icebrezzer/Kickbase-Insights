@@ -110,6 +110,8 @@ export type BidAdvice = {
 }
 
 export type MarketPlayer = Player & {
+  marketCheckedAt: string | null
+  historyPending: boolean
   sellerId: string | null
   sellerName: string | null
   price: number | null
@@ -620,6 +622,7 @@ export type TraderWeek = {
 }
 
 export type Trade = {
+  awaitingResult: boolean
   id: number
   at: string
   playerId: string

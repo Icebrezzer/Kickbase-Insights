@@ -50,6 +50,7 @@ COVER_PRICE = "COVER_PRICE"
 PROFIT_ROOM = "PROFIT_ROOM"
 BUDGET = "BUDGET"
 ROOM_SALE_WINDOW = "ROOM_SALE_WINDOW"
+CHAIN_COST = "CHAIN_COST"
 ROOM_SALE_NONE = "ROOM_SALE_NONE"
 ROOM_SALE_NOT_ENOUGH = "ROOM_SALE_NOT_ENOUGH"
 ### Outcome
@@ -93,6 +94,7 @@ TEXT: dict[str, str] = {
     PROFIT_ROOM: "Rahmen für Gewinnhandel ausgeschöpft",
     BUDGET: "Budget zu knapp",
     ROOM_SALE_WINDOW: "Verkauf erst im Verkaufsfenster",
+    CHAIN_COST: "Marge nach entgangenem Wertzuwachs oder Verkaufsabschlag zu gering",
     ROOM_SALE_NONE: "kein Spieler, der auch ohne den Neuzugang verzichtbar ist",
     ROOM_SALE_NOT_ENOUGH: "auch mit Verkauf nicht",
     BID_PLANNED: "Gebot geplant",

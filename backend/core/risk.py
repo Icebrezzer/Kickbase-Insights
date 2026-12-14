@@ -124,7 +124,32 @@ def credit_for(purpose: str, expires_at: datetime | None, ctx_phase: str, deadli
 
 
 def validate(actions: Sequence[Planned], ctx: Context) -> list[str | None]:
-    """A reason code per action, None where it may run. Rejected actions do not change the totals."""
+    """A room sale and its immediately following bid require both approvals."""
+    if not any(a.kind == "sell" and a.purpose == "room" for a in actions):
+        return _validate(actions, ctx)
+    blocked: dict[int, str] = {}
+    while True:
+        active = [i for i in range(len(actions)) if i not in blocked]
+        codes = dict(zip(active, _validate([actions[i] for i in active], ctx), strict=True))
+        for i in active:
+            sale = actions[i]
+            if sale.kind != "sell" or sale.purpose != "room" or not hasattr(sale, "for_player"):
+                continue
+            j = i + 1
+            if j not in codes or actions[j].kind != "bid" or actions[j].player_id != sale.for_player:
+                blocked[i] = codes[i] or "TARGET_MISSING"
+                break
+            if codes[i] or codes[j]:
+                blocked[i] = codes[i] or "TARGET_BLOCKED"
+                blocked[j] = codes[j] or "SALE_BLOCKED"
+                break
+        else:
+            codes.update(blocked)
+            return [codes[i] for i in range(len(actions))]
+        # Retry without the rejected pair so later bids cannot use its squad slot.
+
+
+def _validate(actions: Sequence[Planned], ctx: Context) -> list[str | None]:
     phase = t.phase(ctx.now, ctx.deadline)
     squad = list(ctx.squad)
     open_bids = dict(ctx.open_bids)
