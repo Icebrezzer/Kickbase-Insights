@@ -80,9 +80,14 @@ def main() -> None:
         return si.Candidate(pid, position, team, available, 0.9, 5, price, not wish, wish, 1 if wish else None,
                             tuple([points] * 5) if series else None)
 
-    found = si.weaknesses(hurt, si.assess(hurt, None))
-    a = si.assess(hurt, None)
-    ranked = si.rank_targets(hurt, a, found, [
+    # The best formation uses five midfielders. Test both a missing reserve and a genuine upgrade.
+    short_mid = si.assess(hurt, None)
+    check(any(w["code"] == si.NO_RESERVE and w["position"] == 3 for w in si.weaknesses(hurt, short_mid)),
+          "five midfield starters require a sixth midfielder as reserve")
+    covered_mid = [*hurt, member("mid_bench", 3, 1.0, "Bench")]
+    a = si.assess(covered_mid, None)
+    found = si.weaknesses(covered_mid, a)
+    ranked = si.rank_targets(covered_mid, a, found, [
         cand("better_mid", 3, 12.0), cand("weak_mid", 3, 1.0), cand("keeper", 1, 3.0), cand("striker", 4, 9.0),
         cand("hurt_striker", 4, 20.0, available=False), cand("f0", 4, 30.0), cand("blind", 4, 0, series=False, price=None),
         cand("dear", 3, 15.0, price=50_000_000, wish=True),
