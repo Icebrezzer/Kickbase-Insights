@@ -1,7 +1,7 @@
 {
   "id": "W18.21",
   "title": "Livebereich und Mixtape-Vollbild",
-  "status": "claimed",
+  "status": "review",
   "owner": "gpt",
   "agent": "gpt",
   "gate": null,
@@ -19,9 +19,10 @@
     "frontend/tests/liveBoard.test.mjs"
   ],
   "base_commit": "0f3a18206c38b8771c1963f8f332d2cb3d3d0055",
-  "result_commit": null,
-  "tests": null,
+  "result_commit": "4b9c55bce1d6cbc83bc696b0723089b057bcae2a",
+  "tests": "60 frontend tests, tsc, Vite, Ruff, offline live check, 36 backend regressions, Edge 320/390/844/1440, motion and keyboard",
   "blockers": [],
-  "updated_at": "2026-12-15T13:42:19+00:00",
-  "claimed_at": "2026-12-15T13:42:19+00:00"
+  "updated_at": "2026-12-15T13:47:25+00:00",
+  "claimed_at": "2026-12-15T13:42:19+00:00",
+  "completed_at": "2026-12-15T13:47:25+00:00"
 }
