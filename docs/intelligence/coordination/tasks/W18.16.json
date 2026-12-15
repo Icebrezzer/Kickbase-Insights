@@ -1,7 +1,7 @@
 {
   "id": "W18.16",
   "title": "Aufgaben und Handelsbilanz auf Smartphone und Desktop",
-  "status": "claimed",
+  "status": "review",
   "owner": "gpt",
   "agent": "gpt",
   "gate": null,
@@ -16,9 +16,10 @@
     "frontend/tests/actions.test.mjs"
   ],
   "base_commit": "4c359f3dde5ef51116e44a4cc29085dc0c1b1ac4",
-  "result_commit": null,
-  "tests": null,
+  "result_commit": "b0817c5bcd32470cea28af5a86d37bc8fa79f43d",
+  "tests": "52 tests, tsc, Vite, Edge demo 390 and 1440, keyboard and focus. No screen reader test.",
   "blockers": [],
-  "updated_at": "2026-12-15T08:33:51+00:00",
-  "claimed_at": "2026-12-15T08:33:51+00:00"
+  "updated_at": "2026-12-15T08:36:51+00:00",
+  "claimed_at": "2026-12-15T08:33:51+00:00",
+  "completed_at": "2026-12-15T08:36:51+00:00"
 }
