@@ -1,7 +1,7 @@
 {
   "id": "W18.17",
   "title": "Mixtape Designsystem und mobile Website",
-  "status": "claimed",
+  "status": "review",
   "owner": "gpt",
   "agent": "gpt",
   "gate": null,
@@ -15,9 +15,10 @@
     "frontend/src"
   ],
   "base_commit": "b112cdcde2d9ac2a4ed3048ed5519a5d0b94c7a8",
-  "result_commit": null,
-  "tests": null,
+  "result_commit": "62133000158f2981ec61019db6434c3479016f1e",
+  "tests": "52 frontend tests, tsc, Vite, 16 demo views x light/dark x 390/1440, bid dialog, mobile navigation, keyboard. No production tests.",
   "blockers": [],
-  "updated_at": "2026-12-15T11:05:17+00:00",
-  "claimed_at": "2026-12-15T11:05:17+00:00"
+  "updated_at": "2026-12-15T11:11:20+00:00",
+  "claimed_at": "2026-12-15T11:05:17+00:00",
+  "completed_at": "2026-12-15T11:11:20+00:00"
 }
