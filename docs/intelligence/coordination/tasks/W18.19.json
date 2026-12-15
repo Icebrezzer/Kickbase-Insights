@@ -1,7 +1,7 @@
 {
   "id": "W18.19",
   "title": "Spielerporträts und Mixtape-Ersatzbilder",
-  "status": "claimed",
+  "status": "review",
   "owner": "gpt",
   "agent": "gpt",
   "gate": null,
@@ -17,9 +17,10 @@
     "frontend/tests/portraits.test.mjs"
   ],
   "base_commit": "561eab99d438c9529994c216fc6f5e4db68836e5",
-  "result_commit": null,
-  "tests": null,
+  "result_commit": "6c3ae551f7a531ad5171dc8b168040ae1b34efe8",
+  "tests": "54 frontend tests, Vite, Ruff, mocked HEAD errors and source selection, demo browser 390/1440, WebP decode and 401. No production access.",
   "blockers": [],
-  "updated_at": "2026-12-15T12:07:29+00:00",
-  "claimed_at": "2026-12-15T12:07:29+00:00"
+  "updated_at": "2026-12-15T12:14:04+00:00",
+  "claimed_at": "2026-12-15T12:07:29+00:00",
+  "completed_at": "2026-12-15T12:14:04+00:00"
 }
