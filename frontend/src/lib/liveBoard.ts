@@ -77,12 +77,13 @@ export function fieldedBy(live: Live): Map<string, string[]> {
 
 /** The points that changed from one snapshot to the next, one moment per player */
 export function diffLive(previous: Live, next: Live): Moment[] {
+  if (previous.day !== next.day || Date.parse(next.updatedAt) < Date.parse(previous.updatedAt)) return []
   const before = playersOf(previous)
   const managers = fieldedBy(next)
   const moments: Moment[] = []
   for (const player of playersOf(next).values()) {
     const old = before.get(player.id)
-    if (!old || old.points === player.points) continue
+    if (!old || (old.points === player.points && !COUNTED.some(({ key }) => player[key] > old[key]))) continue
     const { kind, action } = describe(old, player)
     const points = player.points - old.points
     moments.push({
@@ -97,6 +98,15 @@ export function diffLive(previous: Live, next: Live): Moment[] {
     })
   }
   return moments
+}
+
+/** Competition ranks for already sorted scores, e.g. 1, 1, 3. */
+export function liveRanks(scores: number[]) {
+  let rank = 0
+  return scores.map((score, i) => {
+    if (!i || scores[i - 1] !== score) rank = i + 1
+    return rank
+  })
 }
 
 export type Step = { type: "flash"; moment: Moment } | { type: "badges"; moments: Moment[] }
@@ -155,10 +165,13 @@ export function boardMatches(live: Live, pickedId: string | null): BoardMatches 
 
 /** "67'" for the match clock. Between two updates the clock runs on by itself, but not past half time or full time. */
 export function matchClock(match: Match, updatedAt: string, now: number): string {
-  const reported = Number.parseInt(match.minute ?? "", 10)
+  const minute = match.minute?.trim()
+  const extra = minute?.match(/^(\d+)['′]?\s*\+\s*(\d+)/)
+  if (extra) return `${extra[1]}+${extra[2]}'`
+  const reported = Number.parseInt(minute ?? "", 10)
   if (!Number.isFinite(reported)) return match.minute || "Live"
   const elapsed = Math.max(0, Math.floor((now - new Date(updatedAt).getTime()) / 60_000))
-  const limit = reported < 45 ? 45 : reported < 90 ? 90 : reported
+  const limit = reported <= 45 ? 45 : reported < 90 ? 90 : reported
   return `${Math.min(reported + elapsed, limit, reported + 3)}'`
 }
 
@@ -265,7 +278,7 @@ export function startDemo(live: Live, now = Date.now()): Live {
   }
   for (const manager of demo.managers) {
     manager.playersOnField = manager.players.filter((player) => player.onField).length
-    manager.playersStarted = manager.players.filter((player) => player.matchState !== "upcoming").length
+    manager.playersStarted = manager.players.filter((player) => player.matchState !== "upcoming" && (player.role === "start" || player.role === "sub" || (player.minute ?? 0) > 0)).length
   }
   return demo
 }

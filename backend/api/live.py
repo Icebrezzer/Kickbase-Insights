@@ -59,8 +59,8 @@ class LiveService:
         self.engine = engine
         self._cache: dict[str, tuple[float, LiveOut]] = {}
         self._lineups: dict[str, tuple[float, LineupsOut]] = {}
-        ### Players looked up by the search on the live page, by (league, player)
-        self._players: dict[tuple[str, str], tuple[float, LivePlayerOut]] = {}
+        ### Players looked up by the search on the live page, by (league, day, player)
+        self._players: dict[tuple[str, int | None, str], tuple[float, LivePlayerOut]] = {}
         self._matches: dict[tuple[int, str], tuple[float, PlayerMatchesOut]] = {}
         ### Minutes played in a finished match, they do not change anymore. By (competition, player, day)
         self._minutes: dict[tuple[int, str, int], int] = {}
@@ -68,8 +68,8 @@ class LiveService:
         self._unknown_codes: set[tuple[str, int]] = set()
         ### One fetch per league at a time, a slow league does not hold up the others
         self._locks: dict[str, asyncio.Lock] = {}
-        ### Last good player center per (league, day, player): (monotonic time, wall time, center)
-        self._centers: dict[tuple[str, int | None, str], tuple[float, datetime, kb.PlayerCenter]] = {}
+        ### Last good player center per (league, day, player): (pending final recheck, center)
+        self._centers: dict[tuple[str, int | None, str], tuple[datetime | None, kb.PlayerCenter]] = {}
         self._rankings: dict[tuple[str, int | None], tuple[float, kb.Ranking]] = {}
         ### event type id -> (display name, kind)
         self._event_types: dict[int, tuple[str, analytics.EventKind | None]] = {}
@@ -136,6 +136,12 @@ class LiveService:
             return True
         if time.monotonic() - cached[0] < self.settings.sync.live_cache_seconds:
             return False
+        # Outside a running match the old result could otherwise survive an entire week.
+        if league.current_day and league.current_day > (cached[1].day or 0):
+            return True
+        now = datetime.now(UTC)
+        if any(lid == league.id and due and due <= now for (lid, _, _), (due, _) in self._centers.items()):
+            return True
         return refresh or await asyncio.to_thread(self.match_running, league)
 
     async def _shared(self, league: League, client: KickbaseClient, refresh: bool) -> LiveOut:
@@ -155,11 +161,14 @@ class LiveService:
         ttl = self.settings.sync.live_cache_seconds
         now = time.monotonic()
         self._players = {key: entry for key, entry in self._players.items() if now - entry[0] < ttl}
-        cached = self._players.get((league.id, player_id))
-        if cached:
-            return cached[1]
         shared = self._cache.get(league.id)
         day = (shared[1].day if shared else None) or league.current_day
+        if league.current_day and league.current_day > (day or 0):
+            day, shared = league.current_day, None
+        key = (league.id, day, player_id)
+        cached = self._players.get(key)
+        if cached:
+            return cached[1]
         player, _ = await asyncio.gather(
             asyncio.to_thread(self._load_player, player_id), self._load_event_types(client)
         )
@@ -170,7 +179,7 @@ class LiveService:
                 team_states[match.team1_id] = team_states[match.team2_id] = match.state
         result = self._live_player(player_id, center, player, team_states)
         await self._add_minutes(league, client, [result], day)
-        self._players[(league.id, player_id)] = (time.monotonic(), result)
+        self._players[key] = (time.monotonic(), result)
         return result
 
     async def matches(self, league: League, client: KickbaseClient, player_id: str) -> PlayerMatchesOut:
@@ -281,13 +290,23 @@ class LiveService:
         cached = self._centers.get(key)
         if cached is None:
             return state != "upcoming"
-        _, fetched_at, center = cached
+        due, center = cached
         if state == "running":
             return True
         if state == "finished":
             reported_final = analytics.match_state(center.match_status, center.match_minute) == "finished"
-            return not reported_final or now - fetched_at < FINISHED_RECHECK
-        return False
+            return not reported_final or (due is not None and now >= due)
+        return due is not None and now >= due
+
+    def _remember_center(self, key: tuple[str, int | None, str], now: datetime, center: kb.PlayerCenter) -> None:
+        previous = self._centers.get(key)
+        due = None
+        if analytics.match_state(center.match_status, center.match_minute) == "finished":
+            if previous is None or analytics.match_state(previous[1].match_status, previous[1].match_minute) != "finished":
+                due = now + FINISHED_RECHECK
+            elif previous[0] and now < previous[0]:
+                due = previous[0]
+        self._centers[key] = (due, center)
 
     async def _build(self, league: League, client: KickbaseClient) -> LiveOut:
         competition_id = league.competition_id
@@ -302,10 +321,11 @@ class LiveService:
         }
         ranking = await self._ranking(league, client, day, any(s == "running" for s in group_states.values()))
 
-        lineup_ids = sorted({pid for user in ranking.users for pid in user.lineup if pid})
+        active_ids = {pid for user in ranking.users for pid in user.lineup if pid}
+        lineup_ids = sorted(active_ids)
         now = datetime.now(UTC)
         ### Answers of earlier matchdays are not needed anymore
-        for key in [k for k in self._centers if k[0] == league.id and k[1] != day]:
+        for key in [k for k in self._centers if k[0] == league.id and (k[1] != day or k[2] not in active_ids)]:
             del self._centers[key]
 
         def team_of(pid: str) -> str | None:
@@ -321,11 +341,11 @@ class LiveService:
         failed: set[str] = set()
         for pid, center in zip(wanted, fetched, strict=True):
             if center is not None:
-                self._centers[(league.id, day, pid)] = (time.monotonic(), now, center)
+                self._remember_center((league.id, day, pid), now, center)
             else:
                 failed.add(pid)
         center_by_id = {
-            pid: self._centers[(league.id, day, pid)][2] for pid in lineup_ids if (league.id, day, pid) in self._centers
+            pid: self._centers[(league.id, day, pid)][1] for pid in lineup_ids if (league.id, day, pid) in self._centers
         }
         ### Failed now, but an earlier answer is still there: shown, and counted as stale
         stale = {pid for pid in failed if pid in center_by_id}
@@ -365,14 +385,14 @@ class LiveService:
 
         result_managers = []
         for user in ranking.users:
-            fielded = [pid for pid in user.lineup if pid]
+            fielded = list(dict.fromkeys(pid for pid in user.lineup if pid))
             lineup = [live_players[pid] for pid in fielded]
             lineup.sort(key=lambda p: (p.position, -p.points))
             manager = managers.get(user.id)
             ### Kickbase updates the totals of the ranking with a delay, the points of the players are live.
             ### Their sum is what the manager gets, as long as every one of them could be fetched.
             live_sum = sum(p.points for p in lineup)
-            complete = all(pid in center_by_id or pid in not_started for pid in fielded)
+            complete = bool(fielded) and all(pid in center_by_id or pid in not_started for pid in fielded)
             matchday_points = live_sum if complete or user.matchday_points is None else user.matchday_points
             season_points = user.season_points
             if season_points is not None and user.matchday_points is not None:
@@ -385,7 +405,7 @@ class LiveService:
                     matchday_points=matchday_points,
                     season_points=season_points,
                     placement=user.season_placement,
-                    players_started=sum(1 for p in lineup if p.match_state != "upcoming"),
+                    players_started=sum(1 for p in lineup if p.match_state != "upcoming" and (p.role in ("start", "sub") or (p.minute or 0) > 0)),
                     players_on_field=sum(1 for p in lineup if p.on_field),
                     lineup_size=len(lineup),
                     players=lineup,
@@ -427,7 +447,7 @@ class LiveService:
         timeline: list[LiveTimelineEventOut] = []
         if center:
             for event in analytics.effective_events(center.events):
-                name, kind = self._event_types.get(event.type or -1, (f"Ereignis {event.type}", None))
+                name, kind = self._event_types.get(event.type if event.type is not None else -1, (f"Ereignis {event.type}", None))
                 grouped[name].append(event.points)
                 timeline.append(
                     LiveTimelineEventOut(name=name, points=event.points, minute=event.minute, kind=kind)

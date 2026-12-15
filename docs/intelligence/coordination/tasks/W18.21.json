@@ -1,0 +1,27 @@
+{
+  "id": "W18.21",
+  "title": "Livebereich und Mixtape-Vollbild",
+  "status": "claimed",
+  "owner": "gpt",
+  "agent": "gpt",
+  "gate": null,
+  "depends_on": [],
+  "files": [
+    ".github/workflows/build.yml",
+    "CHANGELOG.md",
+    "backend/api/live.py",
+    "backend/tests/check_live_board.py",
+    "frontend/src/api/hooks.ts",
+    "frontend/src/components/LiveBoard.tsx",
+    "frontend/src/components/live-board.css",
+    "frontend/src/lib/liveBoard.ts",
+    "frontend/src/pages/Live.tsx",
+    "frontend/tests/liveBoard.test.mjs"
+  ],
+  "base_commit": "0f3a18206c38b8771c1963f8f332d2cb3d3d0055",
+  "result_commit": null,
+  "tests": null,
+  "blockers": [],
+  "updated_at": "2026-12-15T13:42:19+00:00",
+  "claimed_at": "2026-12-15T13:42:19+00:00"
+}

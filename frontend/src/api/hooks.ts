@@ -224,10 +224,10 @@ export function useBid() {
 }
 
 /** Live points of any player of the matchday, for the search on the live page. Refreshed only while a match runs. */
-export function useLivePlayer(id: string | null, matchRunning: boolean) {
+export function useLivePlayer(id: string | null, matchRunning: boolean, day: number | null) {
   const leagueId = useLeagueId()
   return useQuery({
-    queryKey: ["live-player", id, leagueId],
+    queryKey: ["live-player", id, leagueId, day],
     queryFn: () => api<LivePlayer>(withLeague(`/live/players/${id}`, leagueId)),
     enabled: id !== null && leagueId !== null,
     refetchInterval: matchRunning ? 60_000 : false,

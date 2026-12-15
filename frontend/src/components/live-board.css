@@ -1,8 +1,4 @@
-/*
- * The animated live board (LiveBoard.tsx). A dark slate with lit-up spots, sized by the screen, made for a
- * TV or a second screen. Durations fit the timings at the top of LiveBoard.tsx: the flash stays 5.6 s, the player's name
- * shows until 2.3 s, then the action and the points.
- */
+/* Animated Mixtape board. Event timings are coordinated with LiveBoard.tsx. */
 
 .lb-root {
   /* The theme, set by the board from its settings. These are the defaults ("Mixtape Gold"):
@@ -327,18 +323,6 @@
     linear-gradient(180deg, var(--lb-hero-top) 0%, var(--lb-hero-bottom) 100%);
 }
 
-/* Two floodlight beams, slowly swaying */
-.lb-hero::before {
-  position: absolute;
-  inset: -40% -15%;
-  background:
-    linear-gradient(115deg, transparent 36%, rgb(255 255 255 / 0.08) 45%, transparent 54%),
-    linear-gradient(65deg, transparent 40%, rgb(255 255 255 / 0.06) 48%, transparent 56%);
-  content: "";
-  pointer-events: none;
-  animation: lb-sway 16s ease-in-out infinite alternate;
-}
-
 .lb-hero::after {
   position: absolute;
   inset: 0;
@@ -356,20 +340,6 @@
   gap: 3vw;
   height: 100%;
   padding: 0 5vw;
-}
-
-/* A soft light behind the score, breathing */
-.lb-scoreboard::before {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  z-index: -1;
-  width: min(80vh, 70vw);
-  aspect-ratio: 1.7;
-  background: radial-gradient(ellipse at center, rgb(var(--lb-accent-rgb) / 0.3), rgb(var(--lb-accent-rgb) / 0.08) 45%, transparent 70%);
-  content: "";
-  transform: translate(-50%, -50%);
-  animation: lb-breathe 6s ease-in-out infinite alternate;
 }
 
 .lb-scoreboard-single {
@@ -1225,22 +1195,6 @@
   text-wrap: balance;
 }
 
-.lb-flash-name {
-  font-size: clamp(30px, 8.5vh, 120px);
-  animation: lb-name 2.3s cubic-bezier(0.16, 0.84, 0.22, 1) 150ms both;
-}
-
-.lb-flash-action {
-  font-size: clamp(34px, 10vh, 140px);
-  opacity: 0;
-  animation: lb-action 800ms cubic-bezier(0.16, 0.84, 0.22, 1) 2.4s both;
-}
-
-.lb-flash-goal .lb-flash-action {
-  font-size: clamp(48px, 15vh, 210px);
-  animation: lb-goal 1.6s cubic-bezier(0.16, 0.84, 0.22, 1) 2.4s both;
-}
-
 .lb-flash-badges {
   display: grid;
 }
@@ -1682,18 +1636,6 @@
     padding: 0 76px 0 0;
   }
 
-  .lb-flash-name {
-    font-size: 7vw;
-  }
-
-  .lb-flash-action {
-    font-size: 8.5vw;
-  }
-
-  .lb-flash-goal .lb-flash-action {
-    font-size: 12vw;
-  }
-
   .lb-flash-badges {
     position: absolute;
     top: 8px;
@@ -1839,18 +1781,6 @@
     flex-shrink: 0;
   }
 
-  .lb-flash-name {
-    font-size: 28px;
-  }
-
-  .lb-flash-action {
-    font-size: 32px;
-  }
-
-  .lb-flash-goal .lb-flash-action {
-    font-size: 44px;
-  }
-
   .lb-flash-circle {
     width: 70px;
     border-width: 3px;
@@ -1947,26 +1877,6 @@
   }
 }
 
-@keyframes lb-sway {
-  from {
-    transform: translateX(-6%) rotate(-2deg);
-  }
-  to {
-    transform: translateX(6%) rotate(2deg);
-  }
-}
-
-@keyframes lb-breathe {
-  from {
-    opacity: 0.65;
-    transform: translate(-50%, -50%) scale(0.95);
-  }
-  to {
-    opacity: 1;
-    transform: translate(-50%, -50%) scale(1.05);
-  }
-}
-
 @keyframes lb-shine {
   from {
     transform: translateX(-110%);
@@ -2042,60 +1952,6 @@
   }
 }
 
-@keyframes lb-name {
-  0% {
-    opacity: 0;
-    transform: translateY(30%);
-  }
-  14%,
-  86% {
-    opacity: 1;
-    transform: none;
-  }
-  100% {
-    opacity: 0;
-    transform: translateY(-30%);
-  }
-}
-
-@keyframes lb-action {
-  0% {
-    filter: blur(8px);
-    opacity: 0;
-    transform: scale(1.5);
-  }
-  100% {
-    filter: none;
-    opacity: 1;
-    transform: none;
-  }
-}
-
-@keyframes lb-goal {
-  0% {
-    opacity: 0;
-    transform: scale(2.2);
-  }
-  18% {
-    opacity: 1;
-    transform: scale(0.94);
-  }
-  30% {
-    transform: scale(1.12);
-  }
-  44% {
-    transform: scale(1);
-  }
-  58% {
-    transform: scale(1.08);
-  }
-  72%,
-  100% {
-    opacity: 1;
-    transform: scale(1);
-  }
-}
-
 @keyframes lb-minute {
   0% {
     opacity: 0;
@@ -2156,4 +2012,203 @@
   100% {
     opacity: 0;
   }
+}
+
+/* Mixtape broadcast. The deck reserves its own space, including during a goal. */
+.lb-root {
+  --press: var(--lb-accent);
+  --paper: #fff3d4;
+  --ink: #121210;
+  --lb-chip: #282821;
+  --lb-row-1: #252420;
+  --lb-row-2: #1b1b18;
+  --lb-row-3: #171714;
+  background: var(--bg);
+  color: var(--paper);
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+:root:not(.dark) .lb-root {
+  --lb-chip: #392939;
+  --lb-row-1: #fff9e6;
+  --lb-row-2: #fff4d8;
+  --lb-row-3: #efdcb1;
+  --press: #b73119;
+}
+.lb-deck, .lb-warning {
+  display:flex;
+  align-items:center;
+  flex:none;
+  gap:12px;
+  padding:5px 12px;
+  background:#10100f;
+  border-bottom:2px solid var(--lb-accent);
+  z-index:20;
+}
+.lb-warning {justify-content:center; background:#782234; font-size:12px; z-index:2}
+.lb-warning button {text-decoration:underline}
+.lb-label,.lb-team-title,.lb-score,.lb-parallel-score,.lb-band,.lb-row-rank,.lb-row-total,
+.lb-flash-name,.lb-flash-action,.lb-sheet-name,.lb-settings-title {
+  font-family:var(--display);
+  text-transform:uppercase;
+  font-weight:400;
+  letter-spacing:.025em;
+}
+.lb-label {display:flex;align-items:center;gap:6px; font-size:21px; transform:skew(-6deg)}
+.lb-label span {background:var(--lb-accent);color:var(--lb-accent-ink);padding:0 6px}
+.lb-label i {
+  width:36px; height:23px; border:2px solid; border-radius:3px;
+  background:radial-gradient(circle at 25% 44%,currentColor 3px,transparent 4px),
+    radial-gradient(circle at 75% 44%,currentColor 3px,transparent 4px),
+    linear-gradient(transparent 75%,currentColor 75%) center/65% 100% no-repeat;
+}
+.lb-vu {display:flex;gap:2px;align-items:end;height:21px}
+.lb-vu i {height:100%;width:4px; background:repeating-linear-gradient(to top,var(--lb-accent) 0 3px, transparent 3px 4px); transform-origin:bottom;animation:lb-beat .72s steps(6) infinite alternate}
+.lb-toolbar {position:relative; top:auto;right:auto;margin-left:auto}
+.lb-calm .lb-toolbar {opacity:.72;pointer-events:auto}
+.lb-toolbar:focus-within,.lb-toolbar:hover {opacity:1}
+.lb-toolbar-button,.lb-settings,.lb-theme,.lb-settings-step,.lb-sheet,.lb-parallel-match,.lb-row,.lb-chip {border-radius:3px}
+.lb-settings,.lb-sheet {background:#191915; border:2px solid var(--lb-accent); box-shadow:5px 5px 0 #090908}
+.lb-hero {
+  height:clamp(168px,24vh,320px);
+  background:radial-gradient(#fff2 1px, transparent 1.4px) 0 0/7px 7px,
+    linear-gradient(112deg,transparent 37%,var(--lb-accent) 37% 37.4%,transparent 37.4% 38%,var(--lb-accent) 38% 38.2%,#131310 38.2% 61.8%,var(--lb-accent) 61.8% 62%,transparent 62% 62.6%,var(--lb-accent) 62.6% 63%,transparent 63%),
+    linear-gradient(112deg,#302714,#171713 35% 65%,#302714);
+}
+:root:not(.dark) .lb-hero {
+  background:radial-gradient(#fff3 1px, transparent 1.5px) 0 0/7px 7px,
+    linear-gradient(112deg,#006559 36%,#211721 36% 64%,#852945 64%);
+}
+.lb-team {gap:8px;isolation:isolate}
+.lb-team-logo {
+  position:relative; width:min(15vh,18vw,208px);height:auto;aspect-ratio:1;
+  padding:min(2.1vh,2.5vw,28px);
+  filter:drop-shadow(4px 5px 0 #0009);
+}
+.lb-team-logo::before {
+  content:"";position:absolute;inset:0;z-index:-1;border:2px solid var(--lb-accent);border-radius:50%;
+  background:radial-gradient(circle,#fff3d4 52%,transparent 53%),
+    conic-gradient(from 25deg,transparent,#fff4 8%,transparent 16% 50%,#fff4 58%,transparent 66%),
+    repeating-radial-gradient(#111 0 2px,#373730 2px 3px);
+  animation:lb-spin 12s linear infinite;
+}
+.lb-team-title {max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.3;font-size:clamp(14px,2vh,28px);text-shadow:2px 2px #000}
+.lb-score {font-size:clamp(56px,min(12vh,10vw),162px);line-height:1.06;text-shadow:4px 4px 0 #000}
+.lb-score-separator {color:var(--lb-accent);opacity:1}
+.lb-score-center {gap:1vh}
+.lb-clock {font-size:clamp(15px,2.7vh,36px);box-shadow:4px 4px 0 #000}
+.lb-parallel {background:var(--bg);--ph:clamp(54px,8vh,95px)}
+.lb-parallel-match {background:#1b1b19;border:1px solid #ffffff45;box-shadow:2px 2px #000}
+.lb-parallel-match:hover,.lb-parallel-match:focus-visible {border-color:var(--lb-accent);background:#302e25}
+.lb-band {box-shadow:none;border-block:2px solid #141412;letter-spacing:.075em}
+.lb-row {box-shadow:inset 0 0 0 1px var(--line),2px 2px #0006}
+.lb-row-self {outline:2px solid var(--press);outline-offset:-2px}
+.lb-row-info {color:var(--fg)}
+.lb-row-name {color:inherit}
+.lb-row-status {color:var(--muted)}
+.lb-row-onfield,.lb-row-total {color:var(--press)}
+.lb-row-rank {background:#101010;color:var(--paper)}
+.lb-rank-1 .lb-row-rank {background:var(--lb-accent);color:var(--lb-accent-ink)}
+.lb-rank-2 .lb-row-rank {background:#ded7c3}
+.lb-rank-3 .lb-row-rank {background:#d58c59}
+.lb-row-photo {filter:grayscale(.8) sepia(.25)}
+.lb-track {overflow-x:auto;overscroll-behavior-x:contain;mask-image:none;scrollbar-width:thin;scrollbar-color:var(--press) transparent;align-items:center}
+.lb-track-empty {color:var(--muted)}
+.lb-chip {height:calc(var(--chip-h) - 5px);border-radius:2px}
+.lb-chip-wide {background:#292822;box-shadow:inset 0 0 0 1px var(--lb-accent);min-width:max(106px,calc(var(--chip-h) * 1.58))}
+.lb-chip-wide .lb-chip-photo {width:39%;flex:none}
+.lb-chip-meta {flex:1;padding:0 4px;gap:1px}
+.lb-chip-points {font:400 calc(var(--chip-h)*.31)/1.12 var(--display)}
+.lb-chip-name {font-size:clamp(10px,calc(var(--chip-h)*.145),17px);line-height:1.2}
+.lb-chip-upcoming {opacity:.88}
+.lb-chip:focus-visible {outline-color:var(--lb-accent)}
+.lb-flash {--hit:var(--lb-accent); background:linear-gradient(112deg,#121210 26%,#29251c 26% 74%,#121210 74%);border-block:3px solid var(--hit)}
+.lb-flash-negative {--hit:#ff806d}
+.lb-flash-stripes {background:repeating-linear-gradient(-62deg,transparent 0 6vh,#ffffff0b 6vh 6.8vh);animation-duration:3s}
+.lb-flash-burst {color:var(--hit)}
+.lb-flash-text {transform:rotate(-3deg);min-width:0}
+.lb-flash-name,.lb-flash-action,.lb-flash-goal .lb-flash-action {
+  font-size:min(6vh,5vw);line-height:1.1;overflow-wrap:anywhere;letter-spacing:.02em;
+  animation:lb-stamp .38s cubic-bezier(.18,.85,.23,1.3) .26s both;
+}
+.lb-flash-name {grid-area:1/1}
+.lb-flash-action,.lb-flash-goal .lb-flash-action {
+  grid-area:2/1; margin-top:.12em;background:var(--hit);color:#121210; text-shadow:none;
+  padding:.03em .24em .1em;box-shadow:5px 5px 0 #000;animation-delay:.64s;opacity:1;
+}
+.lb-flash-goal .lb-flash-action {font-size:min(9vh,7vw)}
+.lb-flash-circle {border-color:var(--hit);background:#141411;box-shadow:4px 4px #000}
+.lb-flash-minute {animation-duration:1.34s;animation-delay:.06s}
+.lb-flash-points {animation-delay:1.38s;color:var(--hit)}
+@keyframes lb-stamp {from{opacity:0;transform:scale(1.45) rotate(-8deg)}to{opacity:1;transform:none}}
+@keyframes lb-spin {to{transform:rotate(1turn)}}
+@keyframes lb-beat {from{transform:scaleY(.21)}to{transform:scaleY(1)}}
+@media (max-width:720px) {
+  .lb-deck {padding:4px 6px;gap:5px}
+  .lb-label {font-size:16px;gap:4px}
+  .lb-label i {display:none}
+  .lb-vu i:nth-child(n+7) {display:none}
+  .lb-toolbar {gap:4px}
+  .lb-hero {height:clamp(130px,18svh,178px)}
+  .lb-scoreboard {padding:0 2vw;gap:2vw}
+  .lb-score {font-size:12vw}
+  .lb-score-center {max-width:40vw}
+  .lb-team-logo {width:min(20vw,10svh)}
+  .lb-team-title {max-width:26vw;font-size:clamp(11px,3vw,16px)}
+  .lb-parallel,.lb-parallel[data-rows="2"] {flex-wrap:nowrap;overflow-x:auto;gap:5px;padding:5px;--ph:48px}
+  .lb-parallel-match {flex:1 0 142px}
+  .lb-track {scrollbar-width:none;--chip-h:54px}
+  .lb-chip {height:var(--chip-h)}
+  .lb-row-info {display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:1fr 1fr}
+  .lb-row-name {align-self:end}
+  .lb-row-status {align-self:start;margin-top:3px}
+  .lb-row-total {grid-column:2;grid-row:1/3;align-self:center;font-size:26px}
+  .lb-flash-name,.lb-flash-action {font-size:min(6vw,30px)}
+  .lb-flash-goal .lb-flash-action {font-size:min(9vw,42px)}
+  .lb-flash-badges {top:50%;transform:translateY(-50%)}
+}
+@media (max-height:500px) {
+  .lb-hero {height:104px}
+  .lb-team-logo {width:60px;padding:8px}
+  .lb-team-title {font-size:12px}
+  .lb-score {font-size:42px}
+  .lb-clock {font-size:13px}
+  .lb-parallel,.lb-parallel[data-rows="2"] {--ph:38px;flex-wrap:nowrap;overflow-x:auto;padding:3px}
+  .lb-parallel-match {flex:1 0 126px}
+  .lb-band {height:26px;font-size:12px}
+}
+@media (prefers-reduced-motion:reduce) {
+  .lb-root *, .lb-root *::before,.lb-root *::after {animation:none!important;transition:none!important;scroll-behavior:auto!important}
+}
+
+.lb-settings {max-height:calc(100dvh - 66px - env(safe-area-inset-top) - env(safe-area-inset-bottom));overflow-y:auto}
+.lb-toolbar-stand {display:block;white-space:nowrap;font-variant-numeric:tabular-nums}
+.lb-scoreboard-single .lb-score-center {max-width:90vw}
+.lb-final {overflow-wrap:anywhere;line-height:1.15}
+.lb-team-logo > * {transform:scale(1.16)}
+.lb-row[data-rising] .lb-row-rank {animation:lb-stamp .44s ease-out both}
+.lb-row-name {min-width:0}
+.lb-row-info {min-width:0}
+.lb-chip-wide {min-width:max(99px,calc(var(--chip-h)*1.48))}
+.lb-chip-compact {width:max(45px,calc(var(--chip-h)*.82))}
+@media (max-width:720px) {
+  .lb-row-status {gap:4px}
+  .lb-row-info {padding-inline:6px}
+}
+@media (max-width:345px) {
+  .lb-row-status {font-size:9px}
+}
+.lb-row-name,.lb-row-status {line-height:1.22}
+.lb-warning {flex-wrap:wrap;gap:4px 12px}
+@media (max-width:720px) {
+  .lb-toolbar-stand {padding:0 2px;font-size:10px}
+  .lb-parallel {scroll-snap-type:x proximity}
+  .lb-parallel-match {scroll-snap-align:start}
+  .lb-countdown {font-size:clamp(18px,5vw,28px)}
+}
+@media (max-width:410px) {
+  .lb-vu {display:none}
+}
+@media (max-width:345px) {
+  .lb-label {font-size:13px;gap:2px}
+  .lb-toolbar-stand {max-width:49px;white-space:normal;text-align:center}
 }

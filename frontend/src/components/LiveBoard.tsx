@@ -23,6 +23,7 @@ import { cdnUrl, initials, playerName, pointsGrade, position } from "@/lib/kickb
 import { useLeague } from "@/lib/league"
 import {
   BIG_POINTS,
+  liveRanks,
   boardMatches,
   demoStep,
   diffLive,
@@ -35,15 +36,15 @@ import {
 } from "@/lib/liveBoard"
 
 // Timings of one moment. The CSS animations in live-board.css are made to fit these.
-const FLASH_MS = 5600
+const FLASH_MS = 4000
 /** Before the points fly, the list glides to the manager when their row is out of sight */
 const REVEAL_MS = 700
 const FLIGHT_MS = 950
 const PLAYER_COUNT_MS = 900
-const MANAGER_COUNT_MS = 1800
+const MANAGER_COUNT_MS = 1050
 const BADGE_MS = 2400
 const CHIP_MOVE_MS = 1000
-const ROW_MOVE_MS = 1400
+const ROW_MOVE_MS = 850
 /** Slow in and out, so rows and players glide instead of jumping off */
 const MOVE_EASE = "cubic-bezier(0.65, 0, 0.35, 1)"
 const VISIBLE_ROWS = 6
@@ -72,7 +73,6 @@ const THEMES: Theme[] = [
   { id: "orange", label: "Orange", accent: "#ff7a1a", accentRgb: "255 122 26", ink: "#2b1100", glowRgb: "251 191 36", live: "#2b1100", hue: 220, sat: 0.15 },
   { id: "blue", label: "Blau", accent: "#38bdf8", accentRgb: "56 189 248", ink: "#04263a", glowRgb: "129 140 248", live: "#e11d48", hue: 222, sat: 1.4 },
   { id: "red", label: "Rot", accent: "#f43f5e", accentRgb: "244 63 94", ink: "#2b0710", glowRgb: "251 146 60", live: "#2b0710", hue: 345, sat: 0.45 },
-  { id: "gold", label: "Gold", accent: "#fbbf24", accentRgb: "251 191 36", ink: "#2b1d00", glowRgb: "167 139 250", live: "#e11d48", hue: 262, sat: 0.6 },
   { id: "silver", label: "Silber", accent: "#e2e8f0", accentRgb: "226 232 240", ink: "#0f172a", glowRgb: "148 163 184", live: "#e11d48", hue: 220, sat: 0.2 },
 ]
 
@@ -114,8 +114,17 @@ function readSettings(stored: Partial<BoardSettings>): BoardSettings {
   }
 }
 
+const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches
+
 export default function LiveBoard({ onClose }: { onClose: () => void }) {
   const query = useLive(true, RUNNING_REFRESH_MS)
+  const [reduce, setReduce] = useState(reducedMotion)
+  useEffect(() => {
+    const media = window.matchMedia("(prefers-reduced-motion: reduce)")
+    const update = () => setReduce(media.matches)
+    media.addEventListener("change", update)
+    return () => media.removeEventListener("change", update)
+  }, [])
   const { league } = useLeague()
   const root = useRef<HTMLDivElement>(null)
   const toolbar = useRef<HTMLDivElement>(null)
@@ -135,7 +144,7 @@ export default function LiveBoard({ onClose }: { onClose: () => void }) {
   // The demo plays on the delayed data too: it keeps the real scores of running matches
   const demoLive = useDemo(demo, delayed ?? undefined, idle)
   const live = (demo ? demoLive : null) ?? delayed
-  const key = demo ? "demo" : "live"
+  const key = `${demo ? "demo" : "live"}:${live?.day}:${reduce}:${Boolean(live?.missingPlayers)}`
   // The board's clocks run as far behind as its data, the demo makes up its own
   const lag = demo ? 0 : delayMs
   const flashKinds = new Set(FLASH_OPTIONS.filter((option) => settings.flash[option.kind]).map((option) => option.kind))
@@ -146,10 +155,13 @@ export default function LiveBoard({ onClose }: { onClose: () => void }) {
   const restless = useRestless(root)
   useWakeLock()
   useEffect(() => {
+    const opener = document.activeElement
+    root.current?.focus({ preventScroll: true })
     const overflow = document.body.style.overflow
     document.body.style.overflow = "hidden"
     return () => {
       document.body.style.overflow = overflow
+      if (opener instanceof HTMLElement) opener.focus({ preventScroll: true })
     }
   }, [])
   useEffect(() => {
@@ -160,6 +172,20 @@ export default function LiveBoard({ onClose }: { onClose: () => void }) {
       setSettingsOpen(false)
     }
     const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Tab") {
+        const scope = root.current?.querySelector(".lb-sheet") ?? root.current
+        const buttons = scope?.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), [tabindex="0"]')
+        if (buttons?.length) {
+          const last = buttons[buttons.length - 1]
+          if (event.shiftKey && (document.activeElement === buttons[0] || document.activeElement === scope)) {
+            event.preventDefault()
+            last.focus()
+          } else if (!event.shiftKey && document.activeElement === last) {
+            event.preventDefault()
+            buttons[0].focus()
+          }
+        }
+      }
       if (event.key !== "Escape") return
       if (settingsOpen) closeSettings()
       else if (playerId) setPlayerId(null)
@@ -185,17 +211,21 @@ export default function LiveBoard({ onClose }: { onClose: () => void }) {
   return (
     <div
       ref={root}
-      className={cn("lb-root dark", !restless && !settingsOpen && !playerId && "lb-calm")}
+      tabIndex={-1}
+      className={cn("lb-root", !restless && !settingsOpen && !playerId && "lb-calm")}
       style={themeStyle(THEMES.find((theme) => theme.id === settings.theme) ?? THEMES[0])}
       role="dialog"
       aria-modal="true"
       aria-label="Live-Board"
     >
-      <div ref={toolbar} className="lb-toolbar">
-        {live && (
+      <header className="lb-deck">
+        <strong className="lb-label"><i aria-hidden />Mixtape <span>Live</span></strong>
+        <span className="lb-vu" aria-hidden>{Array.from({ length: 12 }, (_, i) => <i key={i} style={{ animationDelay: `-${i * 127}ms` }} />)}</span>
+        <div ref={toolbar} className="lb-toolbar">
+        {engine.view.live && (
           <span className="lb-toolbar-stand">
-            Stand {time(live.updatedAt)}
-            {lag > 0 && ` · ${settings.delaySeconds} s verzögert`}
+            {time(engine.view.live.updatedAt)}
+            {lag > 0 && ` · −${settings.delaySeconds}s`}
           </span>
         )}
         <button
@@ -219,6 +249,13 @@ export default function LiveBoard({ onClose }: { onClose: () => void }) {
         {settingsOpen && <SettingsPanel settings={settings} onChange={setStored} />}
       </div>
 
+      </header>
+      {engine.view.live && (query.isRefetchError || engine.view.live.missingPlayers > 0 || engine.view.live.stalePlayers > 0) && (
+        <div className="lb-warning" role="status">
+          {query.isRefetchError ? "Abruf fehlgeschlagen · letzter Stand" : `Spielerdaten · ${engine.view.live.missingPlayers} fehlen · ${engine.view.live.stalePlayers} veraltet`}
+          <button type="button" disabled={query.isFetching} onClick={() => query.refetch()}>Aktualisieren</button>
+        </div>
+      )}
       {engine.view.live ? (
         <Board
           live={engine.view.live}
@@ -298,7 +335,9 @@ function useDelayed(live: Live | undefined, delayMs: number): Live | null {
     if (!live) return
     setState((current) => {
       if (!current.shown) return { shown: live, held: [] }
-      if (current.shown === live || current.held.some((item) => item.live === live)) return current
+      const latest = current.held.at(-1)?.live ?? current.shown
+      if (Date.parse(live.updatedAt) <= Date.parse(latest.updatedAt)) return current
+      if (live.day !== latest.day) return { shown: live, held: [] }
       return { ...current, held: [...current.held, { live, arrived: Date.now() }] }
     })
   }, [live])
@@ -375,7 +414,7 @@ function SettingsPanel({ settings, onChange }: { settings: BoardSettings; onChan
           </button>
           <span>Sekunden</span>
         </div>
-        <p className="lb-settings-hint">Alle Punkte erscheinen N Sekunden später, damit das Board nicht spoilert.</p>
+        <p className="lb-settings-hint">Der erste Stand erscheint sofort. Neue Daten folgen {settings.delay ? settings.delaySeconds : 0} Sekunden zeitversetzt.</p>
       </section>
       <section className="lb-settings-section">
         <h3 className="lb-settings-title">Große Animation bei</h3>
@@ -395,8 +434,8 @@ function SettingsPanel({ settings, onChange }: { settings: BoardSettings; onChan
         <p className="lb-settings-hint">Alles andere zählt klein auf dem Spieler hoch.</p>
       </section>
       <section className="lb-settings-section">
-        <h3 className="lb-settings-title">Themes</h3>
-        <div className="lb-settings-themes" role="radiogroup" aria-label="Themes">
+        <h3 className="lb-settings-title">Farbmix</h3>
+        <div className="lb-settings-themes" role="radiogroup" aria-label="Farbmix">
           {THEMES.map((theme) => (
             <button
               key={theme.id}
@@ -478,7 +517,7 @@ function useBoardEngine(live: Live | null, key: string, root: RefObject<HTMLElem
     const previous = last.current
     if (previous?.live === live && previous.key === key) return
     last.current = { key, live }
-    if (!previous || previous.key !== key || previous.live.day !== live.day) {
+    if (!previous || previous.key !== key || reducedMotion() || live.missingPlayers > 0) {
       queue.current = []
       setView({ live, pins: {} })
       setFlash(null)
@@ -519,7 +558,7 @@ function useBoardEngine(live: Live | null, key: string, root: RefObject<HTMLElem
       setFlights(
         moment.managerIds.flatMap((managerId) => {
           const target = node.querySelector(`[data-score="${CSS.escape(`${managerId}:${moment.player.id}`)}"]`)?.getBoundingClientRect()
-          if (!target) return []
+          if (!target || target.bottom < 0 || target.top > window.innerHeight) return []
           const dx = target.left + target.width / 2 - x
           const dy = target.top + target.height / 2 - y
           return [{ id: `${moment.id}:${managerId}`, x, y, dx, dy, points: moment.points }]
@@ -560,10 +599,18 @@ function useBoardEngine(live: Live | null, key: string, root: RefObject<HTMLElem
       setFlash({ moment, leaving: false })
       await sleep(FLASH_MS - REVEAL_MS, signal)
       reveal(moment.managerIds)
+      for (const id of moment.managerIds) {
+        const score = root.current?.querySelector<HTMLElement>(`[data-score="${CSS.escape(`${id}:${moment.player.id}`)}"]`)
+        const track = score?.closest<HTMLElement>(".lb-track")
+        const chip = score?.closest<HTMLElement>(".lb-chip")
+        if (track && chip && (chip.offsetLeft < track.scrollLeft || chip.offsetLeft + chip.offsetWidth > track.scrollLeft + track.clientWidth)) {
+          track.scrollTo({ left: chip.offsetLeft - (track.clientWidth - chip.offsetWidth) / 2, behavior: "smooth" })
+        }
+      }
       await sleep(REVEAL_MS, signal)
       setFlash({ moment, leaving: true })
       light([moment])
-      launch(moment)
+      if (moment.points) launch(moment)
       await sleep(FLIGHT_MS - 120, signal)
       advance([moment], "shown")
       await sleep(MANAGER_COUNT_MS, signal)
@@ -645,7 +692,7 @@ function useDemo(enabled: boolean, live: Live | undefined, idle: boolean): Live 
     if (!enabled) setState(null)
     else if (live) {
       setState((current) => {
-        if (current) return current
+        if (current && current.start.day === live.day) return current
         const start = startDemo(live)
         return { start, live: start, startedAt: Date.now(), steps: 0 }
       })
@@ -742,14 +789,16 @@ function Board({
   const list = useRef<HTMLDivElement>(null)
   const rows = useMemo(() => boardRows(live, engine.view.pins), [live, engine.view.pins])
   const matches = useMemo(() => boardMatches(live, picked), [live, picked])
+  const teams = useTeamMap()
   const managers = useMemo(() => new Map(live.managers.map((manager) => [manager.id, manager])), [live.managers])
+  const ranks = liveRanks(rows.map((row) => row.sort))
   const rowHeight = useRowHeight(list, rows.length, sourceKey)
   // Rows moving because the screen or the number of rows changed are not worth a slide
-  useFlip(list, `${sourceKey}:${rowHeight}:${rows.length}`)
+  useFlip(list, `${sourceKey}:${rowHeight}:${rows.length}`, rows)
 
   // Back to the top of the table once things calmed down
   useEffect(() => {
-    if (!engine.idle) return
+    if (!engine.idle || reducedMotion()) return
     const timer = setTimeout(() => list.current?.scrollTo({ top: 0, behavior: "smooth" }), 8_000)
     return () => clearTimeout(timer)
   }, [engine.idle])
@@ -768,7 +817,7 @@ function Board({
           style={{ "--cols": parallelColumns(matches.parallel.length) } as CSSProperties}
         >
           {matches.parallel.map((match) => (
-            <button key={match.id} type="button" className="lb-parallel-match" onClick={() => onPick(match.id)} title="Groß anzeigen">
+            <button key={match.id} type="button" className="lb-parallel-match" onClick={() => onPick(match.id)} aria-label={`${teams.get(match.team1Id ?? "")?.name ?? "Heim"} gegen ${teams.get(match.team2Id ?? "")?.name ?? "Gast"} groß anzeigen`} title="Groß anzeigen">
               <span className="lb-parallel-logo">
                 <TeamLogo teamId={match.team1Id} size={120} />
               </span>
@@ -805,7 +854,7 @@ function Board({
           <ManagerRow
             key={row.manager.id}
             row={row}
-            rank={index + 1}
+            rank={ranks[index]}
             badges={engine.badges}
             lit={engine.lit[row.manager.id]}
             onOpenPlayer={onOpenPlayer}
@@ -846,7 +895,7 @@ function useRowHeight(list: RefObject<HTMLElement | null>, count: number, resetK
  * read from offsetLeft/offsetTop, which a running slide does not change. When `layoutKey` changes, or
  * the window is resized, positions are only noted, nothing slides.
  */
-function useFlip(container: RefObject<HTMLElement | null>, layoutKey: string) {
+function useFlip(container: RefObject<HTMLElement | null>, layoutKey: string, rows: RowModel[]) {
   const positions = useRef(new Map<string, { x: number; y: number }>())
   const lastKey = useRef(layoutKey)
   const timers = useRef(new Set<number>())
@@ -862,10 +911,10 @@ function useFlip(container: RefObject<HTMLElement | null>, layoutKey: string) {
     }
   }, [])
 
-  // Runs after every render. No cleanup: a slide that started finishes even when the board renders again.
+  // Measure only when layout or ordering changes. No cleanup: a slide that started finishes even when the board renders again.
   useLayoutEffect(() => {
     const node = container.current
-    if (!node) return
+    if (!node || reducedMotion()) return
     const items = [...node.querySelectorAll<HTMLElement>("[data-flip]")]
     const before = positions.current
     const after = new Map(items.map((item) => [item.dataset.flip!, { x: item.offsetLeft, y: item.offsetTop }]))
@@ -915,7 +964,7 @@ function useFlip(container: RefObject<HTMLElement | null>, layoutKey: string) {
       }
     }, Math.max(ROW_MOVE_MS, CHIP_MOVE_MS) + 100)
     timers.current.add(timer)
-  })
+  }, [container, layoutKey, rows])
 }
 
 function ManagerRow({
@@ -953,7 +1002,7 @@ function ManagerRow({
       <div className="lb-row-info">
         <span className="lb-row-name">
           {manager.name}
-          {manager.isSelf && <em className="lb-row-you">Du</em>}
+          {manager.isSelf && manager.name !== "Du" && <em className="lb-row-you">Du</em>}
         </span>
         <Count className="lb-row-total" value={row.shown} duration={MANAGER_COUNT_MS} />
         <span className="lb-row-status">
@@ -961,7 +1010,7 @@ function ManagerRow({
           {manager.playersOnField > 0 && (
             <span className="lb-row-onfield">
               <i aria-hidden />
-              {manager.playersOnField}
+              {manager.playersOnField} aktiv
             </span>
           )}
         </span>
@@ -1002,7 +1051,8 @@ function PlayerChip({
   return (
     <div
       data-flip={`chip:${managerId}:${player.id}`}
-      title={`${playerName(player)}: ${number(chip.shown)} Punkte`}
+      aria-label={`${playerName(player)}: ${upcoming ? "vor Anpfiff" : number(chip.shown) + " Punkte"}`}
+      title={`${playerName(player)}: ${upcoming ? "vor Anpfiff" : number(chip.shown) + " Punkte"}`}
       role="button"
       tabIndex={0}
       aria-haspopup="dialog"
@@ -1098,6 +1148,16 @@ function PlayerEvents({
 }) {
   const teams = useTeamMap()
   const player = useMemo(() => live.managers.flatMap((manager) => manager.players).find((item) => item.id === playerId) ?? null, [live, playerId])
+  const sheet = useRef<HTMLElement>(null)
+  useLayoutEffect(() => {
+    const opener = document.activeElement
+    sheet.current?.querySelector("button")?.focus({ preventScroll: true })
+    return () => {
+      queueMicrotask(() => {
+        if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true })
+      })
+    }
+  }, [playerId])
   if (!player) return null
 
   const timeline = player.timeline ?? []
@@ -1107,7 +1167,9 @@ function PlayerEvents({
   const minutes = new Map<string, (number | null)[]>()
   for (const event of timeline) {
     if (event.kind) kinds.set(event.name, event.kind)
-    minutes.set(event.name, [...(minutes.get(event.name) ?? []), event.minute])
+    const group = minutes.get(event.name)
+    if (group) group.push(event.minute)
+    else minutes.set(event.name, [event.minute])
   }
   const byType = [...player.events].sort((a, b) => b.count - a.count || Math.abs(b.points) - Math.abs(a.points))
   const fieldedBy = live.managers.filter((manager) => manager.players.some((item) => item.id === playerId))
@@ -1116,6 +1178,7 @@ function PlayerEvents({
   return (
     <div className="lb-sheet-backdrop" onClick={onClose}>
       <section
+        ref={sheet}
         className="lb-sheet"
         role="dialog"
         aria-modal="true"
@@ -1141,7 +1204,7 @@ function PlayerEvents({
             <strong className={cn(player.points < 0 && "lb-event-down")}>{number(player.points)}</strong>
             <span>Punkte</span>
           </div>
-          <button type="button" onClick={onClose} className="lb-toolbar-button lb-sheet-close" aria-label="Schließen" autoFocus>
+          <button type="button" onClick={onClose} className="lb-toolbar-button lb-sheet-close" aria-label="Schließen">
             <X className="size-4" />
           </button>
         </header>
@@ -1262,7 +1325,7 @@ function Scoreboard({ live, matches, lag }: { live: Live; matches: ReturnType<ty
         <TeamSide teamId={next.team1Id} />
         <div className="lb-score-center">
           <span className="lb-eyebrow">Nächster Anstoß</span>
-          <div className="lb-countdown">{left > 0 && left < 86_400_000 ? hms(left) : weekdayTime(next.kickoff)}</div>
+          <div className="lb-countdown">{left <= 0 ? "Start offen" : left < 86_400_000 ? hms(left) : weekdayTime(next.kickoff)}</div>
           {left > 0 && left < 86_400_000 && <span className="lb-eyebrow lb-eyebrow-dim">{weekdayTime(next.kickoff)} Uhr</span>}
         </div>
         <TeamSide teamId={next.team2Id} />
@@ -1274,10 +1337,10 @@ function Scoreboard({ live, matches, lag }: { live: Live; matches: ReturnType<ty
   return (
     <div className="lb-scoreboard lb-scoreboard-single">
       <div className="lb-score-center">
-        <span className="lb-eyebrow">{live.matches.length ? "Spieltag beendet" : "Kein Spiel"}</span>
+        <span className="lb-eyebrow">{!live.matches.length ? "Kein Spiel" : live.matches.every((match) => match.state === "finished") ? "Spieltag beendet" : "Anstoß noch offen"}</span>
         {leader && (
           <div className="lb-final">
-            {leader.name} <span>{number(leader.matchdayPoints)} Punkte</span>
+            {live.managers.filter((m) => m.matchdayPoints === leader.matchdayPoints).length > 1 ? "Geteilte Führung" : leader.name} <span>{number(leader.matchdayPoints)} Punkte</span>
           </div>
         )}
       </div>
@@ -1291,13 +1354,15 @@ const hms = (ms: number) => {
   return `${pad(Math.floor(seconds / 3600))}:${pad(Math.floor((seconds % 3600) / 60))}:${pad(seconds % 60)}`
 }
 
-/** Just the crest: its name is in the logo's tooltip */
+/** A record sleeve around the crest, with a readable club name. */
 function TeamSide({ teamId }: { teamId: string | null }) {
+  const team = useTeamMap().get(teamId ?? "")
   return (
     <div className="lb-team">
       <div className="lb-team-logo">
         <TeamLogo teamId={teamId} size={240} />
       </div>
+      <span className="lb-team-title">{team?.name ?? teamId ?? "Offen"}</span>
     </div>
   )
 }
@@ -1327,7 +1392,7 @@ const BURST = Array.from({ length: 20 }, (_, i) => {
 function FlashLayer({ flash, managers }: { flash: Flash; managers: Map<string, LiveManager> }) {
   const { moment } = flash
   const negative = moment.points < 0
-  const minute = Number.parseInt(moment.player.matchMinute ?? "", 10)
+  const minute = moment.player.matchMinute?.match(/^\d+(?:\s*\+\s*\d+)?/)?.[0]
   return (
     <div
       className={cn(
@@ -1372,14 +1437,14 @@ function FlashLayer({ flash, managers }: { flash: Flash; managers: Map<string, L
           <strong className="lb-flash-action">{moment.action}</strong>
         </div>
         <div className="lb-flash-badges">
-          {Number.isFinite(minute) && (
+          {minute && (
             <div className="lb-flash-circle lb-flash-minute">
               <strong>{minute}'</strong>
               <span>Minute</span>
             </div>
           )}
           <div className="lb-flash-circle lb-flash-points" data-flash-points>
-            <strong>{signedNumber(moment.points)}</strong>
+            <strong>{moment.points === 0 ? "±0" : signedNumber(moment.points)}</strong>
             <span>Punkte</span>
           </div>
         </div>
@@ -1413,6 +1478,11 @@ function Count({
     const node = ref.current
     const from = shown.current
     if (!node || from === value) return
+    if (reducedMotion()) {
+      shown.current = value
+      node.textContent = number(value)
+      return
+    }
     node.dataset.trend = value > from ? "up" : "down"
     const start = performance.now()
     let frame = 0

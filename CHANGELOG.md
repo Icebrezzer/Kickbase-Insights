@@ -2,6 +2,13 @@
 
 Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Auto-Trader-3.0-Einträge nennen die Paket-ID (`docs/autotrader/workpackages/`). Frühere Stände: `AUTOTRADER_RELEASE.md` (Auto-Trader 2.0) und `AUDIT-2026-11-25.md`.
 
+## 15.12.2026 · W18.21 · Mixtape Live
+
+- Vollbild mit Plattentellern, Spielminute, Vereinsnamen, Pegelanzeige und animierten Ereignissen. Die Bedienelemente haben eine eigene Leiste. Reduzierte Bewegung zeigt Punktänderungen sofort nach der eingestellten TV-Verzögerung.
+- Die Live-Seite zeigt die eigene Platzierung, den Rückstand und anstehende Einsätze. Gleichstände teilen den Rang. Laufende Spiele erscheinen zuerst.
+- Nachspielzeit, Karten ohne Netto-Punkteänderung, mehrfache Aufstellungseinträge, fehlende Aufstellungen und Spieltagswechsel berücksichtigt. Bankspieler ohne Einsatz zählen nicht als gespielt.
+- Der Server prüft bestätigte Endstände beim nächsten Abruf ab 30 Minuten nach der ersten Abschlussmeldung erneut. Die Spielersuche verwendet vorhandene Live-Daten. Neue Tests für die Live-Berechnung und die Zwischenspeicherung.
+
 ## 15.12.2026 · W18.20 · Berechnungen, Gebote und Sync
 
 - Gebote und Renditegrenzen behandeln glatte Beträge konsistent. Die Risikoprüfung lehnt Sicherheiten für fremde Auktionen ab.

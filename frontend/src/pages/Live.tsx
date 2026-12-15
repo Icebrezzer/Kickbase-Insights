@@ -10,6 +10,8 @@ import { Badge, Button, Card, ErrorState, PageHeader, QueryState, SearchInput, S
 import { cn } from "@/lib/cn"
 import { number, relativeTime, signedNumber, time } from "@/lib/format"
 import { useNow, useStoredState } from "@/lib/hooks"
+import { useLeagueId } from "@/lib/league"
+import { liveRanks } from "@/lib/liveBoard"
 import { playerName, position } from "@/lib/kickbase"
 
 // Only loaded when opened, it brings its own stylesheet
@@ -17,7 +19,7 @@ const LiveBoard = lazy(() => import("@/components/LiveBoard"))
 
 export default function Live() {
   const [autoRefresh, setAutoRefresh] = useStoredState("kbi-live-refresh", true)
-  const query = useLive(autoRefresh)
+  const leagueId = useLeagueId()
   const refreshLive = useRefreshLive()
   const now = useNow(15_000)
   const [notice, setNotice] = useState<string | null>(null)
@@ -26,6 +28,8 @@ export default function Live() {
 
   // Indicator whether the live board is open in the address bar
   const boardOpen = params.has("board")
+  const query = useLive(autoRefresh && !boardOpen)
+  const ranks = liveRanks(query.data?.managers.map((m) => m.matchdayPoints) ?? [])
   // Opens in the window, the board's own button switches to fullscreen
   const openBoard = () => setParams({ board: "" })
   const closeBoard = useCallback(() => setParams({}, { replace: true }), [setParams])
@@ -62,6 +66,12 @@ export default function Live() {
     )
   }
 
+  if (boardOpen) return (
+    <Suspense fallback={<LiveSkeleton />}>
+      <LiveBoard key={leagueId} onClose={closeBoard} />
+    </Suspense>
+  )
+
   return (
     <>
       <PageHeader
@@ -84,16 +94,11 @@ export default function Live() {
             </Button>
             <Button variant="primary" onClick={openBoard} aria-label="Animated Fullscreen" title="Die Live-Punkte animiert im Vollbild, z. B. für den Fernseher">
               <MonitorPlay className="size-4" />
-              <span className="hidden sm:inline">Animated Fullscreen</span>
+              <span className="sm:hidden">Vollbild</span><span className="hidden sm:inline">Animated Fullscreen</span>
             </Button>
           </div>
         }
       />
-      {boardOpen && (
-        <Suspense fallback={null}>
-          <LiveBoard onClose={closeBoard} />
-        </Suspense>
-      )}
       {notice && (
         <p
           role="status"
@@ -106,10 +111,11 @@ export default function Live() {
       <QueryState query={query} skeleton={<LiveSkeleton />}>
         {(live) => (
           <div className="space-y-4">
+            <LiveSummary live={live} ranks={ranks} />
             {live.matches.length > 0 && (
-              <div className="grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-2">
-                {live.matches.map((match) => (
-                  <MatchTile key={match.id} match={match} />
+              <div className="flex snap-x gap-2 overflow-x-auto pb-2 sm:grid sm:grid-cols-[repeat(auto-fill,minmax(9rem,1fr))]" aria-label="Spiele" role="region">
+                {[...live.matches].sort((a, b) => Number(b.state === "running") - Number(a.state === "running")).map((match) => (
+                  <div key={match.id} className="w-40 shrink-0 snap-start sm:w-auto"><MatchTile match={match} /></div>
                 ))}
               </div>
             )}
@@ -120,7 +126,7 @@ export default function Live() {
                   ? autoRefresh
                     ? " · aktualisiert sich jede Minute"
                     : ""
-                  : " · gerade läuft kein Spiel, neue Daten nur per „Aktualisieren“"}
+                  : " · kein laufendes Spiel. Mit „Aktualisieren“ neu abrufen."}
                 {live.stalePlayers > 0 && (
                   <span className="text-warn"> · {live.stalePlayers} Spieler mit letztem bekannten Stand</span>
                 )}
@@ -130,11 +136,11 @@ export default function Live() {
               </p>
               <PlayerSearch onSelect={setSearched} />
             </div>
-            {searched && <SearchedPlayer playerId={searched} live={live} onClose={() => setSearched(null)} />}
+            {searched && <SearchedPlayer auto={autoRefresh} playerId={searched} live={live} onClose={() => setSearched(null)} />}
             {/* Two columns on wide screens, cards keep their own height */}
             <div className="grid grid-cols-1 items-start gap-3 xl:grid-cols-2">
               {live.managers.map((manager, index) => (
-                <ManagerCard key={manager.id} manager={manager} rank={index + 1} leader={live.managers[0]?.matchdayPoints ?? 0} />
+                <ManagerCard key={manager.id} manager={manager} rank={ranks[index]} leader={live.managers[0]?.matchdayPoints ?? 0} />
               ))}
             </div>
           </div>
@@ -196,13 +202,14 @@ function PlayerSearch({ onSelect }: { onSelect: (id: string) => void }) {
   )
 }
 
-function SearchedPlayer({ playerId, live, onClose }: { playerId: string; live: LiveData; onClose: () => void }) {
-  const query = useLivePlayer(playerId, live.matchRunning)
+function SearchedPlayer({ auto, playerId, live, onClose }: { auto: boolean; playerId: string; live: LiveData; onClose: () => void }) {
+  const fielded = live.managers.flatMap((m) => m.players).find((p) => p.id === playerId)
+  const query = useLivePlayer(fielded && !live.missingPlayers ? null : playerId, auto && live.matchRunning, live.day)
   const teams = useTeamMap()
   const { open } = usePlayerSheet()
   // Only from the live data: who in this league has the player in their starting eleven
   const fieldedBy = live.managers.filter((manager) => manager.players.some((player) => player.id === playerId))
-  const player = query.data
+  const player = query.data ?? fielded
 
   return (
     <Card className={cn("p-4 sm:p-5", player?.onField && "ring-2 ring-accent/50")}>
@@ -259,6 +266,25 @@ function SearchedPlayer({ playerId, live, onClose }: { playerId: string; live: L
 // ---------------------------------------------------------------------------
 // Managers and their players
 
+function LiveSummary({ live, ranks }: { live: LiveData; ranks: number[] }) {
+  const index = live.managers.findIndex((m) => m.isSelf)
+  const me = live.managers[index]
+  if (!me) return null
+  const gap = live.managers[0].matchdayPoints - me.matchdayPoints
+  const upcoming = me.players.filter((p) => p.matchState === "upcoming").length
+  return (
+    <section aria-label="Dein Spieltag" className="grid grid-cols-2 gap-3 border-2 border-fg bg-surface p-3 shadow-[4px_4px_0_var(--accent)] sm:grid-cols-4">
+      {[[`Platz ${ranks[index]}`, "Dein Spieltag"], [number(me.matchdayPoints), "Live-Punkte"],
+        [gap ? number(gap) : "Spitze", gap ? "Punkte bis Platz 1" : "Aktuell vorne"], [upcoming, "Spieler vor Anpfiff"]].map(([value, label]) => (
+        <div key={label} className="border-l-4 border-accent pl-3">
+          <strong className="block text-2xl uppercase" style={{ fontFamily: "var(--display)", fontWeight: 400 }}>{value}</strong>
+          <span className="text-xs font-semibold text-muted">{label}</span>
+        </div>
+      ))}
+    </section>
+  )
+}
+
 function ManagerCard({ manager, rank, leader }: { manager: LiveManager; rank: number; leader: number }) {
   const [open, setOpen] = useState(manager.isSelf)
   const progress = manager.lineupSize ? manager.playersStarted / manager.lineupSize : 0
@@ -282,7 +308,7 @@ function ManagerCard({ manager, rank, leader }: { manager: LiveManager; rank: nu
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
             <span className="truncate font-semibold">{manager.name}</span>
-            {manager.isSelf && <Badge className="bg-accent-soft text-fg">Du</Badge>}
+            {manager.isSelf && manager.name !== "Du" && <Badge className="bg-accent-soft text-fg">Du</Badge>}
           </div>
           {/* The players on the pitch go onto a line of their own when the card is narrow */}
           <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs whitespace-nowrap text-muted">
