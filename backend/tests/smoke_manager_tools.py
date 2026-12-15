@@ -358,7 +358,10 @@ def main() -> None:
             raise KbError("too many requests", 429)
 
         kb_client.place_offer = rate_limited
-        limited = Action("bid", "lineup", target.id, target.last_name, target.market_value, target.market_value, reason="test")
+        duplicate = Action("bid", "lineup", target.id, target.last_name, target.market_value, target.market_value, reason="test")
+        check(client.portal.call(state.automation.trader._execute, league, "1001", kb_client, duplicate) == "skipped",
+              "an open bid blocks another offer")
+        limited = Action("bid", "lineup", "999998", "Rate limit", 1_000_000, 1_000_000, reason="test")
         check(client.portal.call(state.automation.trader._execute, league, "1001", kb_client, limited) == "failed", "HTTP 429 counts as failed")
         kb_client.place_offer = real_offer
 

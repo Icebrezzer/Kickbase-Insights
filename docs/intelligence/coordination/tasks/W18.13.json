@@ -1,7 +1,7 @@
 {
   "id": "W18.13",
   "title": "P1 SQLite contention und sichere Verbuchung",
-  "status": "claimed",
+  "status": "review",
   "owner": "gpt",
   "agent": "gpt",
   "gate": null,
@@ -15,9 +15,10 @@
     "backend/tests/check_sqlite_contention.py"
   ],
   "base_commit": "ec630aeefccca2e4b4bb748d6c5805442a1d9ab9",
-  "result_commit": null,
-  "tests": null,
+  "result_commit": "75c3acaefd6de327e68c9358cd3cbc368f840b4a",
+  "tests": "ruff, ed4167e SQLite copy, 48 API requests, mock crash/restart, audit, auctions, emergency (one skip)",
   "blockers": [],
-  "updated_at": "2026-12-14T20:46:30+00:00",
-  "claimed_at": "2026-12-14T20:46:30+00:00"
+  "updated_at": "2026-12-14T20:52:07+00:00",
+  "claimed_at": "2026-12-14T20:46:30+00:00",
+  "completed_at": "2026-12-14T20:52:07+00:00"
 }

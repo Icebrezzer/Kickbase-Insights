@@ -6,6 +6,7 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Au
 
 - Session-Zeitstempel werden nach fünf Minuten separat aktualisiert. Bei SQLite wartet dieser optionale Schreibversuch maximal 50 ms auf die Sperre. Sessions werden nach dem Versuch erneut geprüft. Bei Lesefehlern gibt die API 503 zurück.
 - Einheitliche Sperrreihenfolge und weniger Schreibvorgänge für das Lernmodell. Bei gesperrter Datenbank wird nur der lokale Abschluss einer bestätigten Aktion einmal wiederholt. Ein offener Journaleintrag verhindert ein zweites automatisches Gebot. Keine Schemaänderung.
+- Der Demo-Test prüft Doppelgebote und HTTP 429 mit getrennten Angeboten.
 
 ## 14.12.2026 · P0 · Docker-Healthcheck
 
