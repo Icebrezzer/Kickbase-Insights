@@ -1,6 +1,6 @@
 import type { ColumnDef } from "@tanstack/react-table"
 import { ArrowRight } from "lucide-react"
-import { useMemo, useState } from "react"
+import { useMemo, useRef, useState } from "react"
 import { useSearchParams } from "react-router"
 import { useDataQuality, useManagerMap, useManagers, useMatchdayCharts, useOverpay, useRevenueChart, useTransfers, useTurnovers, useWealthChart } from "@/api/hooks"
 import type { Overpay, OverpayManager, OverpayPurchase, OverpayStats, Transfer, Turnover } from "@/api/types"
@@ -109,6 +109,8 @@ function ManagerFilter({ value, onChange }: { value: string; onChange: (value: s
 function Turnovers() {
   const query = useTurnovers()
   const history = useDataQuality().data?.areas.find(a => a.key === "transfers")
+  const details = useRef<HTMLHeadingElement>(null)
+  const list = useRef<HTMLHeadingElement>(null)
   const [includeStarters, setIncludeStarters] = useState(false)
   const { open } = usePlayerSheet()
   const managers = useManagerMap()
@@ -157,6 +159,8 @@ function Turnovers() {
     <QueryState query={query}>
       {(turnovers) => {
         const totals = tradeTotals([...managers.values()], turnovers)
+        const selected = totals.rows.find(m => m.id === manager)
+        const self = totals.rows.find(m => m.isSelf)
         const rows = turnovers.filter(t => (!manager || t.managerId === manager) && (includeStarters || !t.starter))
         const known = rows.filter((t) => t.profit != null)
         const best = known.reduce<Turnover | null>((top, t) => (!top || t.profit! > top.profit! ? t : top), null)
@@ -165,33 +169,54 @@ function Turnovers() {
         return (
           <div className="space-y-4">
             <Card>
-              <CardHeader title="Handelsbilanz pro Manager" description="Verkaufspreis minus tatsächlicher Kaufpreis seit Ligastart bzw. letztem Reset, soweit erfasst. Offene Käufe, Boni und Startkaderwerte bleiben außen vor." />
-              <div className="px-4 pb-4 sm:px-5">
-                <p className="mb-3 text-xs text-muted">
-                  {history?.status !== "fresh" && <strong className="block text-warn">Transferhistorie möglicherweise unvollständig oder veraltet.</strong>}
-                  {turnovers.length ? `Erfasste Verkäufe von ${dateLong(turnovers[turnovers.length - 1].sellDate)} bis ${dateLong(turnovers[0].sellDate)}.` : "Noch keine Verkäufe erfasst."}
-                  {" "}Ohne belegten Kauf bleibt ein Verkauf unberücksichtigt. Ein Strich bedeutet, dass kein Ergebnis berechnet werden kann.
-                  {totals.unmatched > 0 && ` ${totals.unmatched} Verkäufe ohne eindeutige Managerzuordnung.`}
-                </p>
-                <div className="hidden grid-cols-[1.4fr_1fr_1fr_1fr] gap-3 pb-2 text-right text-xs text-muted md:grid">
-                  <span className="text-left">Manager · Abschlüsse</span><span>Gewinne</span><span>Verluste</span><span>Netto</span>
+              <div className="p-4 sm:p-5">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 tabIndex={-1} ref={list} className="scroll-mt-24 text-lg font-semibold">Handelsbilanz pro Manager</h2>
+                    <p className="mt-1 text-xs text-muted">
+                      {turnovers.length ? `Verkäufe vom ${dateLong(turnovers[turnovers.length - 1].sellDate)} bis ${dateLong(turnovers[0].sellDate)}` : "Noch keine Verkäufe erfasst"}
+                    </p>
+                  </div>
+                  {self && <div className="rounded-xl bg-surface-2 px-4 py-2">
+                    <div className="text-xs text-muted">Deine Bilanz · {self.count} von {self.count + self.excluded} gewertet</div>
+                    {self.net == null ? <span className="text-sm font-medium">{self.excluded ? "Kaufpreise fehlen" : "Noch keine Verkäufe"}</span> : <strong className="text-xl"><Delta value={self.net} /></strong>}
+                  </div>}
+                </div>
+                {history?.status !== "fresh" && <p className="mt-3 text-sm text-warn">Transferhistorie möglicherweise unvollständig oder veraltet.</p>}
+                {totals.unmatched > 0 && <p className="mt-2 text-sm text-muted">{totals.unmatched} Verkäufe ohne eindeutige Managerzuordnung.</p>}
+                <details className="my-3 text-sm text-muted">
+                  <summary className="cursor-pointer py-2 font-medium text-accent">Wie wird die Bilanz berechnet?</summary>
+                  Verkaufspreis minus tatsächlicher Kaufpreis seit Ligastart oder letztem Reset, soweit erfasst. Offene Käufe, Boni und Verkäufe ohne bekannten Einkaufspreis zählen nicht. Ein Strich steht für fehlende Abschlüsse, 0 € für ein ausgeglichenes Ergebnis.
+                </details>
+                <div className="grid grid-cols-2 gap-3 pb-2 text-right text-xs text-muted md:grid-cols-[1.4fr_1fr_1fr_1fr]">
+                  <span className="text-left">Manager auswählen</span><span className="hidden md:block">Gewinne</span><span className="hidden md:block">Verluste</span><span>Netto ↓</span>
                 </div>
                 {totals.rows.map(m => <button key={m.id} type="button" aria-pressed={manager === m.id}
-                  onClick={() => setManager(manager === m.id ? "" : m.id)}
-                  className={cn("grid w-full grid-cols-2 items-center gap-1 border-t border-line py-3 text-right text-sm hover:bg-surface-2 md:grid-cols-[1.4fr_1fr_1fr_1fr] md:gap-3", manager === m.id && "bg-accent-soft")}>
-                  <span className="min-w-0 text-left"><strong className="block truncate">{m.name}{m.isSelf && " (Du)"}</strong>
-                    <span className="text-xs text-muted">{m.count} gewertet · {m.excluded} ausgeschlossen</span></span>
+                  aria-controls="trade-details" onClick={() => {
+                    setManager(m.id)
+                    requestAnimationFrame(() => { details.current?.focus(); details.current?.scrollIntoView({ block: "start" }) })
+                  }}
+                  className={cn("grid w-full grid-cols-2 items-center gap-1 border-t focus-visible:outline-2 focus-visible:outline-accent border-line py-3 text-right text-sm hover:bg-surface-2 md:grid-cols-[1.4fr_1fr_1fr_1fr] md:gap-3", manager === m.id && "bg-accent-soft")}>
+                  <span className="min-w-0 text-left"><strong title={m.name} className="block truncate">{m.name}{m.isSelf && " (Du)"}</strong>
+                    <span className="text-xs text-muted">{m.count} von {m.count + m.excluded} gewertet</span></span>
                   <span className="text-left text-xs md:text-right md:text-sm"><span className="md:hidden">Gewinne </span><Delta value={m.count ? m.gains : null} /></span>
                   <span className="text-xs md:text-sm"><span className="md:hidden">Verluste </span><Delta value={m.count ? m.losses : null} /></span>
                   <span className="col-start-2 row-start-1 font-semibold md:col-auto md:row-auto"><span className="sr-only">Netto </span><Delta value={m.net} /></span>
                 </button>)}
-                <p className="mt-2 text-xs text-muted">Manager auswählen, um unten die einzelnen Geschäfte zu prüfen. Erneut auswählen für die ganze Liga.</p>
               </div>
             </Card>
-            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={includeStarters} onChange={e => setIncludeStarters(e.target.checked)} />In der Detailansicht auch geschätzte Startkaderwerte einbeziehen</label>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 ref={details} tabIndex={-1} id="trade-details" className="scroll-mt-24 break-words text-lg font-semibold">Geschäfte · {selected?.name ?? "Alle Manager"}</h2>
+              <button type="button" className="min-h-11 text-sm font-medium text-accent" onClick={() => {
+                setManager("")
+                list.current?.focus()
+                list.current?.scrollIntoView({ block: "start" })
+              }}>↑ Zur Übersicht</button>
+            </div>
+            <label className="flex min-h-11 items-center gap-3 text-sm"><input type="checkbox" className="size-4 shrink-0" checked={includeStarters} onChange={e => setIncludeStarters(e.target.checked)} />Startkaderwerte in den Details schätzen</label>
             <Card className="grid grid-cols-2 gap-4 p-4 sm:p-5 lg:grid-cols-4">
               <Stat label="Verkäufe" value={number(rows.length)} hint={includeStarters ? `${rows.filter((t) => t.starter).length} ohne Kauf` : "mit Kaufbeleg"} />
-              <Stat label={includeStarters ? "Bilanz inkl. Schätzungen" : "Handelsbilanz"} value={<Delta value={known.length ? total : null} compact />} hint={`${known.length} von ${rows.length} Verkäufen bewertbar · ${totals.rows.find(m => m.id === manager)?.name ?? "ganze Liga"}`} />
+              <Stat label={includeStarters ? "Bilanz inkl. Schätzungen" : "Handelsbilanz"} value={<Delta value={known.length ? total : null} compact />} hint={`${known.length} von ${rows.length} Verkäufen bewertbar · ${selected?.name ?? "ganze Liga"}`} />
               <Stat
                 label="Bester Deal"
                 value={<Delta value={best?.profit} compact />}
@@ -212,6 +237,7 @@ function Turnovers() {
                   options={[{ value: "", label: "Alle Manager" }, ...totals.rows.map(m => ({ value: m.id, label: m.name }))]} />
               </div>
               <DataTable
+                key={JSON.stringify([manager, includeStarters])}
                 data={rows}
                 columns={columns}
                 initialSorting={[{ id: "profit", desc: true }]}

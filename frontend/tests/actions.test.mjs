@@ -101,3 +101,10 @@ test("Cover open starting slots before reserves, suppress stale advice", () => {
   assert.match(actions(input)[0].reason, /Abwehr \(2\)/)
   assert.deepEqual(actions({ ...input, quality: null }), [])
 })
+
+test("Keep every player warning in one task, retain urgent priority", () => {
+  const list = actions({ now: NOW, coach: coach([{ level: "warn", message: "Alex verletzt" }, { level: "error", message: "Kim gesperrt" }]) })
+  assert.equal(list.length, 1)
+  assert.equal(list[0].priority, 1)
+  assert.equal(list[0].reason, "Alex verletzt\nKim gesperrt")
+})

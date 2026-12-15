@@ -1,0 +1,24 @@
+{
+  "id": "W18.16",
+  "title": "Aufgaben und Handelsbilanz auf Smartphone und Desktop",
+  "status": "claimed",
+  "owner": "gpt",
+  "agent": "gpt",
+  "gate": null,
+  "depends_on": [],
+  "files": [
+    "CHANGELOG.md",
+    "docs/GLOSSARY.md",
+    "docs/STORIES.md",
+    "frontend/src/lib/actions.ts",
+    "frontend/src/pages/Dashboard.tsx",
+    "frontend/src/pages/Transfers.tsx",
+    "frontend/tests/actions.test.mjs"
+  ],
+  "base_commit": "4c359f3dde5ef51116e44a4cc29085dc0c1b1ac4",
+  "result_commit": null,
+  "tests": null,
+  "blockers": [],
+  "updated_at": "2026-12-15T08:33:51+00:00",
+  "claimed_at": "2026-12-15T08:33:51+00:00"
+}

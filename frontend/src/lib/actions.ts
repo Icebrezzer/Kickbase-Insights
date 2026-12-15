@@ -184,5 +184,15 @@ export function actions(input: ActionInputs): ActionItem[] {
       merged.set(entry.id, { ...first, reason, blockedBy: [...new Set([...first.blockedBy, ...second.blockedBy])] })
     }
   }
-  return [...merged.values()].sort((a, b) => a.priority - b.priority || a.title.localeCompare(b.title, "de"))
+  const entries = [...merged.values()]
+  const checks = entries.filter(a => a.code === "LINEUP_CHECK" && a.id.startsWith("check:"))
+  if (checks.length > 1) {
+    const first = checks[0]
+    first.priority = checks.some(a => a.priority === 1) ? 1 : 2
+    first.title = `Startelf prüfen · ${checks.length} Spieler`
+    first.reason = checks.map(a => a.reason).join("\n")
+    for (const other of checks.slice(1)) merged.delete(other.id)
+  }
+  const rank = (a: ActionItem) => a.id === "balance" ? 0 : a.code === "LINEUP_CHECK" ? 1 : 2
+  return [...merged.values()].sort((a, b) => a.priority - b.priority || rank(a) - rank(b) || a.title.localeCompare(b.title, "de"))
 }

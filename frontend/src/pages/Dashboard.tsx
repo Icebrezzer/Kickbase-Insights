@@ -1,7 +1,7 @@
 import { ArrowRight, Clock } from "lucide-react"
 import { Fragment, type ReactNode, useMemo, useState } from "react"
 import { Link } from "react-router"
-import { useBattles, useBuyPlanner, useCoach, useDataQuality, useFixtures, useManagers, useMarket, usePlayers, useSquadPlan, useStatus, useTraderDashboard, useTransfers } from "@/api/hooks"
+import { useBattles, useBuyPlanner, useCoach, useDataQuality, useFixtures, useManagers, useMarket, usePlayers, useSquadPlan, useStatus, useTraderDashboard, useTransfers, useTurnovers } from "@/api/hooks"
 import { useRecommendations } from "@/api/intelligence"
 import type { Manager, Player } from "@/api/types"
 import { Avatar, Delta, PlayerCell, TeamLogo } from "@/components/kickbase"
@@ -9,6 +9,7 @@ import { CockpitCard } from "@/components/CockpitCard"
 import { MatchRow } from "@/components/matches"
 import { usePlayerSheet } from "@/components/PlayerSheet"
 import { Badge, Card, CardHeader, EmptyState, ErrorState, QueryState, Segmented, Skeleton, Stat } from "@/components/ui"
+import { tradeTotals } from "@/lib/tradeTotals"
 import { cn } from "@/lib/cn"
 import { actions, BLOCKED_TEXT, EVIDENCE_TEXT, PRIORITY_LABEL } from "@/lib/actions"
 import { compactMoney, countdown, number, relativeTime, time } from "@/lib/format"
@@ -34,14 +35,12 @@ export default function Dashboard() {
         <h1 className="mt-2 text-3xl font-medium tracking-tight sm:text-4xl">
           Heute entscheiden
         </h1>
-        <p className="mt-2 max-w-xl text-sm text-muted">Dein Kader, dein Budget und die nächsten Chancen auf dem Markt</p>
       </div>
 
-      <ActionCenter />
-
-      <CockpitCard />
-
-      <OwnStats own={own} total={managers.data?.length} loading={managers.isPending} />
+      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)] xl:gap-6">
+        <ActionCenter />
+        <OwnStats own={own} total={managers.data?.length} loading={managers.isPending} />
+      </div>
 
       <nav aria-label="Managerentscheidungen" className="grid gap-3 sm:grid-cols-3">
         {[
@@ -53,6 +52,8 @@ export default function Dashboard() {
           <ArrowRight className="size-4 shrink-0 text-muted transition-transform group-hover:translate-x-1" />
         </Link>)}
       </nav>
+
+      <CockpitCard />
 
       <CardColumns
         cards={{
@@ -94,10 +95,13 @@ function ActionCenter() {
   })
   const sources = [coach, trader, quality, market, recommendations, buys, plan]
   const loading = sources.some(q => q.isPending)
+  const [expanded, setExpanded] = useState(false)
+  const limit = Math.max(3, items.filter(i => i.priority === 1).length)
+  const visible = expanded ? items : items.slice(0, limit)
   const tone = { 1: "bg-down/15 text-down", 2: "bg-amber-500/15 text-amber-800 dark:text-amber-200", 3: "bg-surface-2 text-muted" } as const
   return (
     <Card>
-      <CardHeader title="Heute zu tun" description="Nach Dringlichkeit, jede Empfehlung mit Grund und Datenstand. Ausgeführt wird nur, was du selbst auslöst." />
+      <CardHeader title="Heute zu tun" className="mb-3" action={items.length > 0 && <span className="text-xs text-muted">{items.length === 1 ? "1 Aufgabe" : `${items.length} Aufgaben`}</span>} />
       <div className="px-4 pb-4 sm:px-5">
         {sources.some(q => q.isError) && <p className="mb-2 text-sm text-muted" role="status">Einige Daten fehlen. Prüfe vor Änderungen den <Link to="/status" className="text-accent underline">Datenstand</Link>.</p>}
         {loading && items.length === 0 ? (
@@ -105,29 +109,32 @@ function ActionCenter() {
         ) : items.length === 0 ? (
           <p className="text-sm text-muted">{coach.error ? "Aufstellung und Kontostand konnten nicht geprüft werden." : "Aus den verfügbaren Daten ergibt sich aktuell keine dringende Aufgabe."}</p>
         ) : (
-          <ul className="divide-y divide-line">
-            {items.map((item) => (
-              <li key={item.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3">
-                <span className="min-w-0 flex-1">
-                  <span className="flex flex-wrap items-center gap-2">
-                    <span className={cn("rounded-md px-1.5 py-0.5 text-[11px] leading-none font-semibold", tone[item.priority])}>{PRIORITY_LABEL[item.priority]}</span>
-                    <span className="font-medium">{item.title}</span>
-                  </span>
-                  <span className="mt-1 block text-sm text-muted">
-                    {item.reason}
-                    {item.at && <> · Stand {time(item.at)}</>}
-                    {item.evidence && <> · {EVIDENCE_TEXT[item.evidence] ?? item.evidence}</>}
-                  </span>
-                  {item.blockedBy.length > 0 && (
-                    <span className="mt-1 block text-xs text-down">Blockiert: {item.blockedBy.map((code) => BLOCKED_TEXT[code] ?? code).join(", ")}</span>
-                  )}
-                </span>
-                <Link to={item.link} className="inline-flex min-h-11 items-center gap-1 rounded-lg px-3 text-sm font-medium text-accent hover:bg-surface-2">
-                  {item.linkLabel} <ArrowRight className="size-4" />
-                </Link>
-              </li>
-            ))}
-          </ul>
+          <>
+            <ul id="daily-actions" className="divide-y divide-line">
+              {visible.map((item, index) => (
+                <li key={item.id}>
+                  <Link to={item.link} className={cn("group block rounded-xl py-3 focus-visible:outline-2 focus-visible:outline-accent", index === 0 ? "mb-2 bg-surface-2 p-4" : "hover:bg-surface-2")}>
+                    <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
+                      <span className={cn("rounded-md px-2 py-1 font-semibold", tone[item.priority])}>{PRIORITY_LABEL[item.priority]}</span>
+                      {item.at && <span>Stand {time(item.at)}</span>}
+                      {item.evidence && <span>· {EVIDENCE_TEXT[item.evidence] ?? item.evidence}</span>}
+                    </span>
+                    <strong className={cn("mt-2 block font-semibold", index === 0 && "text-lg")}>{item.title}</strong>
+                    <span className="mt-1 block whitespace-pre-line text-sm leading-relaxed text-muted">{item.reason}</span>
+                    {item.blockedBy.length > 0 && <span className="mt-1 block text-xs text-down">Blockiert durch {item.blockedBy.map(code => BLOCKED_TEXT[code] ?? code).join(", ")}</span>}
+                    <span className="mt-2 inline-flex items-center gap-1 text-sm font-medium text-accent group-hover:underline">
+                      {item.linkLabel === "Mein Team" ? "Team prüfen" : item.linkLabel === "Markt" && (item.code === "BID_ENDING" || item.code === "BIDS_OVER_BALANCE") ? "Gebote prüfen" : item.linkLabel}
+                      <ArrowRight aria-hidden="true" className="size-4" />
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+            {items.length > limit && <button type="button" aria-controls="daily-actions" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}
+              className="min-h-11 w-full rounded-lg border border-line text-sm font-medium hover:bg-surface-2">
+              {expanded ? "Weniger anzeigen" : `Alle ${items.length} Aufgaben anzeigen`}
+            </button>}
+          </>
         )}
       </div>
     </Card>
@@ -169,6 +176,7 @@ function CardColumns({ cards }: { cards: Record<CardKey, ReactNode> }) {
 
 function OwnStats({ own, total, loading }: { own?: Manager; total?: number; loading: boolean }) {
   const players = usePlayers()
+  const trades = useTurnovers()
   const squadToday = useMemo(() => {
     if (!own || !players.data) return null
     return players.data.filter((p) => p.ownerId === own.id).reduce((sum, p) => sum + (p.today ?? 0), 0)
@@ -176,9 +184,12 @@ function OwnStats({ own, total, loading }: { own?: Manager; total?: number; load
 
   if (loading) return <Skeleton className="h-28" />
   if (!own) return null
+  const result = trades.data && tradeTotals([own], trades.data).rows.find(m => m.id === own.id)
   const balance = own.budget ?? own.estimatedBalance
   return (
-    <Card className="grid grid-cols-2 gap-x-4 gap-y-5 p-4 sm:grid-cols-3 sm:p-5 2xl:grid-cols-6">
+    <Card>
+      <CardHeader title="Dein Team" action={<Link className="text-sm font-medium text-accent" to="/spieltag">Zum Spieltag →</Link>} />
+      <div className="grid grid-cols-2 gap-x-4 gap-y-5 p-4 sm:grid-cols-3 sm:p-5 xl:grid-cols-2">
       <Stat label="Platzierung" value={own.placement ? `${own.placement}. von ${total}` : "–"} hint={`${number(own.points)} Punkte`} />
       <Stat
         label="Teamwert"
@@ -199,10 +210,11 @@ function OwnStats({ own, total, loading }: { own?: Manager; total?: number; load
         hint={own.matchdayWins ? `${own.matchdayWins} Spieltagssiege` : "pro Spieltag"}
       />
       <Stat
-        label="Transfergewinn"
-        value={<Delta value={own.transferProfit} compact />}
-        hint={`${own.bought} Käufe · ${own.sold} Verkäufe`}
+        label="Handelsbilanz"
+        value={<Delta value={result?.net} compact />}
+        hint={result ? result.count ? `${result.count} gewertet` : result.excluded ? "Kaufpreise fehlen" : "Noch keine Verkäufe" : trades.isError ? "Daten fehlen" : "Wird geladen"}
       />
+      </div>
     </Card>
   )
 }

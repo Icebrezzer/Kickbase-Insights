@@ -2,6 +2,11 @@
 
 Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Auto-Trader-3.0-Einträge nennen die Paket-ID (`docs/autotrader/workpackages/`). Frühere Stände: `AUTOTRADER_RELEASE.md` (Auto-Trader 2.0) und `AUDIT-2026-11-25.md`.
 
+## 15.12.2026 · W18.16 · Übersicht und Navigation
+
+- Heute bündelt Startelfwarnungen, stellt die wichtigste Aufgabe heraus und zeigt alle dringenden Aufgaben direkt. Das Dashboard übernimmt die Handelsbilanz aus Finanzen.
+- In der Handelsbilanz führt die Auswahl eines Managers direkt zu seinen Geschäften. Zur Übersicht hebt den Filter auf.
+
 ## 15.12.2026 · W18.15 · Managerentscheidungen
 
 - Heute zu tun nennt Wechsel, Budgetrettung, Positionsbedarf und eine finanzierbare Startelfoption vor der Deadline. Hinweise lösen keine Transfers aus.
