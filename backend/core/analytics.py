@@ -393,6 +393,11 @@ def overpay_stats(purchases: Sequence[Purchase]) -> OverpayStats:
     )
 
 
+def round_bid_up(amount: float, step: int) -> int:
+    # Remove sub-micro-euro float noise before rounding up to the requested step.
+    return math.ceil(round(amount, 6) / step) * step
+
+
 def bid_advice(purchases: Sequence[Purchase], market_value: int) -> BidAdvice | None:
     """Suggests bids for a player of `market_value` based on comparable purchases."""
     if market_value <= 0:
@@ -405,7 +410,7 @@ def bid_advice(purchases: Sequence[Purchase], market_value: int) -> BidAdvice | 
         return None
     ### Kickbase takes no bids below the market value
     amounts = [
-        math.ceil(market_value * (1 + max(0, shares[int(q * len(shares))])) / BID_STEP) * BID_STEP
+        round_bid_up(market_value * (1 + max(0, shares[int(q * len(shares))])), BID_STEP)
         for q in BID_QUANTILES
     ]
     return BidAdvice(amounts, shares, enough_similar)

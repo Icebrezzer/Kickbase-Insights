@@ -10,6 +10,17 @@
 
 import type { BuyOption, Coach } from "../api/types"
 
+type BalanceForecast = { status: string; worst: number; after_sales?: number | null }
+
+export function forecastReason(forecast: BalanceForecast): string {
+  if (forecast.status === "ok") return "Auch bei allen Zuschlägen bleibt die Reserve gedeckt."
+  if (forecast.status === "needs_sales") return "Bei allen Zuschlägen sichern erst Verkäufe die geplante Reserve."
+  if (forecast.after_sales == null) return "Bei allen Zuschlägen fehlt Geld zur Reserve. Ob die geplanten Verkäufe reichen, ist offen."
+  return forecast.after_sales < 0
+    ? "Bei allen Zuschlägen bliebe selbst nach den möglichen Verkäufen ein Minus."
+    : "Bei allen Zuschlägen bleibt das Konto nach möglichen Verkäufen im Plus oder bei null. Die Reserve wird aber unterschritten."
+}
+
 export type Priority = 1 | 2 | 3
 export const PRIORITY_LABEL: Record<Priority, string> = { 1: "Dringend", 2: "Wichtig", 3: "Hinweis" }
 
@@ -58,7 +69,7 @@ export type ActionInputs = {
   coach?: Partial<Pick<Coach, "squad" | "rescue" | "bestFormation" | "lineupSource">> & { matchday: { deadline: string } | null; lineupOpen: boolean; budget: number | null; checks: Check[]; at?: string | null } | null
   buys?: BuyOption[]
   needs?: { label: string; state: string; missing: number }[]
-  trader?: { at: string | null; paused?: boolean; blocked?: unknown[]; deadline_forecast?: { status: string; worst: number } | null } | null
+  trader?: { at: string | null; paused?: boolean; blocked?: unknown[]; deadline_forecast?: BalanceForecast | null } | null
   quality?: { at: string; areas: { key: string; label: string; status: string; safety: boolean }[] } | null
   market?: { id: string; lastName: string; ownBid: number | null; price?: number | null; sellerId?: string | null; listedAt?: string | null; ownClubFull?: boolean; expiresAt: string | null }[] | null
   syncFailed?: { at: string | null } | null
@@ -110,8 +121,12 @@ function collect(input: ActionInputs): ActionItem[] {
     out.push(item("deadline", "DEADLINE_SOON", minutes <= 60 ? 1 : 3, `Deadline in ${remaining}`, "Aufstellung und Kontostand bis zum Anpfiff prüfen.", coachAt, "/spieltag", "Mein Team"))
   }
   const forecast = trader?.deadline_forecast
-  if (forecast?.status === "short") out.push(item("balance", "BALANCE_NEGATIVE", 1, "Kontostand ins Plus bringen", "Auch nach den geplanten Verkäufen bliebe zum Anpfiff ein Minus.", trader?.at ?? null, "/automatik", "Trader"))
-  else if (forecast?.status === "needs_sales") out.push(item("balance", "SALES_NEEDED", 2, "Verkäufe vor dem Anpfiff nötig", "Gewinnen alle offenen Gebote, reicht der Kontostand nur mit Verkäufen.", trader?.at ?? null, "/automatik", "Trader"))
+  if (forecast?.status === "short" || forecast?.status === "needs_sales") {
+    const short = forecast.status === "short"
+    const deficit = forecast.worst < 0 && short
+    out.push(item("balance", deficit ? "BALANCE_NEGATIVE" : "SALES_NEEDED", deficit ? 1 : 2,
+      deficit ? "Mögliches Minus absichern" : "Budgetreserve sichern", forecastReason(forecast), trader?.at ?? null, "/automatik", "Trader"))
+  }
   if (trader?.paused) out.push(item("trader-paused", "TRADER_PAUSED", 3, "Gewinnhandel pausiert", "Wochen-Stop-Loss oder unzuverlässige Prognose.", trader.at, "/automatik", "Trader"))
   if (trader?.blocked?.length) out.push(item("trader-blocked", "TRADER_BLOCKED", 3, "Trader-Aktionen blockiert", `${trader.blocked.length} geplante Aktion(en) hat die Risikoprüfung abgelehnt.`, trader.at, "/automatik", "Trader"))
   const stale = (quality?.areas ?? []).filter((area) => area.safety && area.status !== "fresh")

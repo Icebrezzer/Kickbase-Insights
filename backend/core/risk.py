@@ -173,7 +173,9 @@ def _validate(actions: Sequence[Planned], ctx: Context) -> list[str | None]:
             reason = UNCONFIRMED_ACTION
         if reason is None and action.kind == "bid":
             claims = ctx.collateral.get(action.player_id, [])
-            if claims:
+            if any(c.bid_for != action.player_id or c.value <= 0 for c in claims):
+                reason = FINANCE_PLAN_INVALID
+            elif claims:
                 reason = _collateral(claims, ctx, squad, used)
             if reason is None and claims and any(c.player_id in ctx.liquidation_ids for c in claims):
                 reason = FINANCE_DOUBLE_COUNTED

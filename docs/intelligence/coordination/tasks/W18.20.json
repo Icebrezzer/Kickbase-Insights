@@ -1,0 +1,30 @@
+{
+  "id": "W18.20",
+  "title": "Codeaudit Berechnungen, Trader und Dashboard",
+  "status": "claimed",
+  "owner": "gpt",
+  "agent": "gpt",
+  "gate": null,
+  "depends_on": [],
+  "files": [
+    ".github/workflows/build.yml",
+    "CHANGELOG.md",
+    "backend/core/analytics.py",
+    "backend/core/coach.py",
+    "backend/core/finance.py",
+    "backend/core/risk.py",
+    "backend/core/trader.py",
+    "backend/sync/service.py",
+    "backend/sync/trader.py",
+    "backend/tests/check_code_audit.py",
+    "frontend/src/lib/actions.ts",
+    "frontend/src/pages/Automation.tsx",
+    "frontend/tests/actions.test.mjs"
+  ],
+  "base_commit": "d5fb1411d433c0f1d5110be7f361685f1c7e98d8",
+  "result_commit": null,
+  "tests": null,
+  "blockers": [],
+  "updated_at": "2026-12-15T12:43:39+00:00",
+  "claimed_at": "2026-12-15T12:43:39+00:00"
+}

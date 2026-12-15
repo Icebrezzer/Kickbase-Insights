@@ -1041,19 +1041,33 @@ def _write_personal(
         membership.budget_updated_at = utcnow()
     session.add(membership)
 
-    session.exec(delete(MarketBid).where(MarketBid.league_id == league_id, MarketBid.user_id == user_id))
+    bids = {entry.id: bid for entry in market.players if (bid := entry.own_bid(user_id)) is not None}
+    current = session.exec(select(MarketBid).where(MarketBid.league_id == league_id, MarketBid.user_id == user_id))
+    existing = {row.player_id: row for row in current}
+    for pid in existing.keys() - bids.keys():
+        session.delete(existing[pid])
+    if not bids:
+        return
+
+    rows = session.exec(select(BidHistory).where(
+        BidHistory.league_id == league_id, BidHistory.user_id == user_id, BidHistory.player_id.in_(list(bids))
+    ))
+    histories = {row.player_id: row for row in rows}
     now = utcnow()
-    for entry in market.players:
-        bid = entry.own_bid(user_id)
-        if bid is not None:
-            session.add(MarketBid(league_id=league_id, user_id=user_id, player_id=entry.id, price=bid))
-            ### Kept beyond the auction, so a lost one can be told apart from one that was never fought
-            history = session.get(BidHistory, (league_id, user_id, entry.id))
-            if history is None or now - history.last_seen > timedelta(days=3):
-                history = BidHistory(league_id=league_id, user_id=user_id, player_id=entry.id, first_seen=now)
-            history.price = bid
-            history.last_seen = now
+    for pid, bid in bids.items():
+        if pid in existing:
+            existing[pid].price = bid
+        else:
+            session.add(MarketBid(league_id=league_id, user_id=user_id, player_id=pid, price=bid))
+        # A relisting starts a new observation window on the same primary key.
+        history = histories.get(pid)
+        if history is None:
+            history = BidHistory(league_id=league_id, user_id=user_id, player_id=pid, first_seen=now)
             session.add(history)
+        elif now - history.last_seen > timedelta(days=3):
+            history.first_seen = now
+        history.price = bid
+        history.last_seen = now
 
 
 def _first(*values):

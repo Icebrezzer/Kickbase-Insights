@@ -217,7 +217,7 @@ def repayment_plan(squad: Sequence[t.Candidate], ratio: float, bench: int, now: 
     tz = analytics.MARKET_VALUE_TIMEZONE
     first_day = now.astimezone(tz).date()
     last_safe = repay_from - SAFETY_MARGIN
-    days = max((last_safe.astimezone(tz).date() - first_day).days, -1) + 1
+    days = (last_safe.astimezone(tz).date() - first_day).days + 1 if last_safe >= now else 0
     capacity = [max(sales_left_today, 0)] + [max(daily_sales, 0)] * max(days - 1, 0) if days > 0 else []
     remaining = list(squad)
     candidates = []
@@ -254,7 +254,11 @@ def repayment_plan(squad: Sequence[t.Candidate], ratio: float, bench: int, now: 
         debt -= pessimistic
         steps.append({"player_id": p.player_id, "earliest": (first_day + timedelta(days=day_index)).isoformat(),
                       "recommended": (first_day + timedelta(days=sale_day)).isoformat(), "latest_safe": last_safe.isoformat(),
-                      "pessimistic": pessimistic, "expected": expected, "debt_after": max(debt, 0), "rising": rising})
+                      "pessimistic": pessimistic, "expected": expected, "rising": rising})
     steps.sort(key=lambda s: s["recommended"])
+    debt = need
+    for step in steps:
+        debt -= step["pessimistic"]
+        step["debt_after"] = max(debt, 0)
     return {"need": max(need, 0), "covered": debt <= 0, "shortfall": max(debt, 0), "steps": steps,
             "latest_safe": last_safe.isoformat(), "sales_possible": max(sales_left_today, 0) + max(daily_sales, 0) * max(days - 1, 0) if days > 0 else 0}

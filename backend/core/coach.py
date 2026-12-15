@@ -7,11 +7,12 @@ formulas can be tested on their own and changed without a migration (see DEVELOP
 
 from __future__ import annotations
 
-import math
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
+
+from core.analytics import round_bid_up
 
 ### ===============================================================================
 ### Matchday deadline
@@ -367,6 +368,9 @@ def row_sizes(formation: str) -> dict[int, int]:
     return {1: 1, 2: defenders, 3: midfielders, 4: forwards}
 
 
+_FORMATION_ROWS = tuple((name, tuple(row_sizes(name).items())) for name in FORMATIONS)
+
+
 def best_eleven(players: Sequence[LineupCandidate], keep: Iterable[str] = ()) -> Eleven:
     """The formation and players with the most expected points. Full elevens beat stronger short ones.
 
@@ -380,16 +384,16 @@ def best_eleven(players: Sequence[LineupCandidate], keep: Iterable[str] = ()) ->
     for row in by_position.values():
         row.sort(key=lambda p: (p.expected + (KEEP_BONUS if p.player_id in kept else 0), p.market_value), reverse=True)
 
-    best: tuple[float, Eleven] | None = None
-    for formation in FORMATIONS:
+    best: tuple[tuple[int, float], Eleven] | None = None
+    for formation, sizes in _FORMATION_ROWS:
         chosen: list[LineupCandidate] = []
         empty = 0
-        for position, size in row_sizes(formation).items():
+        for position, size in sizes:
             row = by_position.get(position, [])[:size]
             chosen.extend(row)
             empty += size - len(row)
         expected = sum(p.expected for p in chosen)
-        rank = expected + sum(KEEP_BONUS for p in chosen if p.player_id in kept) - empty * EMPTY_SLOT
+        rank = (-empty, expected + sum(KEEP_BONUS for p in chosen if p.player_id in kept))
         if best is None or rank > best[0]:
             eleven = Eleven(formation, tuple(p.player_id for p in chosen), round(expected, 1), empty)
             best = (rank, eleven)
@@ -425,8 +429,12 @@ class RescuePlan:
         return round(self.expected_before - self.expected_after, 1)
 
 
+def _sale_lineup(players: Sequence[SellCandidate]) -> Eleven:
+    return best_eleven([LineupCandidate(p.player_id, p.position, p.expected, p.value) for p in players])
+
+
 def _eleven_score(players: Sequence[SellCandidate]) -> float:
-    eleven = best_eleven([LineupCandidate(p.player_id, p.position, p.expected, p.value) for p in players])
+    eleven = _sale_lineup(players)
     return eleven.expected - eleven.empty_slots * EMPTY_SLOT
 
 
@@ -437,24 +445,25 @@ def rescue_sales(budget: int, squad: Sequence[SellCandidate], protected: Iterabl
     unnecessary are taken back. The squad is small, so every step simply recomputes the best eleven.
     """
     keep = set(protected)
-    remaining = [p for p in squad if p.value > 0]
-    before = _eleven_score(squad)
+    remaining = list(squad)
+    before = _sale_lineup(squad).expected
     sold: list[SellCandidate] = []
     balance = budget
 
     while balance < 0:
-        current = _eleven_score([p for p in squad if p not in sold])
+        current = _eleven_score(remaining)
         options = []
         for player in remaining:
-            if player.player_id in keep or player in sold:
+            if player.player_id in keep or player.value <= 0:
                 continue
-            without = _eleven_score([p for p in squad if p not in sold and p is not player])
+            without = _eleven_score([p for p in remaining if p is not player])
             loss = max(current - without, 0.0)
             options.append((loss / player.value, -player.value, player))
         if not options:
             break
         _, _, choice = min(options, key=lambda o: (o[0], o[1]))
         sold.append(choice)
+        remaining.remove(choice)
         balance += choice.value
 
     ### Take back sales that are not needed anymore, the most valuable loss first
@@ -464,12 +473,12 @@ def rescue_sales(budget: int, squad: Sequence[SellCandidate], protected: Iterabl
                 sold.remove(player)
                 balance -= player.value
 
-    after = _eleven_score([p for p in squad if p not in sold])
+    after = _sale_lineup([p for p in squad if p not in sold]).expected
     return RescuePlan(
         sales=tuple(p.player_id for p in sold),
         budget_after=balance,
-        expected_before=round(max(before, 0.0), 1),
-        expected_after=round(max(after, 0.0), 1),
+        expected_before=before,
+        expected_after=after,
         enough=balance >= 0,
     )
 
@@ -530,9 +539,12 @@ def daily_changes(points: Sequence[Sequence[int]]) -> list[int]:
     return changes
 
 
-def streak_of(changes: Sequence[int]) -> int:
+def _market_streak(points: Sequence[Sequence[int]]) -> int:
     streak = 0
-    for change in reversed(changes):
+    for i in range(len(points) - 1, 0, -1):
+        if points[i][0] - points[i - 1][0] != 1:
+            break
+        change = points[i][1] - points[i - 1][1]
         if change == 0 or (streak > 0 and change < 0) or (streak < 0 and change > 0):
             break
         streak += 1 if change > 0 else -1
@@ -639,7 +651,7 @@ def forecast(
         value *= 1 + change
         changes.append(change)
         projection.append(round(value - start))
-    return Forecast(projection[0], tuple(projection), streak_of(daily_changes(points)))
+    return Forecast(projection[0], tuple(projection), _market_streak(points))
 
 
 def updates_until(deadline: datetime | None, now: datetime, update_hour: int = 22, tz=None) -> int:
@@ -653,11 +665,8 @@ def updates_until(deadline: datetime | None, now: datetime, update_hour: int = 2
     update = local.replace(hour=update_hour, minute=0, second=0, microsecond=0)
     if update <= local:
         update += timedelta(days=1)
-    count = 0
-    while update < deadline.astimezone(zone):
-        count += 1
-        update += timedelta(days=1)
-    return count
+    end = deadline.astimezone(zone)
+    return max(0, (end.date() - update.date()).days + int(end.time() > update.time()))
 
 
 ### ===============================================================================
@@ -789,6 +798,10 @@ def bidder_features(profile: BidderProfile, position: int, market_value: int) ->
     ]
 
 
+def _marked_up_bid(value: int, share: float) -> int:
+    return round_bid_up(value * (1 + share), BID_STEP)
+
+
 def estimate_bidder(
     profile: BidderProfile,
     position: int,
@@ -825,7 +838,7 @@ def estimate_bidder(
 
     shares = profile.overpay_shares if len(profile.overpay_shares) >= 3 else tuple(league_shares)
     share = max(0.0, _quantile(shares, 0.75)) if shares else 0.05
-    expected = math.ceil(market_value * (1 + share) / BID_STEP) * BID_STEP
+    expected = _marked_up_bid(market_value, share)
     if max_bid is not None:
         expected = min(expected, max_bid)
     return BidderEstimate(profile.manager_id, round(min(probability, 0.95), 2), expected, round(need, 2), tuple(reasons))
@@ -855,12 +868,12 @@ def bid_range(
     beat the likely bidders."""
     floor = max(price, market_value)
     usual = _quantile(league_shares, 0.5) if league_shares else 0.03
-    low = max(floor, math.ceil(market_value * (1 + max(usual, 0)) / BID_STEP) * BID_STEP)
+    low = max(floor, _marked_up_bid(market_value, max(usual, 0)))
     likely = [b for b in bidders if b.probability >= LIKELY and b.expected_bid]
     high = max([low, *(b.expected_bid + BID_STEP for b in likely if b.expected_bid)])
     ### Learned from lost auctions: winners paid this much more than the own bid in this price class
     if lost_gap:
-        high = max(high, math.ceil(low * (1 + lost_gap) / BID_STEP) * BID_STEP)
+        high = max(high, _marked_up_bid(low, lost_gap))
     if own_max_bid is not None:
         high = min(high, max(own_max_bid, floor))
         low = min(low, high)

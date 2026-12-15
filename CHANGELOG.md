@@ -2,6 +2,13 @@
 
 Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Auto-Trader-3.0-Einträge nennen die Paket-ID (`docs/autotrader/workpackages/`). Frühere Stände: `AUTOTRADER_RELEASE.md` (Auto-Trader 2.0) und `AUDIT-2026-11-25.md`.
 
+## 15.12.2026 · W18.20 · Berechnungen, Gebote und Sync
+
+- Gebote und Renditegrenzen behandeln glatte Beträge konsistent. Die Risikoprüfung lehnt Sicherheiten für fremde Auktionen ab.
+- Die beste Elf bevorzugt vollständige Formationen. Der Verkaufsplan zeigt die erwarteten Punkte ohne interne Strafwerte. Marktwertserien enden bei Datenlücken.
+- Tilgungspläne berücksichtigen die genaue Sicherheitsfrist und zeigen die Restschuld in Verkaufsreihenfolge. Dashboard und Push unterscheiden Minus, fehlende Reserve und unbekannte Verkaufserlöse.
+- Eigene Gebote werden gesammelt abgeglichen. Wiederholte Angebote nutzen den vorhandenen Verlaufseintrag. Keine Schemaänderung.
+
 ## 15.12.2026 · W18.19 · Spielerbilder
 
 - Aktuelle Kickbase-Quellen, zwei Bildpools und zuvor geprüfte URLs werden berücksichtigt. Verfügbarkeit wird beim Sync nach sieben Tagen, bei fehlenden Bildern nach drei Tagen und bei Vereinswechsel neu geprüft. Prüfmetadaten bleiben im Arbeitsspeicher. Kein automatischer Download von Drittanbieterbildern.

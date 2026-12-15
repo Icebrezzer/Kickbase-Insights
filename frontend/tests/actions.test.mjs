@@ -5,6 +5,15 @@ import { actions } from "../src/lib/actions.ts"
 const NOW = Date.parse("2026-12-05T12:00:00Z")
 const coach = (checks, deadlineHours = 30) => ({ matchday: { deadline: new Date(NOW + deadlineHours * 3_600_000).toISOString() }, lineupOpen: true, budget: -1, checks, at: "2026-12-05T11:58:00Z" })
 
+test("a reserve shortfall is distinct from a negative balance or unknown proceeds", () => {
+  const hint = (worst, after_sales) => actions({ now: NOW, trader: { at: null, deadline_forecast: { status: "short", worst, after_sales } } })[0]
+  assert.equal(hint(100, 200).priority, 2)
+  assert.equal(hint(100, 200).code, "SALES_NEEDED")
+  assert.match(hint(-100, 0).reason, /Reserve wird aber unterschritten/)
+  assert.match(hint(-100, null).reason, /offen/)
+  assert.match(hint(-100, -1).reason, /Minus/)
+})
+
 test("nothing to do: an empty list", () => {
   assert.deepEqual(actions({ now: NOW, coach: coach([{ level: "ok", message: "Alles bereit für den Spieltag." }]) }), [])
 })

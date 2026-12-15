@@ -26,6 +26,7 @@ from collections import defaultdict
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, fields, replace
 from datetime import datetime, timedelta
+from decimal import Decimal
 
 from core import analytics, coach
 
@@ -573,7 +574,7 @@ def phase(now: datetime, deadline: datetime | None) -> str:
 
 def expected_proceeds(target: Candidate, ratio: float) -> int:
     """The value after the holding time, sold at the (conservative) instant sale ratio."""
-    return int(max(target.value + target.gain, 0) * ratio)
+    return int(max(target.value + target.gain, 0) * Decimal(str(ratio)))
 
 
 def expected_profit(target: Candidate, bid: int, ratio: float) -> int:
@@ -584,15 +585,15 @@ def expected_profit(target: Candidate, bid: int, ratio: float) -> int:
 def max_profit_bid(target: Candidate, ratio: float, min_margin: int, min_roi: float) -> int:
     """The most a profit buy may cost: it still keeps `min_margin` euro and `min_roi` (share) net."""
     proceeds = expected_proceeds(target, ratio)
-    limit = min(proceeds - min_margin, proceeds / (1 + max(min_roi, 0.0)))
-    return int(limit // coach.BID_STEP * coach.BID_STEP)
+    roi_limit = int(proceeds / (1 + Decimal(str(max(min_roi, 0.0)))))
+    return min(proceeds - min_margin, roi_limit) // coach.BID_STEP * coach.BID_STEP
 
 
 def is_profit_buy(target: Candidate, bid: int, min_margin: int, ratio: float, min_roi: float) -> bool:
     if bid <= 0 or not target.fit or target.forecast <= 0 or target.today < 0:
         return False
     profit = expected_profit(target, bid, ratio)
-    return profit >= min_margin and profit >= bid * min_roi
+    return profit >= min_margin and profit >= bid * Decimal(str(min_roi))
 
 
 def hold_rank(position: Candidate, ratio: float) -> float:
@@ -762,7 +763,7 @@ def bid_for(target: Candidate, extra: float, cap: int | None) -> int | None:
         return None
     high = max(target.bid_high, low)
     bid = low + min(max(extra, 0.0), 1.0) * (high - low)
-    bid = math.ceil(bid / coach.BID_STEP) * coach.BID_STEP
+    bid = analytics.round_bid_up(bid, coach.BID_STEP)
     if cap is not None and bid > cap:
         bid = cap // coach.BID_STEP * coach.BID_STEP # The most the cap allows, if still a valid bid
     if bid < low:

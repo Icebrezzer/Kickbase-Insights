@@ -2438,10 +2438,16 @@ class TraderService:
                           "Gewinnhandel pausiert bis Wochenende: Wochenverlust hat das Limit erreicht"))
         forecast = debug.get("deadline_forecast") or {}
         if forecast.get("status") == "short" and stage in ("normal", "prepare") and deadline is not None:
-            missing = -(forecast.get("after_sales") if forecast.get("after_sales") is not None else forecast.get("worst", 0))
-            notes.append((f"trader-deadline:{league_id}:{user_id}:{deadline.isoformat()}", "Autotrader: Spieltag gefährdet",
-                          f"Wenn alle offenen Gebote gewinnen, fehlen pessimistisch {missing / 1e6:.1f} Mio. € zum Anpfiff, "
-                          "auch mit allen möglichen Verkäufen bis dahin – Gebote prüfen"))
+            after = forecast.get("after_sales")
+            if after is None:
+                message = "Bei allen Zuschlägen fehlt Geld zur Reserve. Ob Verkäufe reichen, ist offen."
+            elif after < 0:
+                message = f"Bei allen Zuschlägen bleiben nach möglichen Verkäufen {-after:,} € im Minus.".replace(",", ".")
+            else:
+                missing = max(0, debug.get("reserve", 0) - after)
+                message = f"Bei allen Zuschlägen fehlen nach möglichen Verkäufen {missing:,} € zur Reserve.".replace(",", ".")
+            notes.append((f"trader-deadline:{league_id}:{user_id}:{deadline.isoformat()}", "Autotrader: Budget prüfen",
+                          message + " Bitte Gebote prüfen."))
         ### W14.15: the day-by-day repayment does not cover the minus either: the same warning, from the plan
         repayment = debug.get("repayment_plan") or {}
         if repayment and not repayment.get("covered") and forecast.get("status") != "short" and stage in ("normal", "prepare") and deadline is not None:

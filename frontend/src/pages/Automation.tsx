@@ -30,6 +30,7 @@ import { useLeagueId } from "@/lib/league"
 import type { AutomationSettings, TraderOptions } from "@/api/types"
 import { Badge, Button, Card, CardHeader, EmptyState, PageHeader, QueryState, Segmented, Stat } from "@/components/ui"
 import { cn } from "@/lib/cn"
+import { forecastReason } from "@/lib/actions"
 import { compactMoney, dateTime, decimal, number, share } from "@/lib/format"
 import { useNow } from "@/lib/hooks"
 import { changes as impactOf, conflicts, verdict } from "@/lib/strategyImpact"
@@ -97,7 +98,7 @@ function ControlSummary({ onOpen }: { onOpen: (tab: TraderTab) => void }) {
   const blocked = dashboard?.blocked?.length ?? 0
   const stale = (quality?.blocking ?? []).map((key) => quality?.areas.find((area) => area.key === key)?.label ?? key)
   const short = dashboard?.deadline_forecast?.status === "short"
-  const risk = stale.length ? `Daten veraltet: ${stale.join(", ")}` : short ? "Minus zum Anpfiff trotz geplanter Verkäufe"
+  const risk = stale.length ? `Daten veraltet: ${stale.join(", ")}` : short && dashboard?.deadline_forecast ? forecastReason(dashboard.deadline_forecast)
     : blocked ? `${blocked} Aktion${blocked === 1 ? "" : "en"} blockiert` : "keine Blockade"
   return (
     <Card className="mb-4">
@@ -106,7 +107,7 @@ function ControlSummary({ onOpen }: { onOpen: (tab: TraderTab) => void }) {
           hint={settings?.traderOnServer === false ? "auf dem Server abgeschaltet" : on ? (settings?.traderLive ? "bietet und verkauft wirklich" : "nur protokolliert") : "kein Handel"} />
         <Stat label="Gewinnhandel" value={!on ? "–" : dashboard?.paused ? <span className="text-down">pausiert</span> : settings?.traderProfit ? "aktiv" : "aus"}
           hint={dashboard?.paused ? "Stop-Loss oder unzuverlässige Prognose" : undefined} />
-        <Stat label="Risiko & Daten" value={<span className={stale.length || short || blocked ? "text-down" : ""}>{stale.length ? "eingeschränkt" : short ? "Spieltag gefährdet" : blocked ? "blockiert" : "in Ordnung"}</span>} hint={risk} />
+        <Stat label="Risiko & Daten" value={<span className={stale.length || short || blocked ? "text-down" : ""}>{stale.length ? "eingeschränkt" : short ? "Budget prüfen" : blocked ? "blockiert" : "in Ordnung"}</span>} hint={risk} />
         <Stat label="Nächste Runde" value={on && dashboard?.at ? nextRoundText(dashboard.next_round, now) : "–"}
           hint={dashboard?.at ? `letzte ${dateTime(dashboard.at)}` : "noch keine Runde"} />
         <Stat label="Offene Gebote" value={dashboard?.open_bids == null ? "–" : compactMoney(dashboard.open_bids)}
@@ -820,11 +821,7 @@ function TraderDiagnosis({ d }: { d: TraderDashboard }) {
               ))}
             </ul>
             <p className={cn("mt-1 text-xs", d.deadline_forecast.status === "short" ? "text-down" : "text-muted")}>
-              {d.deadline_forecast.status === "ok"
-                ? "Auch im schlimmsten Fall kein Minus zum Anpfiff."
-                : d.deadline_forecast.status === "needs_sales"
-                  ? "Im schlimmsten Fall nötig: Verkäufe bis zur Tilgungsphase decken es."
-                  : "Gefährdet: Selbst alle möglichen Verkäufe bis zur Tilgungsphase reichen pessimistisch nicht."}
+              {forecastReason(d.deadline_forecast)}
             </p>
           </div>
         )}
