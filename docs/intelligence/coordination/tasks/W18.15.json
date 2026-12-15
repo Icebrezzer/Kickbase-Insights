@@ -1,7 +1,7 @@
 {
   "id": "W18.15",
   "title": "Dashboard und realisierte Handelsbilanz",
-  "status": "claimed",
+  "status": "review",
   "owner": "gpt",
   "agent": "gpt",
   "gate": null,
@@ -16,9 +16,10 @@
     "frontend/tests/tradeTotals.test.mjs"
   ],
   "base_commit": "615fd843251f61457c26fb21549c5df9daae71ba",
-  "result_commit": null,
-  "tests": null,
+  "result_commit": "3d60b2fcf76506e7a3848fdd4393134f74dad22f",
+  "tests": "51 frontend tests, tsc, Vite, Edge demo 1440/390. No production data.",
   "blockers": [],
-  "updated_at": "2026-12-15T08:21:01+00:00",
-  "claimed_at": "2026-12-15T08:21:01+00:00"
+  "updated_at": "2026-12-15T08:25:43+00:00",
+  "claimed_at": "2026-12-15T08:21:01+00:00",
+  "completed_at": "2026-12-15T08:25:43+00:00"
 }
