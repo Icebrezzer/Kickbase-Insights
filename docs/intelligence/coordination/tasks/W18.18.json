@@ -1,7 +1,7 @@
 {
   "id": "W18.18",
   "title": "Mixtape Bewegung und reduzierte Animationen",
-  "status": "claimed",
+  "status": "review",
   "owner": "gpt",
   "agent": "gpt",
   "gate": null,
@@ -12,9 +12,10 @@
     "frontend/src/index.css"
   ],
   "base_commit": "628abe15b809d69f82c65f82369f77d8aafd312a",
-  "result_commit": null,
-  "tests": null,
+  "result_commit": "87efab9085a945fb0fc5d5bb68b578140c6f1c30",
+  "tests": "52 tests, tsc, Vite, Edge demo 390/1440, motion on/off, hover, keyboard",
   "blockers": [],
-  "updated_at": "2026-12-15T11:15:30+00:00",
-  "claimed_at": "2026-12-15T11:15:30+00:00"
+  "updated_at": "2026-12-15T11:16:44+00:00",
+  "claimed_at": "2026-12-15T11:15:30+00:00",
+  "completed_at": "2026-12-15T11:16:44+00:00"
 }
