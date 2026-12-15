@@ -15,7 +15,7 @@ import {
   Square,
   TrendingDown,
   TrendingUp,
-} from "lucide-react"
+} from "@/components/icons"
 import { type ReactNode, useState } from "react"
 import { useTeamMap } from "@/api/hooks"
 import { cn } from "@/lib/cn"
@@ -61,12 +61,12 @@ export function TeamLogo({ teamId, size = 24, className }: { teamId: string | nu
 }
 
 const AVATAR_TONES = [
-  "bg-emerald-500/20 text-emerald-700 dark:text-emerald-300",
-  "bg-sky-500/20 text-sky-700 dark:text-sky-300",
-  "bg-amber-500/20 text-amber-700 dark:text-amber-300",
-  "bg-rose-500/20 text-rose-700 dark:text-rose-300",
-  "bg-violet-500/20 text-violet-700 dark:text-violet-300",
-  "bg-cyan-500/20 text-cyan-700 dark:text-cyan-300",
+  "bg-accent-soft text-accent",
+  "bg-up/15 text-up",
+  "bg-warn/15 text-warn",
+  "bg-down/15 text-down",
+  "bg-[var(--mix-plum)]/15 text-[var(--mix-plum)]",
+  "bg-[var(--mix-blue)]/15 text-[var(--mix-blue)]",
 ]
 
 export function Avatar({
@@ -304,6 +304,8 @@ export function PlayerCell({
 
 /** App Logo */
 export function KickbaseMark({ className = "size-8" }: { className?: string }) {
-  return <img src="/favicon.png" alt="" width={48} height={48} className={cn("shrink-0 rounded-xl", className)} />
+  return <svg viewBox="0 0 48 30" aria-hidden="true" className={cn("shrink-0 text-accent", className)} fill="currentColor">
+    <path d="M5 22 0 4 15 13 23 0 32 13 48 4 42 22ZM6 24H42V28H6Z" />
+  </svg>
 }
 

@@ -1,4 +1,4 @@
-import { AlertTriangle, ChevronDown, MonitorPlay, RefreshCw, X } from "lucide-react"
+import { AlertTriangle, ChevronDown, MonitorPlay, RefreshCw, X } from "@/components/icons"
 import { lazy, type ReactNode, Suspense, useCallback, useEffect, useMemo, useState } from "react"
 import { useSearchParams } from "react-router"
 import { useLive, useLivePlayer, usePlayers, useRefreshLive, useTeamMap } from "@/api/hooks"

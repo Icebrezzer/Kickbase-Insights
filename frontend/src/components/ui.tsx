@@ -2,7 +2,7 @@
  * UI components for the frontend, including cards, headers, buttons, badges, segmented controls, and chips.
 */
 
-import { AlertTriangle, CircleHelp, Clock, FlaskConical, Inbox, Loader2, PauseCircle, RefreshCw, Search, X } from "lucide-react"
+import { AlertTriangle, CircleHelp, Clock, FlaskConical, Inbox, Loader2, PauseCircle, RefreshCw, Search, X } from "@/components/icons"
 import type { ButtonHTMLAttributes, ComponentProps, CSSProperties, ReactNode } from "react"
 import { ApiError } from "@/api/client"
 import { cn } from "@/lib/cn"

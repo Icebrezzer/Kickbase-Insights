@@ -3,7 +3,7 @@
  * forecast and a log of everything the automation did.
  */
 
-import { Bell, BellOff, CheckCircle2, Smartphone, XCircle } from "lucide-react"
+import { Bell, BellOff, CheckCircle2, Smartphone, XCircle } from "@/components/icons"
 import { type ReactNode, useEffect, useState } from "react"
 import { useLocation, useNavigate } from "react-router"
 import {

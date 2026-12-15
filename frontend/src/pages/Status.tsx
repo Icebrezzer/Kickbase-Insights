@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query"
-import { AlertTriangle, BookOpen, CheckCircle2, Coffee, ExternalLink, GitBranch, RefreshCw, XCircle } from "lucide-react"
+import { AlertTriangle, BookOpen, CheckCircle2, Coffee, ExternalLink, GitBranch, RefreshCw, XCircle } from "@/components/icons"
 import { type ReactNode, useState } from "react"
 import { useStatus, useSyncRuns, useTriggerSync } from "@/api/hooks"
 import type { SyncRun } from "@/api/types"

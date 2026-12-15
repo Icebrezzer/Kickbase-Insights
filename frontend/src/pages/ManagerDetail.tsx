@@ -4,7 +4,7 @@
  * with their prize money, and the season.
  */
 
-import { ChevronLeft, ChevronRight } from "lucide-react"
+import { ChevronLeft, ChevronRight } from "@/components/icons"
 import { type ReactNode, useMemo, useState } from "react"
 import { Link, useParams } from "react-router"
 import { useManagerDetail, useTeamMap } from "@/api/hooks"

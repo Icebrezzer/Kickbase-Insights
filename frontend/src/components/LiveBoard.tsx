@@ -10,7 +10,7 @@
  */
 
 import "./live-board.css"
-import { Loader2, Maximize, Minimize, Settings2, X } from "lucide-react"
+import { Loader2, Maximize, Minimize, Settings2, X } from "@/components/icons"
 import { type CSSProperties, type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { useLive, useStatus, useTeamMap } from "@/api/hooks"
 import type { Live, LiveEventKind, LiveManager, LivePlayer, Match } from "@/api/types"
@@ -60,12 +60,13 @@ const DEFAULT_SETTINGS: BoardSettings = {
   delay: true,
   delaySeconds: 30,
   flash: { goal: true, ownGoal: true, assist: true, yellow: true, yellowRed: true, red: true, points: true },
-  theme: "green",
+  theme: "gold",
 }
 
 // Collection of themes for the whole live board
 type Theme = { id: string; label: string; accent: string; accentRgb: string; ink: string; glowRgb: string; live: string; hue: number; sat: number }
 const THEMES: Theme[] = [
+  { id: "gold", label: "Mixtape Gold", accent: "#edbe58", accentRgb: "237 190 88", ink: "#19150e", glowRgb: "252 170 45", live: "#ff887b", hue: 44, sat: 0.3 },
   { id: "green", label: "Grün", accent: "#34d399", accentRgb: "52 211 153", ink: "#03241a", glowRgb: "56 189 248", live: "#e11d48", hue: 212, sat: 1 },
   { id: "orange", label: "Orange", accent: "#ff7a1a", accentRgb: "255 122 26", ink: "#2b1100", glowRgb: "251 191 36", live: "#2b1100", hue: 220, sat: 0.15 },
   { id: "blue", label: "Blau", accent: "#38bdf8", accentRgb: "56 189 248", ink: "#04263a", glowRgb: "129 140 248", live: "#e11d48", hue: 222, sat: 1.4 },

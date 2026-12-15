@@ -1,0 +1,23 @@
+{
+  "id": "W18.17",
+  "title": "Mixtape Designsystem und mobile Website",
+  "status": "claimed",
+  "owner": "gpt",
+  "agent": "gpt",
+  "gate": null,
+  "depends_on": [],
+  "files": [
+    "CHANGELOG.md",
+    "frontend/index.html",
+    "frontend/package-lock.json",
+    "frontend/package.json",
+    "frontend/public",
+    "frontend/src"
+  ],
+  "base_commit": "b112cdcde2d9ac2a4ed3048ed5519a5d0b94c7a8",
+  "result_commit": null,
+  "tests": null,
+  "blockers": [],
+  "updated_at": "2026-12-15T11:05:17+00:00",
+  "claimed_at": "2026-12-15T11:05:17+00:00"
+}

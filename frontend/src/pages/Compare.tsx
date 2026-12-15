@@ -1,4 +1,4 @@
-import { Plus, Scale, Star, X } from "lucide-react"
+import { Plus, Scale, Star, X } from "@/components/icons"
 import { type ReactNode, useMemo, useRef, useState } from "react"
 import { useSearchParams } from "react-router"
 import { useManagerMap, usePlayerDetails, usePlayerMatchesList, usePlayers, useTeamMap, useWatchlist } from "@/api/hooks"

@@ -170,7 +170,7 @@ export function ManagerLineChart({
                 name={manager.name}
                 type={step ? "stepAfter" : xKey === "day" ? "linear" : "monotone"}
                 stroke={colors.get(manager.id)}
-                strokeWidth={manager.id === highlight ? 3 : 1.75}
+                strokeWidth={manager.id === highlight ? 3.5 : 2}
                 // Matchdays are discrete, a dot per matchday makes that visible
                 dot={xKey === "day" && rows.length <= 20 ? { r: 2.5, strokeWidth: 0, fill: colors.get(manager.id) } : false}
                 activeDot={{ r: 4 }}

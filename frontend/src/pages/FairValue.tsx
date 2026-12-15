@@ -1,5 +1,5 @@
 import type { ColumnDef } from "@tanstack/react-table"
-import { BadgeEuro, Store } from "lucide-react"
+import { BadgeEuro, Store } from "@/components/icons"
 import { useMemo, useState } from "react"
 import { useFairValues, useManagerMap, useOwnManager } from "@/api/hooks"
 import type { FairPlayer, FairRating, FairValues } from "@/api/types"

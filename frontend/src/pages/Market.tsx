@@ -1,5 +1,5 @@
 import type { ColumnDef } from "@tanstack/react-table"
-import { AlertTriangle, ChevronDown, Clock, Flame, Gavel, ShieldAlert, ShoppingCart, Users } from "lucide-react"
+import { AlertTriangle, ChevronDown, Clock, Flame, Gavel, ShieldAlert, ShoppingCart, Users } from "@/components/icons"
 import { type ReactNode, useEffect, useMemo, useState } from "react"
 import { useAutomationSettings, useBuyPlanner, useManagerMap, useMarket, useRunScout, useSquadPlan, useTraderDashboard } from "@/api/hooks"
 import type { MarketPlayer, PlayerRating } from "@/api/types"

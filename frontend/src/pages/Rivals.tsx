@@ -3,7 +3,7 @@
  * Bids at Kickbase are sealed, everything here is read from the transfers of the league.
  */
 
-import { AlertTriangle, Clock, Gavel, ShieldAlert, Target } from "lucide-react"
+import { AlertTriangle, Clock, Gavel, ShieldAlert, Target } from "@/components/icons"
 import type { ReactNode } from "react"
 import { Link } from "react-router"
 import { usePlayers, useRivals, useTeamMap } from "@/api/hooks"

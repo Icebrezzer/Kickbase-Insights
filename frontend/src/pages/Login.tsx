@@ -1,4 +1,5 @@
-import { ArrowRight, Coffee, Eye, EyeOff, Lock, Mail, Moon, Sun } from "lucide-react"
+import { MixArt } from "@/components/MixArt"
+import { ArrowRight, Coffee, Eye, EyeOff, Lock, Mail, Moon, Sun } from "@/components/icons"
 import { type FormEvent, useCallback, useState } from "react"
 import { Navigate, useNavigate, useSearchParams } from "react-router"
 import { ApiError } from "@/api/client"
@@ -42,6 +43,7 @@ export default function Login() {
   return (
     <div className="relative flex min-h-dvh flex-col overflow-hidden">
       <Backdrop />
+      <div className="pointer-events-none absolute bottom-0 right-0 hidden h-[25vw] w-[27vw] overflow-hidden xl:block [&_svg]:w-full"><MixArt /></div>
 
       <main className="relative flex flex-1 items-center justify-center px-5 py-10">
         <div className="w-full max-w-[25rem]">

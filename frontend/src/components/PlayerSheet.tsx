@@ -2,7 +2,7 @@
  * Player sheet component for displaying detailed player information.
 */
 
-import { ArrowRight, Star, Store } from "lucide-react"
+import { ArrowRight, Star, Store } from "@/components/icons"
 import { type ReactNode, useCallback, useMemo, useState } from "react"
 import { useSearchParams } from "react-router"
 import { useFairValues, useManagerMap, usePlayer, usePlayerMatches, useTeamMap, useWatch, useWatchlist } from "@/api/hooks"

@@ -5,15 +5,15 @@
  */
 
 .lb-root {
-  /* The theme, set by the board from its settings. These are the defaults ("Grün"):
+  /* The theme, set by the board from its settings. These are the defaults ("Mixtape Gold"):
      the accent and the text on it, a second glow, the live dot, and hue and saturation of all surfaces */
-  --lb-accent: #34d399;
-  --lb-accent-rgb: 52 211 153;
-  --lb-accent-ink: #03241a;
-  --lb-glow-rgb: 56 189 248;
+  --lb-accent: #edbe58;
+  --lb-accent-rgb: 237 190 88;
+  --lb-accent-ink: #19150e;
+  --lb-glow-rgb: 252 170 45;
   --lb-live: #e11d48;
-  --lb-hue: 212;
-  --lb-sat: 1;
+  --lb-hue: 44;
+  --lb-sat: 0.3;
   /* Gains and losses keep their colors in every theme */
   --lb-up: #34d399;
   --lb-up-rgb: 52 211 153;

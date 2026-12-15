@@ -1,4 +1,5 @@
-import { ArrowRight, Clock } from "lucide-react"
+import { MixArt } from "@/components/MixArt"
+import { ArrowRight, Clock, ArrowLeftRight, CalendarClock, Store, Trophy, LayoutDashboard } from "@/components/icons"
 import { Fragment, type ReactNode, useMemo, useState } from "react"
 import { Link } from "react-router"
 import { useBattles, useBuyPlanner, useCoach, useDataQuality, useFixtures, useManagers, useMarket, usePlayers, useSquadPlan, useStatus, useTraderDashboard, useTransfers, useTurnovers } from "@/api/hooks"
@@ -26,15 +27,10 @@ export default function Dashboard() {
 
   return (
     <div className="space-y-4 sm:space-y-6">
-      <div>
-        <p className="text-sm text-muted">
-          {league?.currentDay ? `${league.currentDay}. Spieltag` : "Saison"}
-          {league?.numberOfDays ? ` von ${league.numberOfDays}` : ""}
-          {league?.seasonName ? ` · Saison ${league.seasonName}` : ""}
-        </p>
-        <h1 className="mt-2 text-3xl font-medium tracking-tight sm:text-4xl">
-          Heute entscheiden
-        </h1>
+      <div className="mix-hero">
+        <div className="mix-caption">Manager Mix · {league?.currentDay ? `${league.currentDay}. Spieltag` : "Saison"} {league?.seasonName}</div>
+        <h1>Heute <span>entscheiden</span></h1>
+        <MixArt />
       </div>
 
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)] xl:gap-6">
@@ -100,8 +96,8 @@ function ActionCenter() {
   const visible = expanded ? items : items.slice(0, limit)
   const tone = { 1: "bg-down/15 text-down", 2: "bg-amber-500/15 text-amber-800 dark:text-amber-200", 3: "bg-surface-2 text-muted" } as const
   return (
-    <Card>
-      <CardHeader title="Heute zu tun" className="mb-3" action={items.length > 0 && <span className="text-xs text-muted">{items.length === 1 ? "1 Aufgabe" : `${items.length} Aufgaben`}</span>} />
+    <Card className="mix-tasks">
+      <CardHeader title="Heute zu tun" className="mb-3" action={items.length > 0 && <span className="text-xs">{items.length === 1 ? "1 Aufgabe" : `${items.length} Aufgaben`}</span>} />
       <div className="px-4 pb-4 sm:px-5">
         {sources.some(q => q.isError) && <p className="mb-2 text-sm text-muted" role="status">Einige Daten fehlen. Prüfe vor Änderungen den <Link to="/status" className="text-accent underline">Datenstand</Link>.</p>}
         {loading && items.length === 0 ? (
@@ -112,7 +108,8 @@ function ActionCenter() {
           <>
             <ul id="daily-actions" className="divide-y divide-line">
               {visible.map((item, index) => (
-                <li key={item.id}>
+                <li key={item.id} className="mix-task">
+                  {item.id === "balance" ? <ArrowLeftRight /> : item.link === "/markt" ? <Store /> : item.link === "/spieltag" || item.link === "/planer" ? <CalendarClock /> : <LayoutDashboard />}
                   <Link to={item.link} className={cn("group block rounded-xl py-3 focus-visible:outline-2 focus-visible:outline-accent", index === 0 ? "mb-2 bg-surface-2 p-4" : "hover:bg-surface-2")}>
                     <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
                       <span className={cn("rounded-md px-2 py-1 font-semibold", tone[item.priority])}>{PRIORITY_LABEL[item.priority]}</span>
@@ -187,8 +184,8 @@ function OwnStats({ own, total, loading }: { own?: Manager; total?: number; load
   const result = trades.data && tradeTotals([own], trades.data).rows.find(m => m.id === own.id)
   const balance = own.budget ?? own.estimatedBalance
   return (
-    <Card>
-      <CardHeader title="Dein Team" action={<Link className="text-sm font-medium text-accent" to="/spieltag">Zum Spieltag →</Link>} />
+    <Card className="mix-ticket">
+      <CardHeader title="Dein Team" action={<Trophy />} />
       <div className="grid grid-cols-2 gap-x-4 gap-y-5 p-4 sm:grid-cols-3 sm:p-5 xl:grid-cols-2">
       <Stat label="Platzierung" value={own.placement ? `${own.placement}. von ${total}` : "–"} hint={`${number(own.points)} Punkte`} />
       <Stat
@@ -215,6 +212,7 @@ function OwnStats({ own, total, loading }: { own?: Manager; total?: number; load
         hint={result ? result.count ? `${result.count} gewertet` : result.excluded ? "Kaufpreise fehlen" : "Noch keine Verkäufe" : trades.isError ? "Daten fehlen" : "Wird geladen"}
       />
       </div>
+      <Link to="/transfers?tab=turnovers" className="mix-stub">Zur Bilanz <ArrowRight /></Link>
     </Card>
   )
 }

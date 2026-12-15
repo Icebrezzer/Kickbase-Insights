@@ -1,4 +1,4 @@
-import { Check, CloudDownload, RotateCcw, Sparkles } from "lucide-react"
+import { Check, CloudDownload, RotateCcw, Sparkles } from "@/components/icons"
 import { type DragEvent, type ReactNode, useMemo, useState } from "react"
 import { useLineups, useManagers, usePlayers } from "@/api/hooks"
 import type { Manager, Player } from "@/api/types"

@@ -12,7 +12,7 @@ const current = (): Theme => (document.documentElement.classList.contains("dark"
 export function setTheme(theme: Theme) {
   document.documentElement.classList.toggle("dark", theme === "dark")
   document.querySelectorAll('meta[name="theme-color"]').forEach((meta) => {
-    meta.setAttribute("content", theme === "dark" ? "#0b0d10" : "#f6f7f9")
+    meta.setAttribute("content", theme === "dark" ? "#121210" : "#f5eacb")
   })
   try {
     localStorage.setItem(KEY, theme)

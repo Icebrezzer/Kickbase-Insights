@@ -2,7 +2,7 @@
  * Pitch component for displaying a football pitch with players in their formation.
 */
 
-import { Plus } from "lucide-react"
+import { Plus } from "@/components/icons"
 import { type DragEvent, useEffect, useRef, useState } from "react"
 import type { Player } from "@/api/types"
 import { cn } from "@/lib/cn"

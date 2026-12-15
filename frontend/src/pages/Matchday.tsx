@@ -3,7 +3,7 @@
  * bring a negative budget back to zero. Everything here is asked from Kickbase live.
  */
 
-import { AlertTriangle, BadgeEuro, CheckCircle2, Info, Lock, Save, ShieldAlert, TrendingDown, XCircle } from "lucide-react"
+import { AlertTriangle, BadgeEuro, CheckCircle2, Info, Lock, Save, ShieldAlert, TrendingDown, XCircle } from "@/components/icons"
 import { useMemo, useState } from "react"
 import { useApplyLineup, useCoach, useSell, useTeamMap } from "@/api/hooks"
 import type { Check, Coach, Readiness, SquadPlayer } from "@/api/types"

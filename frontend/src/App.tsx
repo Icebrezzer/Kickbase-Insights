@@ -1,4 +1,4 @@
-import { Loader2 } from "lucide-react"
+import { Loader2 } from "@/components/icons"
 import { lazy, type ReactNode, Suspense } from "react"
 import { Navigate, Route, Routes, useLocation } from "react-router"
 import { ApiError } from "./api/client"

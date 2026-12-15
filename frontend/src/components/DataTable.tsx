@@ -13,7 +13,7 @@ import {
   getSortedRowModel,
   useReactTable,
 } from "@tanstack/react-table"
-import { ArrowDown, ArrowDownUp, ArrowUp } from "lucide-react"
+import { ArrowDown, ArrowDownUp, ArrowUp } from "@/components/icons"
 import { type ReactNode, useEffect, useLayoutEffect, useState } from "react"
 import { cn } from "@/lib/cn"
 import { Button, EmptyState } from "./ui"

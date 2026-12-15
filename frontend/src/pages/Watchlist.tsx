@@ -1,5 +1,5 @@
 import type { ColumnDef } from "@tanstack/react-table"
-import { Scale, Star, Store } from "lucide-react"
+import { Scale, Star, Store } from "@/components/icons"
 import { useMemo } from "react"
 import { useNavigate } from "react-router"
 import { useManagerMap, useWatch, useWatchlist } from "@/api/hooks"

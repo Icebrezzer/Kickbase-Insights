@@ -1,5 +1,5 @@
 import type { ColumnDef } from "@tanstack/react-table"
-import { ArrowRight } from "lucide-react"
+import { ArrowRight } from "@/components/icons"
 import { useMemo, useRef, useState } from "react"
 import { useSearchParams } from "react-router"
 import { useDataQuality, useManagerMap, useManagers, useMatchdayCharts, useOverpay, useRevenueChart, useTransfers, useTurnovers, useWealthChart } from "@/api/hooks"

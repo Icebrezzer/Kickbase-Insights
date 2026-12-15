@@ -3,7 +3,7 @@
  * The offer goes to Kickbase in the name of whoever is logged in, exactly like in the app.
  */
 
-import { AlertTriangle, Gavel } from "lucide-react"
+import { AlertTriangle, Gavel } from "@/components/icons"
 import { type FormEvent, type ReactNode, useState } from "react"
 import { useBid, useManagers, useTeamMap } from "@/api/hooks"
 import type { BidAdvice, MarketPlayer } from "@/api/types"

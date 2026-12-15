@@ -25,7 +25,7 @@ import {
   Swords,
   Trophy,
   Users,
-} from "lucide-react"
+} from "@/components/icons"
 import { Suspense, useEffect, useRef, useState } from "react"
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router"
 import { useDataQuality, useLeaguePreference, useLogout, useMe, useStatus } from "@/api/hooks"
@@ -178,9 +178,9 @@ function Sidebar() {
   const current = areaOf(pathname)
   return (
     <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-line bg-surface lg:flex">
-      <Link to="/" className="flex items-center gap-3 px-5 pt-6 pb-4">
-        <KickbaseMark />
-        <span className="font-semibold tracking-tight">Kickbase Insights</span>
+      <Link to="/" className="mix-logo" aria-label="Kickbase Insights">
+        <KickbaseMark className="size-10" />
+        Kickbase <span>Insights</span>
       </Link>
       <div className="px-3 pb-3">
         <LeagueSwitcher />
@@ -189,7 +189,10 @@ function Sidebar() {
         {AREAS.map(area => area.paths.length === 1
           ? <SideLink key={area.key} path={area.home} />
           : <details key={area.key} open={current?.key === area.key}>
-              <summary className="cursor-pointer rounded-lg px-3 py-2 text-sm font-semibold hover:bg-surface-2">{area.label}</summary>
+              <summary className="mix-summary cursor-pointer px-3 py-2 text-sm font-semibold hover:bg-surface-2">
+                {area.key === "team" ? <CalendarClock /> : area.key === "market" ? <Store /> : <Trophy />}
+                {area.label}
+              </summary>
               <div className="pl-3">{area.paths.map(path => <SideLink key={path} path={path} />)}</div>
             </details>)}
         <div className="my-2 border-t border-line" />
@@ -351,6 +354,8 @@ function UserRow() {
 }
 
 function TopBar({ onLeagues }: { onLeagues: () => void }) {
+  const [theme, setTheme] = useTheme()
+  const themeLabel = theme === "dark" ? "Helles Design" : "Dunkles Design"
   const { league, leagues } = useLeague()
   const { data: status } = useStatus()
   const switchable = leagues.length > 1
@@ -379,6 +384,10 @@ function TopBar({ onLeagues }: { onLeagues: () => void }) {
         <div className="flex shrink-0 items-center">
           {status?.liveNow && <Link to="/live" className="flex items-center gap-1 px-2 py-3 text-sm font-medium"><LiveDot />Live</Link>}
           <SyncIndicator compact />
+          <button type="button" className="grid size-11 place-items-center text-accent" aria-label={themeLabel} title={themeLabel}
+            onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>
+            {theme === "dark" ? <Sun size={21} /> : <Moon size={21} />}
+          </button>
         </div>
       </div>
     </header>

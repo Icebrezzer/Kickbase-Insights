@@ -2,7 +2,7 @@
  * Dialog component for displaying a large centered dialog on desktop screens.
 */
 
-import { X } from "lucide-react"
+import { X } from "@/components/icons"
 import { type ReactNode, useEffect, useRef } from "react"
 import { createPortal } from "react-dom"
 import { cn } from "@/lib/cn"

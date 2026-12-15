@@ -12,10 +12,10 @@ export function cdnUrl(path: string | null | undefined): string | null {
 }
 
 export const POSITIONS: Record<number, { short: string; long: string; plural: string; tone: string }> = {
-  1: { short: "TW", long: "Torwart", plural: "Torhüter", tone: "bg-amber-500/15 text-amber-700 dark:text-amber-300" },
-  2: { short: "ABW", long: "Abwehr", plural: "Abwehr", tone: "bg-sky-500/15 text-sky-700 dark:text-sky-300" },
-  3: { short: "MF", long: "Mittelfeld", plural: "Mittelfeld", tone: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" },
-  4: { short: "ANG", long: "Angriff", plural: "Angriff", tone: "bg-rose-500/15 text-rose-700 dark:text-rose-300" },
+  1: { short: "TW", long: "Torwart", plural: "Torhüter", tone: "bg-warn/15 text-warn" },
+  2: { short: "ABW", long: "Abwehr", plural: "Abwehr", tone: "bg-[var(--mix-plum)]/15 text-[var(--mix-plum)]" },
+  3: { short: "MF", long: "Mittelfeld", plural: "Mittelfeld", tone: "bg-[var(--mix-teal)]/15 text-[var(--mix-teal)]" },
+  4: { short: "ANG", long: "Angriff", plural: "Angriff", tone: "bg-down/15 text-down" },
 }
 
 export const position = (value: number | null | undefined) =>
@@ -95,15 +95,15 @@ export function pointsGrade(points: number) {
 
 /** Distinct, theme independent series colors. A manager keeps their color across all charts. */
 export const SERIES_COLORS = [
-  "#10b981", "#3b82f6", "#f59e0b", "#ef4444", "#8b5cf6", "#06b6d4",
-  "#ec4899", "#84cc16", "#f97316", "#64748b", "#14b8a6", "#a855f7",
+  "var(--accent)", "var(--mix-teal)", "var(--mix-plum)", "var(--down)", "var(--up)", "var(--mix-blue)",
+  "#c45285", "#969125", "#e77739", "#918376", "#319f9c", "#a16dc3",
 ]
 
 /** Colors of the comparison charts. */
-export const COMPARE_COLORS = ["#059669", "#8b5cf6", "#d97706", "#0284c7", "#ec4899"]
+export const COMPARE_COLORS = ["var(--accent)", "var(--mix-plum)", "var(--mix-teal)", "var(--mix-blue)", "var(--down)"]
 
 /** Colors for the fair value indicators */
-export const FAIR_COLORS = { cheap: "#0284c7", expensive: "#ea580c", fair: "var(--muted)" }
+export const FAIR_COLORS = { cheap: "var(--mix-teal)", expensive: "var(--down)", fair: "var(--muted)" }
 export const FAIR_LABELS = { cheap: "Günstig", fair: "Fair", expensive: "Teuer" }
 
 export function initials(name: string): string {

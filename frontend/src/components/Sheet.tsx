@@ -2,7 +2,7 @@
  * Sheet component for displaying a bottom sheet on phones and a sliding panel on larger screens.
 */
 
-import { X } from "lucide-react"
+import { X } from "@/components/icons"
 import { type ReactNode, useEffect, useRef } from "react"
 import { createPortal } from "react-dom"
 import { cn } from "@/lib/cn"
