@@ -1,0 +1,20 @@
+{
+  "id": "W18.18",
+  "title": "Mixtape Bewegung und reduzierte Animationen",
+  "status": "claimed",
+  "owner": "gpt",
+  "agent": "gpt",
+  "gate": null,
+  "depends_on": [],
+  "files": [
+    "CHANGELOG.md",
+    "frontend/src/components/MixArt.tsx",
+    "frontend/src/index.css"
+  ],
+  "base_commit": "628abe15b809d69f82c65f82369f77d8aafd312a",
+  "result_commit": null,
+  "tests": null,
+  "blockers": [],
+  "updated_at": "2026-12-15T11:15:30+00:00",
+  "claimed_at": "2026-12-15T11:15:30+00:00"
+}

@@ -235,3 +235,41 @@ button.bg-accent {font-weight:750;box-shadow:2px 2px 0 var(--fg)}
  .mix-task:first-child strong{font-size:1.1rem}
  h2{font-size:1.16rem}
 }
+
+/* One short cue per screen or interaction. Live data stays still. */
+@media (prefers-reduced-motion: no-preference) {
+  .mix-vinyl, .mix-sleeve { transform-box: fill-box; transform-origin: center }
+  .mix-vinyl {
+    animation: mix-cue 1.65s cubic-bezier(.16,.56,.27,1) both;
+  }
+  .mix-glint { animation: mix-flash 700ms 480ms both }
+  .mix-ticket { animation: mix-print 420ms ease-out both }
+  .mix-stub { position:relative }
+  .mix-stub::after {
+    content:""; position:absolute; left:20px; top:14px; height:32px; width:3px;
+    background:var(--accent); opacity:0;
+  }
+  .mix-stub:focus-visible::after { animation: mix-scan 530ms ease-in-out }
+  .mix-task a .lucide, nav a .lucide, nav summary .lucide { transition:transform 160ms ease-out }
+  .mix-task a:focus-visible .lucide { transform:translateX(4px) }
+  nav :is(a,summary,button):active .lucide { transform:scale(.88) }
+  @media (hover:hover) and (pointer:fine) {
+    .mix-art:hover .mix-sleeve { animation:mix-scratch 550ms ease-out }
+    .mix-stub:hover::after { animation:mix-scan 530ms ease-in-out }
+    .mix-task a:hover .lucide { transform:translateX(4px) }
+    nav :is(a,summary):hover .lucide { transform:rotate(-9deg) scale(1.09) }
+  }
+}
+@keyframes mix-cue {
+  from { transform:rotate(-350deg) }
+  76% { transform:rotate(12deg) }
+  90% { transform:rotate(-5deg) }
+  to { transform:rotate(0) }
+}
+@keyframes mix-scratch {
+  30% { transform:rotate(-44deg) }
+  65% { transform:rotate(15deg) }
+}
+@keyframes mix-flash { from {opacity:0} 50% {opacity:1} 75% {opacity:.45} to {opacity:1} }
+@keyframes mix-print { from {transform:translateY(-9px) rotate(-1deg)} to {transform:none} }
+@keyframes mix-scan { 15%,85% {opacity:1} to {left:calc(40% + 4px);opacity:0} }

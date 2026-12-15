@@ -2,6 +2,10 @@
 
 Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Auto-Trader-3.0-Einträge nennen die Paket-ID (`docs/autotrader/workpackages/`). Frühere Stände: `AUTOTRADER_RELEASE.md` (Auto-Trader 2.0) und `AUDIT-2026-11-25.md`.
 
+## 15.12.2026 · W18.18 · Animationen
+
+- Kurzer Plattenanlauf, Ticket und Barcode sowie Rückmeldung bei Navigation und Aufgaben. Die neuen Animationen respektieren die Systemeinstellung für reduzierte Bewegung.
+
 ## 15.12.2026 · W18.17 · Mixtape
 
 - Schwarz und Gold im Dunkelmodus, Papierweiß, Aubergine und Rotorange im hellen Design. Lokale Schrift Anton und eigene SVG-Symbole.
