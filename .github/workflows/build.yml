@@ -350,8 +350,11 @@ jobs:
       - name: Docker smoke test before publication
         run: |
           set -eu
+          started=$(date +%s%3N)
           docker run -d --name kbi-smoke --network none -e KBI_DEMO=true -e KBI_API__PORT=8123 kbi:smoke
           trap 'docker logs --tail 40 kbi-smoke; docker rm -fv kbi-smoke' EXIT
+          docker exec -i kbi-smoke python -S - 8123 < tools/deployment_smoke.py
+          echo "Cold start to ready: $(($(date +%s%3N) - started)) ms"
           for i in {1..60}; do
             status=$(docker inspect -f '{{.State.Health.Status}}' kbi-smoke)
             if [ "$status" = healthy ]; then break; fi

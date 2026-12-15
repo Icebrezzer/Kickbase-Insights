@@ -2251,6 +2251,14 @@ class TraderService:
             players.append({"player_id": pid, "name": p.get("name"), "value": p.get("value"), "verdict": position.get("verdict"), **planned})
         return {"at": row.at.isoformat(), "players": players}
 
+    def last_round_at(self, session: Session, league_id: str, user_id: str) -> datetime | None:
+        latest = self._latest.get((league_id, user_id))
+        if latest:
+            return latest[0]
+        return session.exec(select(TraderDebug.at).where(
+            TraderDebug.user_id == user_id, TraderDebug.league_id == league_id
+        ).order_by(TraderDebug.at.desc()).limit(1)).first()
+
     def dashboard(self, user_id: str, league_id: str) -> dict:
         """The trader's state now (from its latest round) and its statistics, for the dashboard."""
         latest = self._latest.get((league_id, user_id))

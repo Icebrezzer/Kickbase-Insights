@@ -2,6 +2,11 @@
 
 Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Auto-Trader-3.0-Einträge nennen die Paket-ID (`docs/autotrader/workpackages/`). Frühere Stände: `AUTOTRADER_RELEASE.md` (Auto-Trader 2.0) und `AUDIT-2026-11-25.md`.
 
+## 15.12.2026 · P2 · Betriebsüberwachung
+
+- Docker prüft weiter die API über `/api/health`. `/api/ready` prüft zusätzlich die Lesbarkeit der Schemaversion. `/api/monitoring` zeigt nach Anmeldung die Aktualität des Liga-Syncs und der Trader-Runden sowie Zähler für Datenbankprobleme.
+- Der Docker-Test misst die Zeit bis zur Betriebsbereitschaft. Der SQLite-Test prüft 200 Anfragen mit acht parallelen Clients unter Schreiblast und meldet das 95. Perzentil. Keine Migration.
+
 ## 14.12.2026 · P1 · SQLite und Handelsjournal
 
 - Session-Zeitstempel werden nach fünf Minuten separat aktualisiert. Bei SQLite wartet dieser optionale Schreibversuch maximal 50 ms auf die Sperre. Sessions werden nach dem Versuch erneut geprüft. Bei Lesefehlern gibt die API 503 zurück.

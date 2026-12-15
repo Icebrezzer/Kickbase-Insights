@@ -146,3 +146,10 @@ All money values are whole euros; candidate costs are rounded up to the next 10,
 - `/automation/trader` ergänzt `awaitingResult` bei abgelaufenen offenen Geboten mit bekanntem Auktionsende.
 - `/automation/trader/dashboard` ergänzt `stats.trading_result` und `stats.squad_result` für bekannte Verkaufsergebnisse. Kandidaten enthalten optional `expires_at`, `chain` und `shadow_estimate`. Die Vergleichsprognose verwendet mindestens 30 Beobachtungen je Liga, Preisklasse, Richtung und Horizont aus den letzten 30 Marktwerttagen. Sie steuert keine Gebote.
 - Risikocodes für gekoppelte Aktionen sind TARGET_MISSING, TARGET_BLOCKED und SALE_BLOCKED. CHAIN_COST bezeichnet eine unzureichende Marge nach Wechselkosten.
+
+## W18.12–14 · Betrieb
+
+- GET /api/health gibt bei laufender HTTP-API 200 zurück. GET /api/ready prüft, ob die Datenbank die erwartete Schemaversion liefert (200 oder 503). Keine externen Aufrufe, keine Anmeldung.
+- GET /api/monitoring?league=ID verlangt eine gültige Sitzung und Mitgliedschaft. Ohne ID gilt die bevorzugte Liga. sync und trader liefern at und status (fresh, missing, stale). Der Sync gilt nach zwölf Stunden als veraltet, die Trader-Runde nach drei Intervallen. Bei deaktiviertem Trader oder inaktiver Mitgliedschaft gilt disabled. live_configured beschreibt die Einstellung. Ein frischer Zeitstempel belegt eine protokollierte Runde, keinen erfolgreichen Handel.
+- database enthält pro Prozess seit Start aggregierte Zähler sqlite_locks, touch_deferred, slow_writes und trade_write_retries. Es werden keine Benutzerkennungen oder Handelsdaten veröffentlicht. Bei nicht prüfbarer Sitzung antwortet die API mit 503.
+- Mit `python tools/deployment_smoke.py 8011` am Host beide öffentlichen Endpunkte prüfen. Nach 90 Sekunden ohne Erfolg schlägt die Prüfung fehl.

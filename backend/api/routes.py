@@ -17,7 +17,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response
 from sqlalchemy import Engine
-from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import OperationalError, SQLAlchemyError
 from sqlmodel import Session, func, select
 
 from api.insights import Insights
@@ -61,12 +61,14 @@ from core import analytics, coach, data_quality, manager_dna, recommendation
 from core.cockpit import row as cockpit_row
 from core.config import Settings
 from core.trader import UNSETTLED
-from db import hold, trade_lock_name
+from db import db_metrics, hold, trade_lock_name
 from db.models import (
+    SCHEMA_VERSION,
     Fixture,
     League,
     LeagueSeason,
     MarketBid,
+    SchemaInfo,
     StrategyConfig,
     SyncRun,
     TradeLog,
@@ -333,6 +335,41 @@ def me(state: StateDep, session: SessionDep, viewer: ViewerDep) -> MeOut:
 @router.get("/health")
 def health() -> dict:
     return {"status": "ok"}
+
+
+@router.get("/ready")
+def ready(session: SessionDep) -> dict:
+    try:
+        schema = session.get(SchemaInfo, 1)
+        if schema and schema.version == SCHEMA_VERSION:
+            return {"status": "ready"}
+    except SQLAlchemyError:
+        pass  # The request-scoped session closes and rolls back on exit.
+    raise HTTPException(503, "Datenbank nicht bereit")
+
+
+@router.get("/monitoring")
+def monitoring(state: StateDep, session: SessionDep, viewer: ViewerDep, league_id: LeagueIdDep) -> dict:
+    now = utcnow()
+    league = session.get(League, league_id)
+    synced = league.synced_at if league else None
+    opts = session.get(UserAutomation, (viewer.user_id, league_id))
+    member = session.get(UserLeague, (viewer.user_id, league_id))
+    enabled = bool(state.settings.automation.trader and opts and opts.trader and member and not member.inactive)
+    last = state.automation.trader.last_round_at(session, league_id, viewer.user_id)
+    limit = timedelta(minutes=max(1, state.settings.automation.interval_minutes) * 3)
+
+    def freshness(at: datetime | None, age: timedelta) -> str:
+        if at is None:
+            return "missing"
+        return "stale" if now - at > age else "fresh"
+
+    return {
+        "sync": {"at": synced, "status": freshness(synced, data_quality.LEAGUE_MAX_AGE)},
+        "trader": {"at": last, "status": freshness(last, limit) if enabled else "disabled",
+                   "live_configured": bool(opts and opts.trader_live)},
+        "database": db_metrics(),
+    }
 
 
 @router.get("/status", response_model=StatusOut)

@@ -5,6 +5,7 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from pathlib import Path
@@ -80,10 +81,20 @@ def check(folder):
     with TestClient(app) as client:
         state = app.state.kbi
         trader = state.automation.trader
+        assert client.get("/api/ready").status_code == 200
+        with patch.object(Session, "get", side_effect=OperationalError("read", {}, Exception())):
+            assert client.get("/api/ready").status_code == 503
+            assert client.get("/api/health").status_code == 200
+        assert client.get("/api/monitoring").status_code == 401
         client.cookies.set("kbi_session", COOKIE)
 
+        timings = []
+
         def request(_):
-            return client.get("/api/auth/me").status_code
+            start = time.monotonic()
+            status = client.get("/api/auth/me").status_code
+            timings.append(time.monotonic() - start)
+            return status
 
         with Session(state.engine) as session:
             assert session.exec(select(TradeLog)).one().status == "pending"
@@ -101,14 +112,14 @@ def check(folder):
             writer.execute("BEGIN IMMEDIATE")
             writer.execute("UPDATE league SET name='Sync' WHERE id='l'")
             with ThreadPoolExecutor(8) as pool:
-                assert list(pool.map(request, range(24))) == [200] * 24
+                assert list(pool.map(request, range(100))) == [200] * 100
             assert db_metrics()["touch_deferred"] and db_metrics()["sqlite_locks"]
             assert state.accounts.resolve("missing") is None
             writer.rollback()
             with ThreadPoolExecutor(8) as pool:
                 sync = pool.submit(state.sync._store_personal, "l", "u", 1234567, kb.Market(players=[listing]))
                 work = pool.submit(settle)
-                assert list(pool.map(request, range(24))) == [200] * 24
+                assert list(pool.map(request, range(100))) == [200] * 100
                 work.result()
                 sync.result()
             with Session(state.engine) as session:
@@ -117,6 +128,19 @@ def check(folder):
                 assert utcnow() - session.get(UserSession, SID).last_seen_at < timedelta(minutes=1)
             with state.engine.connect() as conn:
                 assert conn.exec_driver_sql("PRAGMA busy_timeout").scalar() == 5000
+            print(f"SQLite load: {len(timings)} requests, p95 {sorted(timings)[189] * 1000:.1f} ms")
+            assert client.get("/api/monitoring?league=other").status_code == 404
+            report = client.get("/api/monitoring?league=l").json()
+            assert report["database"]["touch_deferred"] and report["trader"]["status"] == "disabled"
+            with Session(state.engine) as session:
+                session.get(UserAutomation, ("u", "l")).trader = True
+                session.get(League, "l").synced_at = utcnow() - timedelta(days=1)
+                session.commit()
+            trader._latest[("l", "u")] = (utcnow(), {})
+            report = client.get("/api/monitoring?league=l").json()
+            assert report["sync"]["status"] == "stale" and report["trader"]["status"] == "fresh", report
+            trader._latest[("l", "u")] = (utcnow() - timedelta(days=1), {})
+            assert client.get("/api/monitoring?league=l").json()["trader"]["status"] == "stale"
             error = sqlite3.OperationalError("busy")
             error.sqlite_errorcode = sqlite3.SQLITE_BUSY
             write = AsyncMock()
@@ -134,7 +158,7 @@ def check(folder):
                 session.commit()
             writer.execute("BEGIN IMMEDIATE")
             assert request(0) == 401
-            print("48 parallel API responses, rollback, expired session, crash and reconciliation OK", db_metrics())
+            print("200 parallel API responses, rollback, expired session, crash and reconciliation OK", db_metrics())
         finally:
             writer.close()
 

@@ -1,0 +1,25 @@
+{
+  "id": "W18.14",
+  "title": "P2 Readiness, Betriebsmonitoring und Lasttest",
+  "status": "claimed",
+  "owner": "gpt",
+  "agent": "gpt",
+  "gate": null,
+  "depends_on": [],
+  "files": [
+    ".github/workflows/build.yml",
+    "CHANGELOG.md",
+    "backend/api/routes.py",
+    "backend/sync/trader.py",
+    "backend/tests/check_sqlite_contention.py",
+    "docs/intelligence/CONTRACTS.md",
+    "docs/intelligence/HANDOVER_GPT.md",
+    "tools/deployment_smoke.py"
+  ],
+  "base_commit": "75c3acaefd6de327e68c9358cd3cbc368f840b4a",
+  "result_commit": null,
+  "tests": null,
+  "blockers": [],
+  "updated_at": "2026-12-14T20:52:58+00:00",
+  "claimed_at": "2026-12-14T20:52:58+00:00"
+}
