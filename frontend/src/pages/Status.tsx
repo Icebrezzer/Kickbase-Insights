@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query"
 import { AlertTriangle, BookOpen, CheckCircle2, Coffee, ExternalLink, GitBranch, RefreshCw, XCircle } from "@/components/icons"
 import { type ReactNode, useState } from "react"
-import { useStatus, useSyncRuns, useTriggerSync } from "@/api/hooks"
+import { usePlayers, usePortraits, useStatus, useSyncRuns, useTriggerSync } from "@/api/hooks"
 import type { SyncRun } from "@/api/types"
 import { Badge, Button, Card, CardHeader, PageHeader, QueryState, Skeleton } from "@/components/ui"
 import { cn } from "@/lib/cn"
@@ -39,6 +39,7 @@ export default function Status() {
                 </Card>
               )}
               <SyncCard />
+              <PictureStatus />
               <RunHistory />
             </div>
             <div className="space-y-4">
@@ -262,4 +263,34 @@ function Changelog() {
       </div>
     </Card>
   )
+}
+
+function PictureStatus() {
+  const portraits = usePortraits()
+  const players = usePlayers()
+  return <Card className="p-4 sm:p-5">
+    <h2 className="mb-3">Spielerbilder</h2>
+    <QueryState query={portraits}>{data => {
+      const entries = Object.entries(data.players)
+      const missing = entries.filter(([, p]) => p.missing && !p.local)
+      const older = entries.filter(([, p]) => p.stale && !p.local)
+      const local = entries.filter(([, p]) => p.local && (p.pool || p.stale || p.missing))
+      const pool = entries.filter(([, p]) => p.pool && !p.local && !p.missing)
+      const unchecked = data.total - entries.filter(([, p]) => p.checked || p.missing || p.local).length
+      const names = new Map(players.data?.map(p => [p.id, [p.firstName, p.lastName].filter(Boolean).join(" ")]))
+      return <div className="space-y-3 text-sm">
+        <p>{data.total} aktive Spieler · {unchecked} ohne bestätigten Prüfstatus</p>
+        {([["Ohne Foto", missing], ["Datei älter als ein Jahr", older], ["Kickbase-Ersatzbilder", pool],
+          ["Lokale Ersatzbilder", local]] as const).map(([label, rows]) =>
+          <details key={label} className="border-t border-line pt-2">
+            <summary className="cursor-pointer font-medium">{label} ({rows.length})</summary>
+            {rows.length === 0 ? <p className="text-muted">Keine Einträge</p> :
+              <ul className="max-h-52 overflow-auto py-1">{rows.map(([id, p]) =>
+                <li key={id}>{names.get(id) || "Spieler"} <small className="text-muted">ID {id} · Verein {p.team}</small></li>)}</ul>}
+          </details>)}
+        <p className="text-xs text-muted">Stand des letzten Abgleichs. Kategorien können sich überschneiden. Das Dateialter ist ein Hinweis auf möglichen Aktualisierungsbedarf. Nach einem Neustart liegen Prüfdaten erst nach dem Sync vor.</p>
+        <p>Lokale WebP-Dateien · {(data.bytes / 1048576).toLocaleString("de-DE", { maximumFractionDigits: 3 })} von 10 MiB eingebunden</p>
+      </div>
+    }}</QueryState>
+  </Card>
 }

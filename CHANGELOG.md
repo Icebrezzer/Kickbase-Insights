@@ -2,6 +2,12 @@
 
 Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Auto-Trader-3.0-Einträge nennen die Paket-ID (`docs/autotrader/workpackages/`). Frühere Stände: `AUTOTRADER_RELEASE.md` (Auto-Trader 2.0) und `AUDIT-2026-11-25.md`.
 
+## 15.12.2026 · W18.19 · Spielerbilder
+
+- Aktuelle Kickbase-Quellen, zwei Bildpools und zuvor geprüfte URLs werden berücksichtigt. Verfügbarkeit wird beim Sync nach sieben Tagen, bei fehlenden Bildern nach drei Tagen und bei Vereinswechsel neu geprüft. Prüfmetadaten bleiben im Arbeitsspeicher. Kein automatischer Download von Drittanbieterbildern.
+- Status → Spielerbilder listet fehlende und ältere Dateien sowie Ersatzbilder auf. Das Datum des Servers kann vom tatsächlichen Aufnahmezeitpunkt abweichen. Bei fehlenden Fotos erscheint eine Mixtape-Silhouette mit Wappen und Rückennummer oder Position.
+- Optional eigene freigegebene WebP-Dateien unter `/data/portraits/<Spieler-ID>-<Vereins-ID>-<Vorname> <Nachname>.webp` ablegen. Beispiel mit fiktiven Daten `123-9-Max Beispiel.webp`. Exakte Schreibweise wie im Spielerprofil, idealerweise quadratisch 160 × 160 Pixel. Höchstens 32 KiB pro Datei und 10 MiB insgesamt je Wettbewerb werden eingebunden. Überschüssige Dateien bleiben auf dem Datenträger und werden ignoriert. Keine Migration.
+
 ## 15.12.2026 · W18.18 · Animationen
 
 - Kurzer Plattenanlauf, Ticket und Barcode sowie Rückmeldung bei Navigation und Aufgaben. Die neuen Animationen respektieren die Systemeinstellung für reduzierte Bewegung.

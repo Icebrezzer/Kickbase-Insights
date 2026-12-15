@@ -210,7 +210,7 @@ function SearchedPlayer({ playerId, live, onClose }: { playerId: string; live: L
         <div className="space-y-3">
           <div className="flex items-center gap-3">
             <button type="button" onClick={() => open(player.id)} className="flex min-w-0 flex-1 items-center gap-3 text-left">
-              <PlayerAvatar image={player.image} teamId={player.teamId} size={48} className={cn(player.onField && "rounded-full ring-2 ring-accent")} />
+              <PlayerAvatar playerId={player.id} pos={player.position} image={player.image} teamId={player.teamId} size={48} className={cn(player.onField && "rounded-full ring-2 ring-accent")} />
               <div className="min-w-0">
                 <div className="truncate font-semibold hover:underline">{playerName(player)}</div>
                 <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
@@ -358,7 +358,7 @@ function LivePlayerRow({ player }: { player: LivePlayer }) {
       <div className="flex items-center gap-3 px-4 py-2.5 sm:px-5">
         <PositionBadge value={player.position} />
         <button type="button" onClick={() => open(player.id)} className="flex min-w-0 flex-1 items-center gap-3 text-left">
-          <PlayerAvatar
+          <PlayerAvatar playerId={player.id} pos={player.position}
             image={player.image}
             teamId={player.teamId}
             size={34}

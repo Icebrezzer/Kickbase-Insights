@@ -13,6 +13,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine, Itera
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
+from pathlib import Path as FilePath
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response
@@ -68,9 +69,11 @@ from db.models import (
     League,
     LeagueSeason,
     MarketBid,
+    Player,
     SchemaInfo,
     StrategyConfig,
     SyncRun,
+    Team,
     TradeLog,
     TransferTarget,
     UserAutomation,
@@ -78,6 +81,7 @@ from db.models import (
     utcnow,
 )
 from kickbase import KickbaseAuthError, KickbaseClient, KickbaseError
+from kickbase.pictures import MAX_FILE, local_portraits
 from sync import manager_dna as manager_dna_store
 from sync.scheduler import Scheduler
 from sync.service import SyncService
@@ -95,6 +99,7 @@ class AppState:
     sync: SyncService
     live: LiveService
     scheduler: Scheduler
+    portrait_files: dict[int, dict[str, tuple[FilePath, str, int]]] = field(default_factory=dict)
     automation: Any = None # sync.automation.AutomationService, set up in api.app
     push: Any = None # sync.push.PushService
     ### Computed responses, valid until the league is synced again
@@ -335,6 +340,48 @@ def me(state: StateDep, session: SessionDep, viewer: ViewerDep) -> MeOut:
 @router.get("/health")
 def health() -> dict:
     return {"status": "ok"}
+
+
+def _portrait_files(state: AppState, session: Session, league: League):
+    players = session.exec(select(Player.id, Player.team_id, Player.first_name, Player.last_name)
+                           .join(Team, Team.id == Player.team_id)
+                           .where(Team.competition_id == league.competition_id, Player.active)).all()
+    return players, local_portraits(state.settings.data_dir / "portraits", players)
+
+
+@router.get("/portraits")
+def portrait_status(state: StateDep, session: SessionDep, league: LeagueDep) -> dict:
+    players, local = _portrait_files(state, session, league)
+    state.portrait_files[league.competition_id] = local
+    rows = {}
+    for pid, team, _, _ in players:
+        row = dict(state.sync.portraits.get(pid, {}))
+        if pid in local:
+            row["local"] = local[pid][1]
+        if row:
+            rows[pid] = {**row, "team": team}
+    return {"players": rows, "total": len(players), "demo": state.settings.demo,
+            "bytes": sum(item[2] for item in local.values())}
+
+
+@router.get("/portraits/{player_id}")
+def portrait_file(player_id: str, v: str, state: StateDep, session: SessionDep, league: LeagueDep) -> Response:
+    entry = state.portrait_files.get(league.competition_id, {}).get(player_id)
+    if entry and entry[1] == v:
+        player = session.get(Player, player_id)
+        if not player or not player.active or entry[0].name != f"{player.id}-{player.team_id}-{player.first_name} {player.last_name}.webp":
+            raise HTTPException(404, "Spielerzuordnung hat sich geändert")
+        try:
+            if entry[0].is_symlink() or entry[0].parent.is_symlink() or str(entry[0].stat().st_mtime_ns) != v:
+                raise HTTPException(404, "Datei hat sich geändert")
+            with entry[0].open("rb") as stream:
+                data = stream.read(MAX_FILE + 1)
+            if len(data) == entry[2]:
+                return Response(data, media_type="image/webp", headers={
+                    "Cache-Control": "private, max-age=604800", "X-Content-Type-Options": "nosniff"})
+        except OSError:
+            pass
+    raise HTTPException(404, "Kein lokales Spielerbild")
 
 
 @router.get("/ready")

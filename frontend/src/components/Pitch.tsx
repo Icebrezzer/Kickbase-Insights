@@ -167,7 +167,7 @@ function SlotButton({
         )}
       >
         {player ? (
-          <PlayerAvatar image={player.image} teamId={player.teamId} size={avatar} />
+          <PlayerAvatar playerId={player.id} pos={player.position} image={player.image} teamId={player.teamId} size={avatar} />
         ) : (
           <span
             className="grid place-items-center rounded-full border-2 border-dashed border-white/70 bg-black/15 text-white/85"

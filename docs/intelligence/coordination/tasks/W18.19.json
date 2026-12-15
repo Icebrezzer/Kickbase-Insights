@@ -1,0 +1,25 @@
+{
+  "id": "W18.19",
+  "title": "Spielerporträts und Mixtape-Ersatzbilder",
+  "status": "claimed",
+  "owner": "gpt",
+  "agent": "gpt",
+  "gate": null,
+  "depends_on": [],
+  "files": [
+    ".github/workflows/build.yml",
+    "CHANGELOG.md",
+    "backend/api/routes.py",
+    "backend/kickbase/pictures.py",
+    "backend/sync/service.py",
+    "backend/tests/check_portraits.py",
+    "frontend/src",
+    "frontend/tests/portraits.test.mjs"
+  ],
+  "base_commit": "561eab99d438c9529994c216fc6f5e4db68836e5",
+  "result_commit": null,
+  "tests": null,
+  "blockers": [],
+  "updated_at": "2026-12-15T12:07:29+00:00",
+  "claimed_at": "2026-12-15T12:07:29+00:00"
+}

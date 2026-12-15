@@ -146,7 +146,7 @@ function PlayerPicker({ ids, onAdd }: { ids: string[]; onAdd: (id: string) => vo
           {results.map((player) => (
             <li key={player.id}>
               <button type="button" onClick={() => pick(player.id)} className="flex w-full items-center gap-3 p-2 text-left hover:bg-surface-2">
-                <PlayerAvatar image={player.image} teamId={player.teamId} size={32} />
+                <PlayerAvatar playerId={player.id} pos={player.position} image={player.image} teamId={player.teamId} size={32} />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-medium">{playerName(player)}</span>
                   <span className="block truncate text-xs text-muted">{teams.get(player.teamId ?? "")?.name ?? "Vereinslos"}</span>
@@ -360,7 +360,7 @@ function CompareTable({ entries, colors, onRemove }: { entries: Entry[]; colors:
                   className="relative min-w-30 border-b border-line px-2 py-3 text-left align-top font-normal sm:min-w-40 sm:px-3"
                 >
                   <button type="button" onClick={() => open(player.id)} className="block text-left hover:opacity-80">
-                    <PlayerAvatar image={player.image} teamId={player.teamId} size={44} />
+                    <PlayerAvatar playerId={player.id} pos={player.position} image={player.image} teamId={player.teamId} size={44} />
                     <span className="mt-2 block text-xs font-semibold sm:text-sm">
                       <PlayerTag player={player} color={colors.get(player.id)} />
                     </span>

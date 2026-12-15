@@ -28,7 +28,8 @@ import {
 } from "@/components/icons"
 import { Suspense, useEffect, useRef, useState } from "react"
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router"
-import { useDataQuality, useLeaguePreference, useLogout, useMe, useStatus } from "@/api/hooks"
+import { PortraitContext } from "./Portrait"
+import { useDataQuality, usePortraits, useLeaguePreference, useLogout, useMe, useStatus } from "@/api/hooks"
 import type { League } from "@/api/types"
 import { cn } from "@/lib/cn"
 import { relativeTime } from "@/lib/format"
@@ -82,6 +83,7 @@ function SectionNav() {
 }
 
 export function AppShell() {
+  const portraits = usePortraits()
   const [moreOpen, setMoreOpen] = useState(false)
   const [leaguesOpen, setLeaguesOpen] = useState(false)
   const location = useLocation()
@@ -101,6 +103,7 @@ export function AppShell() {
   }, [location.pathname])
 
   return (
+    <PortraitContext.Provider value={portraits.data}>
     <div className="min-h-dvh">
       <Sidebar />
       <TopBar onLeagues={() => setLeaguesOpen(true)} />
@@ -159,6 +162,7 @@ export function AppShell() {
 
       <PlayerSheet />
     </div>
+    </PortraitContext.Provider>
   )
 }
 

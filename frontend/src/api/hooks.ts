@@ -139,6 +139,9 @@ export function useStatus() {
 
 export const useTeams = () => useLeagueQuery<Team[]>(["teams"], "/teams")
 export const usePlayers = () => useLeagueQuery<Player[]>(["players"], "/players")
+export const usePortraits = () => useLeagueQuery<import("@/lib/portraits").PortraitIndex>(
+  ["portraits"], "/portraits", { staleTime: 300_000, refetchInterval: 900_000 },
+)
 export const useMarket = () => useLeagueQuery<MarketPlayer[]>(["market"], "/market", { refetchInterval: 60_000 })
 export const useManagers = () => useLeagueQuery<Manager[]>(["managers"], "/managers")
 export const useBattles = () => useLeagueQuery<Battle[]>(["battles"], "/battles")

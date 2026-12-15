@@ -53,6 +53,7 @@ from db.models import (
 )
 from kickbase import KickbaseAuthError, KickbaseClient, KickbaseError, PicturePool
 from kickbase import models as kb
+from kickbase.pictures import cdn_path
 from sync import notify
 
 if TYPE_CHECKING:
@@ -84,6 +85,7 @@ class PlayerState:
     details_synced_at: datetime | None
     history_synced_at: datetime | None
     image: str | None = None
+    team_id: str | None = None
 
 
 @dataclass
@@ -133,6 +135,7 @@ class SyncService:
         self.engine = engine
         self.accounts = accounts
         self.pictures = pictures
+        self.portraits: dict[str, dict] = {}
         self._locks: dict[str, asyncio.Lock] = {}
         self._store_lock = asyncio.Lock()
         self._analysis_lock = asyncio.Lock()
@@ -353,8 +356,12 @@ class SyncService:
 
         ### Every player that shows up anywhere, with their current status
         statuses: dict[str, int] = {}
+        moved = set()
         for profile in profiles:
             for player in profile.players:
+                previous = player_state.get(player.id)
+                if previous and previous.team_id and previous.team_id != (player.team_id or profile.id):
+                    moved.add(player.id)
                 statuses[player.id] = player.status
         for squad in squads:
             for player in squad.players:
@@ -370,7 +377,7 @@ class SyncService:
         need_details = [
             pid
             for pid, status in statuses.items()
-            if pid in market_ids or _details_stale(player_state.get(pid), status, now, details_max_age)
+            if pid in market_ids or pid in moved or _details_stale(player_state.get(pid), status, now, details_max_age)
         ]
         need_history = [pid for pid in statuses if _history_stale(player_state.get(pid), mv_updated, now)]
         log.info(
@@ -494,17 +501,67 @@ class SyncService:
                 if path:
                     candidates[pid].append((priority, path))
 
-        chosen = analytics.choose_player_images(candidates, {pid: s.image for pid, s in state.items()})
-        without_photo = [pid for pid in seen if not (pid in chosen and chosen[pid].photo)]
-        pooled = await self.pictures.find(without_photo) if self.pictures and without_photo else {}
-        log.info(
-            "Pictures: %d players with a photo, %d of them new from the picture pool, %d with a placeholder",
-            len(seen) - len(without_photo) + len(pooled),
-            len(pooled),
-            len(without_photo) - len(pooled),
-        )
-        images = {pid: choice.path for pid, choice in chosen.items()}
-        images.update(pooled)
+        stored = {pid: s.image for pid, s in state.items()}
+        chosen = analytics.choose_player_images(candidates, stored)
+        # Keep other distinct Kickbase sources as candidates if the preferred URL breaks.
+        owners = defaultdict(set)
+        for pid, entries in candidates.items():
+            for _, path in entries:
+                owners[path].add(pid)
+        for pid, path in stored.items():
+            if path:
+                owners[path].add(pid)
+        options = {pid: list(dict.fromkeys(path for _, path in sorted(candidates[pid])
+                                            if len(owners[path]) == 1)) for pid in seen}
+        clubs = {p.id: p.team_id or profile.id for profile in profiles for p in profile.players}
+        pool = self.pictures
+        images = {pid: chosen[pid].path if pid in chosen and chosen[pid].photo else None for pid in seen}
+        moved = {pid for pid in seen if pid in state and state[pid].team_id and clubs.get(pid)
+                 and state[pid].team_id != clubs[pid]}
+        if pool:
+            for pid in moved:
+                pool.checks.pop(cdn_path(images[pid] or "") or "", None)
+            paths = [path for choices in options.values() for path in choices]
+            paths.extend(stored[pid] for pid in seen if stored.get(pid) and len(owners[stored[pid]]) == 1)
+            await pool.inspect(paths)
+        stale_before = time.time() - 365 * 86400
+        need = []
+        for pid, path in images.items():
+            probe = pool.lookup(path) if pool and path else None
+            if pool and probe and (probe.ok is False or pid in moved or 0 < probe.modified < stale_before):
+                for candidate in options[pid]:
+                    other = pool.lookup(candidate)
+                    if other.ok and (probe.ok is False or 0 < probe.modified < other.modified):
+                        images[pid], probe = candidate, other
+            if not path or pid in moved or (probe and (probe.ok is False or 0 < probe.modified < stale_before)):
+                need.append(pid)
+        pooled = await pool.find(need) if pool and need else {}
+        for pid in seen:
+            old = stored.get(pid) if stored.get(pid) and len(owners[stored[pid]]) == 1 else None
+            path = images[pid]
+            alternative = pooled.get(pid)
+            probe = pool.lookup(path) if pool and path else None
+            if probe and probe.ok is False and old and pool and pool.lookup(old).ok:
+                path = old
+                probe = pool.lookup(path)
+            if alternative and pool and (not path or (probe and (probe.ok is False or
+                    0 < probe.modified < pool.lookup(alternative).modified))):
+                path, alternative = alternative, path
+                probe = pool.lookup(path)
+            previous = self.portraits.get(pid, {})
+            backup = next((candidate for candidate in (*options[pid], alternative, old, previous.get("backup"))
+                           if candidate and candidate != path and pool and pool.lookup(candidate).ok), None)
+            images[pid] = path
+            self.portraits[pid] = {
+                "number": details[pid].shirt_number if pid in details else None if pid in moved else previous.get("number"),
+                "backup": backup, "revision": probe.revision if probe else "",
+                "missing": not path or bool(probe and probe.ok is False),
+                "stale": bool(probe and 0 < probe.modified < stale_before),
+                "checked": bool(probe and probe.ok is not None),
+                "pool": bool(path and path.startswith("pool/players")),
+            }
+        log.info("Pictures: %d players, %d pool hits, %d missing", len(seen), len(pooled),
+                 sum(self.portraits[pid]["missing"] for pid in seen))
         return images
 
     async def _collect_bonus(self, client: KickbaseClient) -> None:
@@ -557,9 +614,9 @@ class SyncService:
                 session.exec(select(MarketValueHistory.player_id, MarketValueHistory.synced_at)).all()
             )
             state = {
-                pid: PlayerState(status, details_at, histories.get(pid), image)
-                for pid, status, details_at, image in session.exec(
-                    select(Player.id, Player.status, Player.details_synced_at, Player.image)
+                pid: PlayerState(status, details_at, histories.get(pid), image, team_id)
+                for pid, status, details_at, image, team_id in session.exec(
+                    select(Player.id, Player.status, Player.details_synced_at, Player.image, Player.team_id)
                 ).all()
             }
         return final_days, transfers, state

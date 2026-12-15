@@ -21,6 +21,7 @@ import { useTeamMap } from "@/api/hooks"
 import { cn } from "@/lib/cn"
 import type { FairRating } from "@/api/types"
 import { compactMoney, money, percent, signedMoney } from "@/lib/format"
+import { MixPlaceholder, usePortrait } from "./Portrait"
 import { cdnUrl, FAIR_COLORS, initials, playerName, position, status as statusMeta } from "@/lib/kickbase"
 
 /**
@@ -214,13 +215,15 @@ export function Money({ value, className }: { value: number | null | undefined; 
  * the club badge stands in.
  */
 export function PlayerAvatar({
-  image,
+  playerId, pos, image,
   teamId,
   size = 36,
   rounded = "full",
   badge = true,
   className,
 }: {
+  playerId?: string
+  pos?: number | null
   image?: string | null
   teamId: string | null
   size?: number
@@ -228,9 +231,7 @@ export function PlayerAvatar({
   badge?: boolean
   className?: string
 }) {
-  const [failed, setFailed] = useState<string | null>(null)
-  const src = cdnUrl(image)
-  const showPhoto = src !== null && failed !== src
+  const { src, number, onError } = usePortrait(playerId, teamId, image)
   return (
     <span className={cn("relative inline-block shrink-0", className)} style={{ width: size, height: size }}>
       <span
@@ -239,22 +240,20 @@ export function PlayerAvatar({
           rounded === "full" ? "rounded-full" : "rounded-2xl",
         )}
       >
-        {showPhoto ? (
+        {src ? (
           <img
             src={src}
             alt=""
             loading="lazy"
-            onError={() => setFailed(src)}
+            onError={onError}
             className="absolute left-1/2 max-w-none -translate-x-1/2"
-            style={{ height: size * 1.65, top: -size * 0.13 }}
+            style={src.startsWith("/api/portraits/") ? { height: size, width: size, objectFit: "cover" } : { height: size * 1.65, top: -size * 0.13 }}
           />
         ) : (
-          <span className="grid size-full place-items-center">
-            <TeamLogo teamId={teamId} size={Math.round(size * 0.62)} />
-          </span>
+          <MixPlaceholder number={number} pos={pos} />
         )}
       </span>
-      {badge && showPhoto && teamId && (
+      {badge && teamId && (
         <span
           className="absolute -right-1 -bottom-1 grid place-items-center rounded-full bg-surface ring-2 ring-surface"
           style={{ width: size * 0.46, height: size * 0.46 }}
@@ -273,6 +272,7 @@ export function PlayerCell({
   size = 36,
 }: {
   player: {
+    id?: string
     firstName?: string | null
     lastName: string
     teamId: string | null
@@ -287,7 +287,7 @@ export function PlayerCell({
 }) {
   return (
     <div className={cn("flex min-w-0 items-center gap-3", className)}>
-      <PlayerAvatar image={player.image} teamId={player.teamId} size={size} />
+      <PlayerAvatar playerId={player.id} pos={player.position} image={player.image} teamId={player.teamId} size={size} />
       <div className="min-w-0">
         <div className="flex items-center gap-1.5">
           <span className="truncate font-medium">{playerName(player)}</span>

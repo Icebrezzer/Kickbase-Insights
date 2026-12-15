@@ -219,7 +219,7 @@ function LineupCard({ coach, byId }: { coach: Coach; byId: Map<string, SquadPlay
             {players.map((player) => <button key={player.id} type="button" onClick={() => open(player.id)}
               aria-label={`${playerName(player)}, ${decimal(player.expected.expected)} erwartete Punkte`}
               className="flex min-h-16 min-w-0 flex-1 flex-col items-center rounded-lg px-1 text-white transition-colors hover:bg-black/20">
-              <PlayerAvatar image={player.image} teamId={player.teamId} size={36} />
+              <PlayerAvatar playerId={player.id} pos={player.position} image={player.image} teamId={player.teamId} size={36} />
               <span className="mt-1 max-w-full rounded bg-black/65 px-1 text-center text-[11px] leading-4">{player.lastName}</span>
               <span className="mt-1 rounded bg-black/65 px-2 text-xs font-medium tabular-nums">{decimal(player.expected.expected)}</span>
             </button>)}

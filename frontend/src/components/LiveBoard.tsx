@@ -14,6 +14,7 @@ import { Loader2, Maximize, Minimize, Settings2, X } from "@/components/icons"
 import { type CSSProperties, type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { useLive, useStatus, useTeamMap } from "@/api/hooks"
 import type { Live, LiveEventKind, LiveManager, LivePlayer, Match } from "@/api/types"
+import { MixPlaceholder, usePortrait } from "./Portrait"
 import { TeamLogo } from "@/components/kickbase"
 import { cn } from "@/lib/cn"
 import { number, signedNumber, time, weekdayTime } from "@/lib/format"
@@ -1020,7 +1021,7 @@ function PlayerChip({
       style={{ "--grade": upcoming ? "transparent" : pointsGrade(chip.shown).fill } as CSSProperties}
     >
       <div className="lb-chip-photo">
-        <Cutout image={player.image} teamId={player.teamId} className="lb-chip-img" />
+        <Cutout player={player} className="lb-chip-img" />
         {badge !== undefined && <span className="lb-chip-badge">{signedNumber(badge)}</span>}
       </div>
       {wide ? (
@@ -1123,7 +1124,7 @@ function PlayerEvents({
       >
         <header className="lb-sheet-head">
           <div className="lb-sheet-photo">
-            <Cutout image={player.image} teamId={player.teamId} className="lb-chip-img" />
+            <Cutout player={player} className="lb-chip-img" />
           </div>
           <div className="lb-sheet-who">
             <strong className="lb-sheet-name">{playerName(player)}</strong>
@@ -1353,7 +1354,7 @@ function FlashLayer({ flash, managers }: { flash: Flash; managers: Map<string, L
           <div className="lb-flash-club">
             <TeamLogo teamId={moment.player.teamId} size={200} />
           </div>
-          <Cutout image={moment.player.image} teamId={moment.player.teamId} className="lb-flash-player" />
+          <Cutout player={moment.player} className="lb-flash-player" />
           <div className="lb-flash-managers">
             {moment.managerIds.slice(0, 5).map((id) => {
               const manager = managers.get(id)
@@ -1434,18 +1435,10 @@ function Count({
   return <span ref={ref} className={cn("lb-count", className)} {...props} />
 }
 
-/** A Kickbase cut-out, framed on head and shoulders. The club badge stands in when there is none. */
-function Cutout({ image, teamId, className }: { image: string | null; teamId: string | null; className: string }) {
-  const src = cdnUrl(image)
-  const [failed, setFailed] = useState<string | null>(null)
-  if (!src || failed === src) {
-    return (
-      <span className="lb-cutout-fallback">
-        <TeamLogo teamId={teamId} size={48} />
-      </span>
-    )
-  }
-  return <img src={src} alt="" className={className} onError={() => setFailed(src)} />
+function Cutout({ player, className }: { player: LivePlayer; className: string }) {
+  const { src, number, onError } = usePortrait(player.id, player.teamId, player.image)
+  if (!src) return <span className="lb-cutout-fallback"><MixPlaceholder number={number} pos={player.position} /></span>
+  return <img src={src} alt="" className={className} onError={onError} />
 }
 
 /** Without a photo, the initials on a color of their own, the same for a manager every time */

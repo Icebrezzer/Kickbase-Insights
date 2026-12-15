@@ -252,12 +252,12 @@ function Turnovers() {
   )
 }
 
-type Deal = Pick<Turnover, "firstName" | "playerName" | "image" | "teamId" | "position" | "manager"> & { starter?: boolean }
+type Deal = Pick<Turnover, "playerId" | "firstName" | "playerName" | "image" | "teamId" | "position" | "manager"> & { starter?: boolean }
 
 function DealPlayer({ deal }: { deal: Deal }) {
   return (
     <div className="flex min-w-0 items-center gap-2.5">
-      <PlayerAvatar image={deal.image} teamId={deal.teamId} size={36} />
+      <PlayerAvatar playerId={deal.playerId} pos={deal.position} image={deal.image} teamId={deal.teamId} size={36} />
       <div className="min-w-0">
         <div className="truncate font-medium">{playerName({ firstName: deal.firstName, lastName: deal.playerName })}</div>
         <div className="mt-0.5 flex items-center gap-1.5 text-xs text-muted">

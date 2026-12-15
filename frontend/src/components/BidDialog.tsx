@@ -65,7 +65,7 @@ function BidForm({ player, onDone }: { player: MarketPlayer; onDone: () => void 
     <form onSubmit={submit} className="space-y-4 p-5 sm:p-6">
       {/* Player info section (Name, Image, Position, Team) */}
       <div className="flex items-center gap-3 pr-10">
-        <PlayerAvatar image={player.image} teamId={player.teamId} size={48} />
+        <PlayerAvatar playerId={player.id} pos={player.position} image={player.image} teamId={player.teamId} size={48} />
         <div className="min-w-0">
           <div className="truncate font-semibold">{playerName(player)}</div>
           <div className="mt-0.5 flex items-center gap-2 text-xs text-muted">

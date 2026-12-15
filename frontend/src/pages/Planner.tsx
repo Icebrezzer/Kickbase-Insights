@@ -473,7 +473,7 @@ function BenchChip({
           dimmed && "opacity-40",
         )}
       >
-        <PlayerAvatar image={player.image} teamId={player.teamId} size={34} />
+        <PlayerAvatar playerId={player.id} pos={player.position} image={player.image} teamId={player.teamId} size={34} />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm font-medium">{player.lastName}</span>
           <span className="flex items-center gap-1.5 text-xs text-muted">
