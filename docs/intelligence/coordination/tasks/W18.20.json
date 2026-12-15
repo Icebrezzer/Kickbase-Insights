@@ -1,7 +1,7 @@
 {
   "id": "W18.20",
   "title": "Codeaudit Berechnungen, Trader und Dashboard",
-  "status": "claimed",
+  "status": "review",
   "owner": "gpt",
   "agent": "gpt",
   "gate": null,
@@ -22,9 +22,10 @@
     "frontend/tests/actions.test.mjs"
   ],
   "base_commit": "d5fb1411d433c0f1d5110be7f361685f1c7e98d8",
-  "result_commit": null,
-  "tests": null,
+  "result_commit": "325b8097046896bfe5af19b0a2b60de76b364a7d",
+  "tests": "60 backend scripts, 55 frontend tests, Ruff, tsc, Vite, Edge 390/1440, local benchmarks",
   "blockers": [],
-  "updated_at": "2026-12-15T12:43:39+00:00",
-  "claimed_at": "2026-12-15T12:43:39+00:00"
+  "updated_at": "2026-12-15T12:44:44+00:00",
+  "claimed_at": "2026-12-15T12:43:39+00:00",
+  "completed_at": "2026-12-15T12:44:44+00:00"
 }
