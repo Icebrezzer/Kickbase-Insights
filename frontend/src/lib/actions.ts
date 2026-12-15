@@ -8,6 +8,8 @@
  * server is one entry. No rule is decided here beyond what W15.18 already derived from the sources.
  */
 
+import type { BuyOption, Coach } from "../api/types"
+
 export type Priority = 1 | 2 | 3
 export const PRIORITY_LABEL: Record<Priority, string> = { 1: "Dringend", 2: "Wichtig", 3: "Hinweis" }
 
@@ -53,10 +55,12 @@ export const BLOCKED_TEXT: Record<string, string> = {
 type Check = { level: string; message: string }
 export type ActionInputs = {
   now: number
-  coach?: { matchday: { deadline: string } | null; lineupOpen: boolean; budget: number | null; checks: Check[]; at?: string | null } | null
+  coach?: Partial<Pick<Coach, "squad" | "rescue" | "bestFormation" | "lineupSource">> & { matchday: { deadline: string } | null; lineupOpen: boolean; budget: number | null; checks: Check[]; at?: string | null } | null
+  buys?: BuyOption[]
+  needs?: { label: string; state: string; missing: number }[]
   trader?: { at: string | null; paused?: boolean; blocked?: unknown[]; deadline_forecast?: { status: string; worst: number } | null } | null
   quality?: { at: string; areas: { key: string; label: string; status: string; safety: boolean }[] } | null
-  market?: { id: string; lastName: string; ownBid: number | null; expiresAt: string | null }[] | null
+  market?: { id: string; lastName: string; ownBid: number | null; price?: number | null; sellerId?: string | null; listedAt?: string | null; ownClubFull?: boolean; expiresAt: string | null }[] | null
   syncFailed?: { at: string | null } | null
   recommendations?: ServerRecommendation[] | null
 }
@@ -78,18 +82,32 @@ function collect(input: ActionInputs): ActionItem[] {
   const out: ActionItem[] = []
   const { now, coach, trader, quality, market, syncFailed, recommendations } = input
   const coachAt = coach?.at ?? null
+  const currency = (n: number) => n.toLocaleString("de-DE") + " €"
+  const squad = coach?.squad ?? []
+  const rescue = coach?.rescue
+  const sales = rescue?.sales.map(id => squad.find(p => p.id === id)?.lastName).filter(Boolean) ?? []
+  const reliable = !syncFailed && !quality?.areas.some(a => ["squad", "budget", "deadline"].includes(a.key) && a.status !== "fresh")
+  const saleTip = !reliable ? "" : rescue && sales.length && sales.length === rescue.sales.length && rescue.enough
+    ? ` Verkauf von ${sales.join(", ")} prüfen. Voraussichtlich bleiben ${currency(rescue.budgetAfter)} bei rund ${Math.round(rescue.expectedLoss)} Punkten Verlust.`
+    : rescue && !rescue.enough ? " Die vorgeschlagenen Verkäufe reichen nicht aus. Prüfe auch offene Gebote." : ""
+  const add = squad.filter(p => p.inBest && !p.inLineup).map(p => p.lastName)
+  const drop = squad.filter(p => !p.inBest && p.inLineup).map(p => p.lastName)
+  const swap = reliable && add.length && coach?.lineupOpen && coach.lineupSource === "kickbase" && (coach.budget ?? -1) >= 0
+    ? ` ${coach.bestFormation || "Startelf"} testen mit ${add.join(", ")}${drop.length ? " statt " + drop.join(", ") : ""}.` : ""
+  const hasGap = coach?.checks.some(c => c.message.startsWith("Nur "))
   for (const check of coach?.checks ?? []) {
     if (check.level !== "error" && check.level !== "warn") continue
     const priority: Priority = check.level === "error" ? 1 : 2
-    if (check.message.startsWith("Budget negativ")) out.push(item("balance", "BALANCE_NEGATIVE", 1, "Kontostand ins Plus bringen", check.message, coachAt, "/spieltag", "Mein Team"))
-    else if (check.message.startsWith("Nur ")) out.push(item("lineup-gaps", "LINEUP_GAPS", 1, "Startelf vervollständigen", check.message, coachAt, "/planer", "Aufstellung"))
-    else if (check.message.startsWith("Die beste Elf")) out.push(item("better-eleven", "BETTER_ELEVEN", 2, "Bessere Elf möglich", check.message, coachAt, "/spieltag", "Mein Team"))
+    if (check.message.startsWith("Budget negativ")) out.push(item("balance", "BALANCE_NEGATIVE", 1, "Kontostand ins Plus bringen", check.message + saleTip, coachAt, "/spieltag", "Mein Team"))
+    else if (check.message.startsWith("Nur ")) out.push(item("lineup-gaps", "LINEUP_GAPS", 1, "Startelf vervollständigen", check.message + swap, coachAt, "/planer", "Aufstellung"))
+    else if (check.message.startsWith("Die beste Elf")) out.push(item("better-eleven", "BETTER_ELEVEN", 2, "Bessere Elf möglich", check.message + (hasGap ? "" : swap), coachAt, "/spieltag", "Mein Team"))
     else out.push(item(`check:${check.message}`, "LINEUP_CHECK", priority, "Startelf prüfen", check.message, coachAt, "/spieltag", "Mein Team"))
   }
   const deadline = coach?.matchday ? Date.parse(coach.matchday.deadline) : NaN
   if (coach?.lineupOpen && deadline > now && deadline - now <= 24 * HOUR) {
-    const hours = Math.max(1, Math.round((deadline - now) / HOUR))
-    out.push(item("deadline", "DEADLINE_SOON", 3, `Deadline in ${hours} Std.`, "Aufstellung und Kontostand bis zum Anpfiff prüfen.", coachAt, "/spieltag", "Mein Team"))
+    const minutes = Math.ceil((deadline - now) / 60_000)
+    const remaining = minutes < 60 ? `${minutes} Min.` : `${Math.floor(minutes / 60)} Std. ${minutes % 60} Min.`
+    out.push(item("deadline", "DEADLINE_SOON", minutes <= 60 ? 1 : 3, `Deadline in ${remaining}`, "Aufstellung und Kontostand bis zum Anpfiff prüfen.", coachAt, "/spieltag", "Mein Team"))
   }
   const forecast = trader?.deadline_forecast
   if (forecast?.status === "short") out.push(item("balance", "BALANCE_NEGATIVE", 1, "Kontostand ins Plus bringen", "Auch nach den geplanten Verkäufen bliebe zum Anpfiff ein Minus.", trader?.at ?? null, "/automatik", "Trader"))
@@ -103,6 +121,38 @@ function collect(input: ActionInputs): ActionItem[] {
     const end = player.expiresAt ? Date.parse(player.expiresAt) : NaN
     if (player.ownBid != null && end > now && end - now <= HOUR) {
       out.push(item(`bid:${player.id}`, "BID_ENDING", 2, `Gebot auf ${player.lastName} endet bald`, `Noch ${Math.max(1, Math.round((end - now) / 60_000))} Min.: Gebot prüfen oder zurückziehen.`, null, "/markt", "Markt"))
+    }
+  }
+  if (reliable && quality?.areas.some(a => a.key === "squad" && a.status === "fresh")) {
+    const gaps = input.needs?.filter(p => p.state === "gap" && p.missing > 0) ?? []
+    const thin = input.needs?.filter(p => p.state === "thin") ?? []
+    if (gaps.length) {
+      out.push(item("position-gap", "POSITION_GAP", 2, "Startplätze absichern",
+        `Für die geplante Formation fehlen Spieler in folgenden Bereichen: ${gaps.map(p => p.label + " (" + p.missing + ")").join(", ")}. Prüfe zuerst eine andere Formation, danach den Markt.`,
+        quality.at, "/planer", "Formation prüfen"))
+    } else if (thin.length && (coach?.budget ?? -1) >= 0) {
+      out.push(item("position-thin", "POSITION_THIN", 3, "Reserve einplanen",
+        `Ohne Ersatz bei einem Ausfall: ${thin.map(p => p.label).join(", ")}. Beobachte günstige Alternativen für diese Positionen.`,
+        quality.at, "/markt", "Markt prüfen"))
+    }
+  }
+  const available = (coach?.budget ?? 0) - (market ?? []).reduce((total, p) => total + (p.ownBid ?? 0), 0)
+  const fresh = ["squad", "budget", "market", "deadline"].every(key => quality?.areas.some(a => a.key === key && a.status === "fresh"))
+  if (fresh && !syncFailed && !stale.length && coach?.lineupOpen && deadline > now && available > 0 &&
+      !["short", "needs_sales"].includes(forecast?.status ?? "") && !recommendations?.some(r => r.blocked_by.length || r.id === "balance")) {
+    const listed = new Map(market?.map(p => [p.id, p]))
+    const best = input.buys?.filter(o => {
+      const p = listed.get(o.player.id)
+      const end = Date.parse(p?.expiresAt ?? "")
+      return p && p.ownBid == null && !p.ownClubFull && !o.blocked && o.starter && o.pointsGain > 0 &&
+        o.bid > 0 && o.bid <= available && o.bid >= (p.price ?? 0) && end > now && end < deadline &&
+        p.expiresAt === o.player.expiresAt && p.sellerId === o.player.sellerId && p.listedAt === o.player.listedAt
+    }).sort((a, b) => b.pointsGain - a.pointsGain || a.bid - b.bid)[0]
+    if (best) {
+      const step = item("market-upgrade", "MARKET_UPGRADE", 3, `${best.player.lastName} für die Startelf prüfen`,
+        `Im ${best.formation ?? "Team"}${best.replaces.length ? " statt " + best.replaces.join(", ") : ""} voraussichtlich +${best.pointsGain.toLocaleString("de-DE")} Punkte. Bei ${currency(best.bid)} Gebot bleiben nach offenen Geboten ${currency(available - best.bid)}.`,
+        best.player.marketCheckedAt, "/markt", "Kauf prüfen")
+      out.push({ ...step, evidence: "estimated" })
     }
   }
   for (const rec of recommendations ?? []) {

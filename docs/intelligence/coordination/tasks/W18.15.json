@@ -1,0 +1,24 @@
+{
+  "id": "W18.15",
+  "title": "Dashboard und realisierte Handelsbilanz",
+  "status": "claimed",
+  "owner": "gpt",
+  "agent": "gpt",
+  "gate": null,
+  "depends_on": [],
+  "files": [
+    "CHANGELOG.md",
+    "frontend/src/lib/actions.ts",
+    "frontend/src/lib/tradeTotals.ts",
+    "frontend/src/pages/Dashboard.tsx",
+    "frontend/src/pages/Transfers.tsx",
+    "frontend/tests/actions.test.mjs",
+    "frontend/tests/tradeTotals.test.mjs"
+  ],
+  "base_commit": "615fd843251f61457c26fb21549c5df9daae71ba",
+  "result_commit": null,
+  "tests": null,
+  "blockers": [],
+  "updated_at": "2026-12-15T08:21:01+00:00",
+  "claimed_at": "2026-12-15T08:21:01+00:00"
+}

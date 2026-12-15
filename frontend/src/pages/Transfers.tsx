@@ -2,13 +2,14 @@ import type { ColumnDef } from "@tanstack/react-table"
 import { ArrowRight } from "lucide-react"
 import { useMemo, useState } from "react"
 import { useSearchParams } from "react-router"
-import { useManagerMap, useManagers, useMatchdayCharts, useOverpay, useRevenueChart, useTransfers, useTurnovers, useWealthChart } from "@/api/hooks"
+import { useDataQuality, useManagerMap, useManagers, useMatchdayCharts, useOverpay, useRevenueChart, useTransfers, useTurnovers, useWealthChart } from "@/api/hooks"
 import type { Overpay, OverpayManager, OverpayPurchase, OverpayStats, Transfer, Turnover } from "@/api/types"
 import { DataTable, numberColumn } from "@/components/DataTable"
 import { Avatar, Delta, Money, PercentDelta, PlayerAvatar, PositionBadge, TeamLogo } from "@/components/kickbase"
 import { ManagerLineChart } from "@/components/LazyCharts"
 import { usePlayerSheet } from "@/components/PlayerSheet"
 import { Badge, Card, CardHeader, EmptyState, PageHeader, QueryState, Segmented, Select, Skeleton, Stat } from "@/components/ui"
+import { tradeTotals } from "@/lib/tradeTotals"
 import { cn } from "@/lib/cn"
 import { compactMoney, dateLong, dateShort, number, percent } from "@/lib/format"
 import { playerName } from "@/lib/kickbase"
@@ -107,6 +108,8 @@ function ManagerFilter({ value, onChange }: { value: string; onChange: (value: s
 
 function Turnovers() {
   const query = useTurnovers()
+  const history = useDataQuality().data?.areas.find(a => a.key === "transfers")
+  const [includeStarters, setIncludeStarters] = useState(false)
   const { open } = usePlayerSheet()
   const managers = useManagerMap()
   const [manager, setManager] = useState("")
@@ -153,16 +156,42 @@ function Turnovers() {
   return (
     <QueryState query={query}>
       {(turnovers) => {
-        const rows = manager ? turnovers.filter((t) => t.managerId === manager) : turnovers
+        const totals = tradeTotals([...managers.values()], turnovers)
+        const rows = turnovers.filter(t => (!manager || t.managerId === manager) && (includeStarters || !t.starter))
         const known = rows.filter((t) => t.profit != null)
         const best = known.reduce<Turnover | null>((top, t) => (!top || t.profit! > top.profit! ? t : top), null)
         const worst = known.reduce<Turnover | null>((low, t) => (!low || t.profit! < low.profit! ? t : low), null)
         const total = known.reduce((sum, t) => sum + t.profit!, 0)
         return (
           <div className="space-y-4">
+            <Card>
+              <CardHeader title="Handelsbilanz pro Manager" description="Verkaufspreis minus tatsächlicher Kaufpreis seit Ligastart bzw. letztem Reset, soweit erfasst. Offene Käufe, Boni und Startkaderwerte bleiben außen vor." />
+              <div className="px-4 pb-4 sm:px-5">
+                <p className="mb-3 text-xs text-muted">
+                  {history?.status !== "fresh" && <strong className="block text-warn">Transferhistorie möglicherweise unvollständig oder veraltet.</strong>}
+                  {turnovers.length ? `Erfasste Verkäufe von ${dateLong(turnovers[turnovers.length - 1].sellDate)} bis ${dateLong(turnovers[0].sellDate)}.` : "Noch keine Verkäufe erfasst."}
+                  {" "}Ohne belegten Kauf bleibt ein Verkauf unberücksichtigt. Ein Strich bedeutet, dass kein Ergebnis berechnet werden kann.
+                  {totals.unmatched > 0 && ` ${totals.unmatched} Verkäufe ohne eindeutige Managerzuordnung.`}
+                </p>
+                <div className="hidden grid-cols-[1.4fr_1fr_1fr_1fr] gap-3 pb-2 text-right text-xs text-muted md:grid">
+                  <span className="text-left">Manager · Abschlüsse</span><span>Gewinne</span><span>Verluste</span><span>Netto</span>
+                </div>
+                {totals.rows.map(m => <button key={m.id} type="button" aria-pressed={manager === m.id}
+                  onClick={() => setManager(manager === m.id ? "" : m.id)}
+                  className={cn("grid w-full grid-cols-2 items-center gap-1 border-t border-line py-3 text-right text-sm hover:bg-surface-2 md:grid-cols-[1.4fr_1fr_1fr_1fr] md:gap-3", manager === m.id && "bg-accent-soft")}>
+                  <span className="min-w-0 text-left"><strong className="block truncate">{m.name}{m.isSelf && " (Du)"}</strong>
+                    <span className="text-xs text-muted">{m.count} gewertet · {m.excluded} ausgeschlossen</span></span>
+                  <span className="text-left text-xs md:text-right md:text-sm"><span className="md:hidden">Gewinne </span><Delta value={m.count ? m.gains : null} /></span>
+                  <span className="text-xs md:text-sm"><span className="md:hidden">Verluste </span><Delta value={m.count ? m.losses : null} /></span>
+                  <span className="col-start-2 row-start-1 font-semibold md:col-auto md:row-auto"><span className="sr-only">Netto </span><Delta value={m.net} /></span>
+                </button>)}
+                <p className="mt-2 text-xs text-muted">Manager auswählen, um unten die einzelnen Geschäfte zu prüfen. Erneut auswählen für die ganze Liga.</p>
+              </div>
+            </Card>
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={includeStarters} onChange={e => setIncludeStarters(e.target.checked)} />In der Detailansicht auch geschätzte Startkaderwerte einbeziehen</label>
             <Card className="grid grid-cols-2 gap-4 p-4 sm:p-5 lg:grid-cols-4">
-              <Stat label="Verkäufe" value={number(rows.length)} hint={`${rows.filter((t) => t.starter).length} Startspieler`} />
-              <Stat label="Realisierter Gewinn" value={<Delta value={known.length ? total : null} compact />} hint={`${known.length} von ${rows.length} Verkäufen bewertbar · ${managers.get(manager)?.name ?? "ganze Liga"}`} />
+              <Stat label="Verkäufe" value={number(rows.length)} hint={includeStarters ? `${rows.filter((t) => t.starter).length} ohne Kauf` : "mit Kaufbeleg"} />
+              <Stat label={includeStarters ? "Bilanz inkl. Schätzungen" : "Handelsbilanz"} value={<Delta value={known.length ? total : null} compact />} hint={`${known.length} von ${rows.length} Verkäufen bewertbar · ${totals.rows.find(m => m.id === manager)?.name ?? "ganze Liga"}`} />
               <Stat
                 label="Bester Deal"
                 value={<Delta value={best?.profit} compact />}
@@ -177,9 +206,10 @@ function Turnovers() {
             <Card>
               <div className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
                 <p className="text-sm text-muted">
-                  Jeder Verkauf mit dem Kauf, den er abschließt. Startspieler werden mit ihrem Marktwert zum Saisonstart bewertet.
+                  {includeStarters ? "Bei fehlendem Kauf wird der Marktwert zum Saisonstart als Schätzung verwendet." : "Nur Verkäufe mit zugehörigem Kauf. Die Übersicht oben bleibt beim Filtern unverändert."}
                 </p>
-                <ManagerFilter value={manager} onChange={setManager} />
+                <Select label="Manager" value={manager} onChange={setManager} className="sm:w-56"
+                  options={[{ value: "", label: "Alle Manager" }, ...totals.rows.map(m => ({ value: m.id, label: m.name }))]} />
               </div>
               <DataTable
                 data={rows}
@@ -382,7 +412,7 @@ function Charts() {
   return (
     <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
       <Card className="p-4 sm:p-5 xl:col-span-2">
-        <CardHeader className="px-0 pt-0 pb-4 sm:px-0" title="Realisierter Handelsgewinn" description="Aufaddierter Gewinn oder Verlust aus bewertbaren Verkäufen, kein Gesamtvermögen" />
+        <CardHeader className="px-0 pt-0 pb-4 sm:px-0" title="Handelsverlauf inkl. Startkader" description="Bei fehlendem Kauf wird der Marktwert zum Saisonstart geschätzt. Die reine Transferbilanz findest du unter Handelsgewinn." />
         <QueryState query={revenue} skeleton={chartSkeleton}>
           {(data) => <ManagerLineChart managers={data.managers} rows={data.rows} xKey="date" kind="money" highlight={own} step />}
         </QueryState>

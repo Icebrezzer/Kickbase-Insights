@@ -2,6 +2,11 @@
 
 Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Auto-Trader-3.0-Einträge nennen die Paket-ID (`docs/autotrader/workpackages/`). Frühere Stände: `AUTOTRADER_RELEASE.md` (Auto-Trader 2.0) und `AUDIT-2026-11-25.md`.
 
+## 15.12.2026 · W18.15 · Managerentscheidungen
+
+- Heute zu tun nennt Wechsel, Budgetrettung, Positionsbedarf und eine finanzierbare Startelfoption vor der Deadline. Hinweise lösen keine Transfers aus.
+- Handelsgewinn zeigt je Manager abgeschlossene Käufe und Verkäufe seit Ligastart bzw. letztem Reset. Schätzwerte sind nur auf Wunsch in den Details enthalten. Fehlende Historie und nicht zugeordnete Verkäufe werden gekennzeichnet.
+
 ## 15.12.2026 · P2 · Betriebsüberwachung
 
 - Docker prüft weiter die API über `/api/health`. `/api/ready` prüft zusätzlich die Lesbarkeit der Schemaversion. `/api/monitoring` zeigt nach Anmeldung die Aktualität des Liga-Syncs und der Trader-Runden sowie Zähler für Datenbankprobleme.

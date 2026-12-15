@@ -1,7 +1,7 @@
 import { ArrowRight, Clock } from "lucide-react"
 import { Fragment, type ReactNode, useMemo, useState } from "react"
 import { Link } from "react-router"
-import { useBattles, useCoach, useDataQuality, useFixtures, useManagers, useMarket, usePlayers, useStatus, useTraderDashboard, useTransfers } from "@/api/hooks"
+import { useBattles, useBuyPlanner, useCoach, useDataQuality, useFixtures, useManagers, useMarket, usePlayers, useSquadPlan, useStatus, useTraderDashboard, useTransfers } from "@/api/hooks"
 import { useRecommendations } from "@/api/intelligence"
 import type { Manager, Player } from "@/api/types"
 import { Avatar, Delta, PlayerCell, TeamLogo } from "@/components/kickbase"
@@ -12,6 +12,7 @@ import { Badge, Card, CardHeader, EmptyState, ErrorState, QueryState, Segmented,
 import { cn } from "@/lib/cn"
 import { actions, BLOCKED_TEXT, EVIDENCE_TEXT, PRIORITY_LABEL } from "@/lib/actions"
 import { compactMoney, countdown, number, relativeTime, time } from "@/lib/format"
+import { position } from "@/lib/kickbase"
 import { useMediaQuery, useNow } from "@/lib/hooks"
 
 export default function Dashboard() {
@@ -46,7 +47,7 @@ export default function Dashboard() {
         {[
           { to: "/markt", title: "Wen lohnt es sich zu kaufen?", detail: "Startelf, Wertanlagen und Positionsbedarf" },
           { to: "/spieltag", title: "Ist deine Elf bereit?", detail: "Aufstellung, Ausfälle und Budget prüfen" },
-          { to: "/transfers", title: "Wie wächst dein Kapital?", detail: "Gewinne und Entwicklung der Liga vergleichen" },
+          { to: "/transfers?tab=turnovers", title: "Wer verdient am Handel?", detail: "Gewinne und Verluste aller Manager vergleichen" },
         ].map((item) => <Link key={item.to} to={item.to} className="group flex min-h-24 items-center justify-between gap-4 rounded-xl border border-line bg-surface p-4 transition-colors hover:bg-surface-2">
           <span><span className="block font-medium">{item.title}</span><span className="mt-1 block text-sm text-muted">{item.detail}</span></span>
           <ArrowRight className="size-4 shrink-0 text-muted transition-transform group-hover:translate-x-1" />
@@ -71,6 +72,8 @@ export default function Dashboard() {
  *  Only shows and links; nothing is executed from here */
 function ActionCenter() {
   const coach = useCoach()
+  const buys = useBuyPlanner()
+  const plan = useSquadPlan()
   const trader = useTraderDashboard()
   const quality = useDataQuality()
   const market = useMarket()
@@ -84,19 +87,23 @@ function ActionCenter() {
     trader: trader.data,
     quality: quality.data,
     market: market.data,
+    needs: plan.isError ? undefined : plan.data?.positions.map(p => ({ label: position(p.position).long, state: p.state, missing: p.needed - 1 - p.available })),
+    buys: market.isError || quality.isError || buys.isError || coach.isError || trader.isError || recommendations.isError ? undefined : buys.data,
     syncFailed: run?.status === "failed" ? { at: run.finishedAt ?? run.startedAt } : null,
     recommendations: recommendations.data,
   })
-  const loading = coach.isPending && !coach.error
+  const sources = [coach, trader, quality, market, recommendations, buys, plan]
+  const loading = sources.some(q => q.isPending)
   const tone = { 1: "bg-down/15 text-down", 2: "bg-amber-500/15 text-amber-800 dark:text-amber-200", 3: "bg-surface-2 text-muted" } as const
   return (
     <Card>
       <CardHeader title="Heute zu tun" description="Nach Dringlichkeit, jede Empfehlung mit Grund und Datenstand. Ausgeführt wird nur, was du selbst auslöst." />
       <div className="px-4 pb-4 sm:px-5">
+        {sources.some(q => q.isError) && <p className="mb-2 text-sm text-muted" role="status">Einige Daten fehlen. Prüfe vor Änderungen den <Link to="/status" className="text-accent underline">Datenstand</Link>.</p>}
         {loading && items.length === 0 ? (
           <Skeleton className="h-16" />
         ) : items.length === 0 ? (
-          <p className="text-sm text-muted">{coach.error ? "Aufstellung und Kontostand konnten nicht geprüft werden. Sonst liegt nichts an." : "Nichts Dringendes. Aufstellung, Kontostand, Trader und Daten sind in Ordnung."}</p>
+          <p className="text-sm text-muted">{coach.error ? "Aufstellung und Kontostand konnten nicht geprüft werden." : "Aus den verfügbaren Daten ergibt sich aktuell keine dringende Aufgabe."}</p>
         ) : (
           <ul className="divide-y divide-line">
             {items.map((item) => (
