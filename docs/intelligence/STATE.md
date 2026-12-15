@@ -2,6 +2,10 @@
 
 **Aktualisiert:** 07.12.2026 · **Welle:** 18 · **Integrator:** G · **Integrationsbranch:** `codex/intelligence-4` · **M17-Release-Kandidat:** `965c352` (CI grün, nicht deployed)
 
+## W18.12–14 · 15.12.2026 · Produktionshotfix
+
+Die Stände ec630ae (Healthcheck), e0305e0 (SQLite und Handelsjournal) und f69f068 (Monitoring) bauen aufeinander auf. Keine Migration. Vor dem Update einen konsistenten Datenstand samt Schlüssel sichern. Nur eine Instanz betreiben. Bei Problemen nach Handelsabgleich auf den vorherigen SHA-Tag mit unverändertem Datenvolume zurückgehen. Keine Prüfung auf dem produktiven N100.
+
 ## W18.11 · 14.12.2026 · lokal im Review
 
 `3c53e5c` koppelt Platzverkäufe mit dem Folgegebot. Die Risikoprüfung verwirft bei Ablehnung beide Schritte und prüft nachfolgende Aktionen erneut. Nach einem bestätigten Verkauf wird nur das verknüpfte Gebot unter neuer Sperre und mit frischen Daten erneut geprüft. Ein Zuschlag ist weiterhin ungewiss.

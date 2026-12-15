@@ -1,7 +1,7 @@
 {
   "id": "W18.14",
   "title": "P2 Readiness, Betriebsmonitoring und Lasttest",
-  "status": "claimed",
+  "status": "review",
   "owner": "gpt",
   "agent": "gpt",
   "gate": null,
@@ -17,9 +17,10 @@
     "tools/deployment_smoke.py"
   ],
   "base_commit": "75c3acaefd6de327e68c9358cd3cbc368f840b4a",
-  "result_commit": null,
-  "tests": null,
+  "result_commit": "f69f068c7f2c917b89b90444b09f6e7f2cabd78d",
+  "tests": "Ruff, eight health checks, Uvicorn deployment smoke, 200 requests on ed4167e fixture, monitoring auth/readiness and recovery. No production access.",
   "blockers": [],
-  "updated_at": "2026-12-14T20:52:58+00:00",
-  "claimed_at": "2026-12-14T20:52:58+00:00"
+  "updated_at": "2026-12-15T07:44:14+00:00",
+  "claimed_at": "2026-12-14T20:52:58+00:00",
+  "completed_at": "2026-12-15T07:44:14+00:00"
 }

@@ -2,6 +2,10 @@
 
 **Zuletzt aktualisiert:** 03.12.2026 · **Branch:** `claude/kickbase-insights-w15-y6bq0y` (Welle 15, Basis `8b35ebb` aus `codex/autotrader-3-audit-w14`, gepusht am 03.12.2026 nach Freigabe) · **Audit-Basis W14:** `7c4ba5ce2c2aa3d5aeb1ed3f9e918bb76e502267` · **validierter Quellstand W14:** `917213e`
 
+## Nachtrag W18.13–14 · 15.12.2026
+
+Auf codex/intelligence-4 schützt e0305e0 offene Gebote vor erneutem Versand und wiederholt bei einer SQLite-Sperre nur die lokale Verbuchung. f69f068 stellt die Aktualität der Runden über /api/monitoring bereit. Tests mit Demo-Transport und Prozessabbruch, keine echten Gebote. Betrieb und Rollback siehe docs/intelligence/STATE.md.
+
 ## Kurzfassung
 
 - Wellen 1–13 sind umgesetzt. Welle 6 (ChatGPT/Codex, E03.03–E03.09) ist seit `5eaf06b` in diesem Branch zusammengeführt und mit `c39f4fc` abgeschlossen.
